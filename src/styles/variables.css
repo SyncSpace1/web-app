@@ -1,0 +1,28 @@
+:root {
+  --hour-height: 60px;
+  --day-width: 220px;
+}
+
+.default {
+  --background: #111111;
+  --surface: #212529;
+  --on-background: #f8f9fa;
+  --on-surface: #f8f9fa;
+  --accent: #ef233c;
+}
+
+.alyesha {
+  --background: #3d5a80;
+  --surface: #caf0f8;
+  --on-background: #fff;
+  --on-surface: #012a4a;
+  --accent: #fff;
+}
+
+.blue {
+  --background: #011627;
+  --surface: #112240;
+  --on-background: #a1e4f1;
+  --on-surface: #a1e4f1;
+  --accent: #f72585;
+}

@@ -1,0 +1,48 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+#root {
+  min-height: 100dvh;
+  background-color: var(--background);
+  color: var(--on-background);
+  font-family: sans-serif;
+}
+
+button {
+  background-color: var(--accent);
+  color: var(--on-background);
+  padding: 10px;
+  border: none;
+  border-radius: 5px;
+  font-weight: 600;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.overlay {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.MuiTab-root.Mui-selected {
+  color: var(--accent);
+}
+
+.MuiTabs-indicator {
+  background-color: var(--accent) !important;
+}
