@@ -16,13 +16,12 @@ export default function Tasks({ userId }) {
     e.dataTransfer.setData("taskData", JSON.stringify(task));
   };
 
-  if (loading)
-    return <div className={styles.tasksContainer}>Loading tasks...</div>;
+  if (loading) return <div className={styles.container}>Loading tasks...</div>;
 
   return (
     <>
       <div className={styles.container}>
-        <h1>Tasks</h1>
+        <h2>Tasks</h2>
         <Tabs
           value={value}
           variant="fullWidth"
@@ -65,7 +64,7 @@ export default function Tasks({ userId }) {
           Add Task/Event
         </button>
       </div>
-      {add ? <AddEvent /> : null}
+      {add ? <AddEvent setAdd={setAdd} /> : null}
     </>
   );
 }

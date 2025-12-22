@@ -5,13 +5,17 @@ import { collection, addDoc } from "firebase/firestore";
 import { db } from "../../firebaseConfig";
 import Calendar from "../components/calendar";
 import Tasks from "../components/tasks";
-import EventForm from "../components/EventForm";
+import AddEvent from "../components/addEvent";
 import styles from "@/styles/Home.module.css";
 
 export default function Home() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [selectedTimeRange, setSelectedTimeRange] = useState(null);
+  const [selectedTimeRange, setSelectedTimeRange] = useState([]);
+
+  useEffect(() => {
+    console.log(selectedTimeRange);
+  }, selectedTimeRange);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -27,18 +31,6 @@ export default function Home() {
     } catch (err) {
       console.error("Sign-in error", err);
     }
-  };
-
-  const handleSignOut = async () => {
-    try {
-      await signOut(auth);
-    } catch (err) {
-      console.error("Sign-out error", err);
-    }
-  };
-
-  const handleTimeSelection = (timeRange) => {
-    setSelectedTimeRange(timeRange);
   };
 
   const handleSaveEvent = async (eventData) => {
@@ -98,13 +90,16 @@ export default function Home() {
 
   return (
     <div className={styles.mainContainer}>
-      <Calendar userId={user.uid} onTimeSelection={handleTimeSelection} />
-      {selectedTimeRange ? (
-        <EventForm
-          start={selectedTimeRange.start}
-          end={selectedTimeRange.end}
-          onSave={handleSaveEvent}
-          onCancel={handleCancelEvent}
+      <Calendar
+        userId={user.uid}
+        selectedTimeRange={selectedTimeRange}
+        setSelectedTimeRange={setSelectedTimeRange}
+      />
+      {selectedTimeRange[0] && selectedTimeRange[1] ? (
+        <AddEvent
+          userId={user.uid}
+          selectedTimeRange={selectedTimeRange}
+          setSelectedTimeRange={setSelectedTimeRange}
         />
       ) : (
         <Tasks userId={user.uid} />

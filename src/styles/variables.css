@@ -1,6 +1,7 @@
 :root {
   --hour-height: 60px;
   --day-width: 220px;
+  color-scheme: dark;
 }
 
 .default {

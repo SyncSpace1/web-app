@@ -74,12 +74,21 @@
   background-color: var(--surface);
   position: relative;
   overflow: hidden;
-  cursor: crosshair;
+  /* cursor: crosshair; */
   user-select: none;
 }
 
-.hourSelected {
-  background-color: rgba(239, 35, 60, 0.2);
+.hour div {
+  width: 100%;
+  height: calc(var(--hour-height) / 4);
+}
+
+.hour div:hover {
+  background-color: rgb(from var(--accent) r g b / 0.5);
+}
+
+.selectedTime {
+  background-color: rgb(from var(--accent) r g b / 0.5);
 }
 
 .eventBlock {

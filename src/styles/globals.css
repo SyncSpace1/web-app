@@ -11,15 +11,48 @@
   font-family: sans-serif;
 }
 
+textarea {
+  resize: vertical;
+}
+
+input.blended,
+textarea.blended {
+  background-color: transparent;
+  color: var(--on-background);
+  border: 2px solid transparent;
+  border-radius: 5px;
+  padding: 10px;
+  font-size: 16px;
+}
+
+input.blended:hover,
+textarea.blended:hover {
+  border: 2px solid var(--surface);
+}
+
+input.blended:focus,
+textarea.blended:focus {
+  outline: none;
+  border: 2px solid var(--surface);
+  background-color: var(--surface);
+  color: var(--on-surface);
+}
+
 button {
   background-color: var(--accent);
   color: var(--on-background);
-  padding: 10px;
+  padding: 12px 24px;
   border: none;
   border-radius: 5px;
   font-weight: 600;
-  font-size: 20px;
+  font-size: 14px;
   cursor: pointer;
+}
+
+hr {
+  height: 2px;
+  background: var(--surface);
+  border: none;
 }
 
 .full-width {

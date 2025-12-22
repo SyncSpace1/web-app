@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useEffect, useState } from "react";
 import styles from "./calendar.module.css";
 import { useUserEvents } from "@/hooks/useUserEvents";
+import AddEvent from "./addEvent";
 
 const getMonthDays = (year, month) => {
   const date = new Date(year, month, 1);
@@ -21,7 +22,11 @@ const getCurrentMonthInfo = () => {
   };
 };
 
-export default function Calendar({ userId }) {
+export default function Calendar({
+  userId,
+  selectedTimeRange,
+  setSelectedTimeRange,
+}) {
   const [visibleDateRange, setVisibleDateRange] = useState(null);
   const { events, loading, updateEventDates } = useUserEvents(
     userId,
@@ -48,8 +53,9 @@ export default function Calendar({ userId }) {
   const containerRef = useRef(null);
   const currentDayRef = useRef(null);
   const observerRef = useRef(null);
-  const elementsToObserve = useRef([]); // Add this ref to store elements
+  const observedElements = useRef(new Set()); // Track which elements are observed
   const calendarGridRef = useRef(null);
+  const [isSelecting, setIsSelecting] = useState(false);
 
   const allDays = useMemo(() => {
     return visibleMonths
@@ -115,19 +121,30 @@ export default function Calendar({ userId }) {
         },
         {
           root: element,
+          threshold: 0.1,
         }
       );
-
-      // Observe all stored elements
-      elementsToObserve.current.forEach((el) => {
-        observerRef.current?.observe(el);
-      });
     }
   };
 
+  useEffect(() => {
+    if (observerRef.current && observedElements.current.size > 0) {
+      observerRef.current.disconnect();
+
+      observedElements.current.forEach((el) => {
+        if (el && el.isConnected) {
+          observerRef.current.observe(el);
+        }
+      });
+    }
+  }, [allDays]);
+
   // Cleanup observer on unmount
   useEffect(() => {
-    return () => observerRef.current?.disconnect();
+    return () => {
+      observerRef.current?.disconnect();
+      observedElements.current.clear();
+    };
   }, []);
 
   // Get first visible day's month for title
@@ -266,8 +283,11 @@ export default function Calendar({ userId }) {
                     if (isCurrentDay) {
                       currentDayRef.current = el;
                     }
-                    elementsToObserve.current.push(el);
-                    observerRef.current?.observe(el);
+                    // Only observe if not already observed
+                    if (!observedElements.current.has(el)) {
+                      observedElements.current.add(el);
+                      observerRef.current?.observe(el);
+                    }
                   }
                 }}
                 className={styles.dayColumn}
@@ -288,14 +308,179 @@ export default function Calendar({ userId }) {
                     <div
                       key={`${day.toISOString()}T${hourIndex}`}
                       className={styles.hour}
-                    ></div>
+                    >
+                      <div
+                        onMouseDown={() => {
+                          const start = new Date(day);
+                          start.setHours(hourIndex, 0);
+                          const end = new Date(day);
+                          end.setHours(hourIndex, 15);
+                          setSelectedTimeRange([
+                            start.getTime(),
+                            end.getTime(),
+                          ]);
+                          setIsSelecting(true);
+                        }}
+                        onMouseEnter={() => {
+                          const temp = new Date(day);
+                          temp.setHours(hourIndex, 15);
+                          if (
+                            isSelecting &&
+                            selectedTimeRange[0] &&
+                            selectedTimeRange[0] < temp.getTime()
+                          ) {
+                            setSelectedTimeRange((prev) => {
+                              return [prev[0], temp.getTime()];
+                            });
+                          }
+                        }}
+                        className={(() => {
+                          const start = new Date(day);
+                          start.setHours(hourIndex, 0);
+                          const end = new Date(day);
+                          end.setHours(hourIndex, 15);
+                          return start.getTime() >= selectedTimeRange[0] &&
+                            end.getTime() <= selectedTimeRange[1]
+                            ? styles.selectedTime
+                            : null;
+                        })()}
+                        onMouseUp={() => {
+                          if (selectedTimeRange[0] && selectedTimeRange[1]) {
+                            setIsSelecting(false);
+                          }
+                        }}
+                      ></div>
+                      <div
+                        onMouseDown={() => {
+                          const start = new Date(day);
+                          start.setHours(hourIndex, 15);
+                          const end = new Date(day);
+                          end.setHours(hourIndex, 30);
+                          setSelectedTimeRange([
+                            start.getTime(),
+                            end.getTime(),
+                          ]);
+                          setIsSelecting(true);
+                        }}
+                        onMouseEnter={() => {
+                          const temp = new Date(day);
+                          temp.setHours(hourIndex, 30);
+                          if (
+                            isSelecting &&
+                            selectedTimeRange[0] &&
+                            selectedTimeRange[0] < temp.getTime()
+                          ) {
+                            setSelectedTimeRange((prev) => {
+                              return [prev[0], temp.getTime()];
+                            });
+                          }
+                        }}
+                        className={(() => {
+                          const start = new Date(day);
+                          start.setHours(hourIndex, 15);
+                          const end = new Date(day);
+                          end.setHours(hourIndex, 30);
+                          return start.getTime() >= selectedTimeRange[0] &&
+                            end.getTime() <= selectedTimeRange[1]
+                            ? styles.selectedTime
+                            : null;
+                        })()}
+                        onMouseUp={() => {
+                          if (selectedTimeRange[0] && selectedTimeRange[1]) {
+                            setIsSelecting(false);
+                          }
+                        }}
+                      ></div>
+                      <div
+                        onMouseDown={() => {
+                          const start = new Date(day);
+                          start.setHours(hourIndex, 30);
+                          const end = new Date(day);
+                          end.setHours(hourIndex, 45);
+                          setSelectedTimeRange([
+                            start.getTime(),
+                            end.getTime(),
+                          ]);
+                          setIsSelecting(true);
+                        }}
+                        onMouseEnter={() => {
+                          const temp = new Date(day);
+                          temp.setHours(hourIndex, 45);
+                          if (
+                            isSelecting &&
+                            selectedTimeRange[0] &&
+                            selectedTimeRange[0] < temp.getTime()
+                          ) {
+                            setSelectedTimeRange((prev) => {
+                              return [prev[0], temp.getTime()];
+                            });
+                          }
+                        }}
+                        className={(() => {
+                          const start = new Date(day);
+                          start.setHours(hourIndex, 30);
+                          const end = new Date(day);
+                          end.setHours(hourIndex, 45);
+                          return start.getTime() >= selectedTimeRange[0] &&
+                            end.getTime() <= selectedTimeRange[1]
+                            ? styles.selectedTime
+                            : null;
+                        })()}
+                        onMouseUp={() => {
+                          if (selectedTimeRange[0] && selectedTimeRange[1]) {
+                            setIsSelecting(false);
+                          }
+                        }}
+                      ></div>
+                      <div
+                        onMouseDown={() => {
+                          const start = new Date(day);
+                          start.setHours(hourIndex, 45);
+                          const end = new Date(day);
+                          end.setHours(hourIndex + 1, 0);
+                          setSelectedTimeRange([
+                            start.getTime(),
+                            end.getTime(),
+                          ]);
+                          setIsSelecting(true);
+                        }}
+                        onMouseEnter={() => {
+                          const temp = new Date(day);
+                          temp.setHours(hourIndex + 1, 0);
+                          if (
+                            isSelecting &&
+                            selectedTimeRange[0] &&
+                            selectedTimeRange[0] < temp.getTime()
+                          ) {
+                            setSelectedTimeRange((prev) => {
+                              return [prev[0], temp.getTime()];
+                            });
+                          }
+                        }}
+                        className={(() => {
+                          const start = new Date(day);
+                          start.setHours(hourIndex, 45);
+                          const end = new Date(day);
+                          end.setHours(hourIndex + 1, 0);
+                          return start.getTime() >= selectedTimeRange[0] &&
+                            end.getTime() <= selectedTimeRange[1]
+                            ? styles.selectedTime
+                            : null;
+                        })()}
+                        onMouseUp={() => {
+                          if (selectedTimeRange[0] && selectedTimeRange[1]) {
+                            setIsSelecting(false);
+                          }
+                        }}
+                      ></div>
+                    </div>
                   );
                 })}
                 {dayEvents.map((dayEvent) => {
                   const startDate = new Date(dayEvent.start);
                   const endDate = new Date(dayEvent.end);
                   const startPosition =
-                    startDate.getHours() * 60 + startDate.getMinutes() + 40;
+                    startDate.getHours() * 60 + startDate.getMinutes() + 35;
                   const height = Math.round(
                     Math.abs(endDate.getTime() - startDate.getTime()) /
                       (1000 * 60)
