@@ -5,10 +5,9 @@ import AddEvent from "./addEvent";
 import React from "react";
 import { useUserEvents } from "../hooks/useUserEvents";
 
-export default function Tasks({ userId }) {
+export default function Tasks({ userId, setAddTask }) {
   const { tasks, loading } = useUserEvents(userId);
   const [value, setValue] = useState("scheduled");
-  const [add, setAdd] = useState(false);
 
   const handleDragStart = (e, task) => {
     e.dataTransfer.effectAllowed = "move";
@@ -58,13 +57,12 @@ export default function Tasks({ userId }) {
         <button
           className="full-width"
           onClick={() => {
-            setAdd(true);
+            setAddTask(true);
           }}
         >
           Add Task/Event
         </button>
       </div>
-      {add ? <AddEvent setAdd={setAdd} /> : null}
     </>
   );
 }

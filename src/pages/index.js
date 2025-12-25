@@ -7,11 +7,13 @@ import Calendar from "../components/calendar";
 import Tasks from "../components/tasks";
 import AddEvent from "../components/addEvent";
 import styles from "@/styles/Home.module.css";
+import AddTask from "@/components/addTask";
 
 export default function Home() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedTimeRange, setSelectedTimeRange] = useState([]);
+  const [addTask, setAddTask] = useState(false);
 
   useEffect(() => {
     console.log(selectedTimeRange);
@@ -101,8 +103,10 @@ export default function Home() {
           selectedTimeRange={selectedTimeRange}
           setSelectedTimeRange={setSelectedTimeRange}
         />
+      ) : addTask ? (
+        <AddTask userId={user.uid} setAddTask={setAddTask} />
       ) : (
-        <Tasks userId={user.uid} />
+        <Tasks userId={user.uid} setAddTask={setAddTask} />
       )}
     </div>
   );
