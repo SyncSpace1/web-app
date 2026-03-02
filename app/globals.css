@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #011627;
+  --color-surface: #112240;
+  --color-on-background: #a1e4f1;
+  --color-on-surface: #a1e4f1;
+  --color-accent: #f72585;
+}
+
+:root {
+  --color-background: #011627;
+  --color-surface: #112240;
+  --color-on-background: #a1e4f1;
+  --color-on-surface: #a1e4f1;
+  --color-accent: #f72585;
+}
