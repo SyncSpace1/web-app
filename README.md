@@ -65,10 +65,17 @@ BYWEEKNO, hourly) still expands here; the phone shows only its first occurrence.
 
 ## Phones
 Phone browsers don't get the web app. `app/layout.tsx` checks the user agent and shows
-`components/mobile/MobileDownload.tsx`, which links to `public/downloads/syncspace.apk`. Refresh
-that file after a phone release: `flutter build apk --release` in `flutter_app/`, then copy
-`build/app/outputs/flutter-apk/app-release.apk` over it and commit it, since Vercel deploys from
-this repo. iPhones are told to use a computer.
+`components/mobile/MobileDownload.tsx`, which links to the APK on this repo's `apk` release
+(`releases/latest/download/syncspace.apk`). iPhones are told to use a computer.
+
+To publish a new phone build, replace the file on the release. Nothing here needs committing or
+redeploying:
+
+```bash
+cd ../flutter_app
+flutter build apk --release
+gh release upload apk "build/app/outputs/flutter-apk/app-release.apk#syncspace.apk" --repo SyncSpace1/web-app --clobber
+```
 
 ## Backend work this needs (outside `web-app/`)
 - **Security rules** live in `flutter_app/firestore.rules`; deploy with
