@@ -1,0 +1,309 @@
+"use client";
+import { useState } from "react";
+import { useMe } from "@/components/providers/AuthProvider";
+import { useData } from "@/components/providers/DataProvider";
+import { useCalendar } from "@/components/providers/CalendarProvider";
+import { useDialog } from "@/components/providers/DialogProvider";
+import { THEMES, THEME_SWATCHES, useTheme } from "@/components/providers/ThemeProvider";
+import { errorMessage, useToast } from "@/components/providers/ToastProvider";
+import { updateProfile } from "@/lib/firestore/users";
+import { setGroupSharing } from "@/lib/firestore/sharing";
+import { createEventType, deleteEventType, renameEventType, TYPE_PALETTE, updateEventType } from "@/lib/firestore/eventTypes";
+import { disablePush, enablePush, permission, VAPID_KEY } from "@/lib/notifications";
+import { signOut } from "@/lib/auth";
+import { Avatar, Button, PanelHeader, Section, Toggle, useUsers } from "@/components/ui/ui";
+import { Icon } from "@/components/ui/Icon";
+import { GoogleImportDialog } from "./GoogleImportDialog";
+import { SHORTCUTS } from "@/components/shell/Shortcuts";
+import { VISIBILITY_LABELS, VISIBILITY_LEVELS, type NotificationPrefs, type Visibility } from "@/lib/types";
+
+const REMINDER_DEFAULTS = [0, 5, 10, 15, 30, 60];
+const NOTIF_LABELS: Record<keyof NotificationPrefs, string> = {
+  reminders: "Event reminders",
+  friendRequests: "Friend requests",
+  groupInvites: "Group invites",
+  groupEvents: "New or changed group events",
+};
+
+export function SettingsPanel() {
+  const { user, profile } = useMe();
+  const { eventTypes, groups, groupLevels, friends } = useData();
+  const { setPanelOpen, preview, setPreview } = useCalendar();
+  const friendNames = useUsers(friends.map((f) => f.uid));
+  const { theme, setTheme } = useTheme();
+  const { confirm } = useDialog();
+  const toast = useToast();
+  const [name, setName] = useState(profile.displayName);
+  const [importing, setImporting] = useState(false);
+  const [newType, setNewType] = useState("");
+  const [perm, setPerm] = useState(permission());
+  const [pushBusy, setPushBusy] = useState(false);
+
+  const save = (patch: Parameters<typeof updateProfile>[1]) => updateProfile(user.uid, patch).catch((e) => toast("Couldn't save", { body: errorMessage(e), tone: "error" }));
+
+  return (
+    <div className="flex h-full flex-col">
+      <PanelHeader title="Settings" onClose={() => setPanelOpen(false)} />
+      <div className="min-h-0 flex-1 overflow-y-auto pb-6">
+        <Section title="Profile">
+          <div className="flex items-center gap-3">
+            <Avatar name={profile.displayName} photoURL={profile.photoURL ?? user.photoURL ?? undefined} uid={user.uid} size={44} />
+            <div className="min-w-0 flex-1">
+              <input
+                className="ss-input !font-bold"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onBlur={() => name.trim() && name.trim() !== profile.displayName && save({ displayName: name.trim() }).then(() => toast("Name updated", { tone: "success" }))}
+                aria-label="Display name"
+                maxLength={50}
+              />
+              <div className="mt-1 truncate text-xs text-muted">{user.email}</div>
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Theme">
+          <div className="grid grid-cols-3 gap-2">
+            {THEMES.map((t) => (
+              <button
+                key={t}
+                onClick={() => setTheme(t)}
+                aria-pressed={theme === t}
+                className={`rounded-[8px] border-2 p-2 text-left transition ${theme === t ? "border-accent" : "border-line hover:border-container"}`}
+              >
+                <div className="flex gap-1">
+                  {THEME_SWATCHES[t].map((c) => (
+                    <span key={c} className="h-4 w-4 rounded-full ring-1 ring-white/20" style={{ background: c }} />
+                  ))}
+                </div>
+                <div className="mt-1.5 text-xs font-extrabold">{t}</div>
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Sharing">
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="font-bold">Default level</span>
+              <span className="block text-xs text-muted">Applies to every friend and group without their own level. Set friends on the Friends page.</span>
+            </span>
+            <VisSelect value={profile.defaultVisibility} onChange={(v) => save({ defaultVisibility: v })} />
+          </label>
+          {groups.length > 0 && (
+            <div className="mt-3 space-y-1.5">
+              <div className="text-xs font-bold text-muted">Per group</div>
+              {groups.map((g) => (
+                <label key={g.id} className="flex items-center gap-2 text-sm">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />
+                  <span className="min-w-0 flex-1 truncate">{g.name}</span>
+                  <VisSelect
+                    value={groupLevels[g.id] ?? null}
+                    defaultLevel={profile.defaultVisibility}
+                    onChange={(v) => setGroupSharing(user.uid, g.id, v).catch((e) => toast("Couldn't save", { body: errorMessage(e), tone: "error" }))}
+                  />
+                </label>
+              ))}
+              <p className="text-xs text-muted">Someone who reaches you several ways (friend and group member) gets the highest of those levels.</p>
+            </div>
+          )}
+          {(friends.length > 0 || groups.length > 0) && (
+            <label className="mt-3 flex items-center justify-between gap-3 text-sm">
+              <span>
+                <span className="font-bold">Preview as…</span>
+                <span className="block text-xs text-muted">See your calendar exactly as they do.</span>
+              </span>
+              <select
+                className="ss-input !w-auto max-w-[150px] !py-1 !text-xs"
+                value={preview ? `${preview.kind}:${preview.id}` : ""}
+                onChange={(e) => {
+                  const [kind, id] = e.target.value.split(":") as ["friend" | "group", string];
+                  if (!id) return setPreview(null);
+                  const name = kind === "group" ? (groups.find((g) => g.id === id)?.name ?? "Group") : (friendNames[id]?.displayName ?? "Friend");
+                  setPreview({ kind, id, name });
+                }}
+                aria-label="Preview my calendar as a friend or group"
+              >
+                <option value="">Nobody</option>
+                {friends.length > 0 && (
+                  <optgroup label="Friends">
+                    {friends.map((f) => (
+                      <option key={f.uid} value={`friend:${f.uid}`}>
+                        {friendNames[f.uid]?.displayName ?? "…"}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {groups.length > 0 && (
+                  <optgroup label="Groups">
+                    {groups.map((g) => (
+                      <option key={g.id} value={`group:${g.id}`}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </label>
+          )}
+        </Section>
+
+        <Section title="Event types">
+          <ul className="space-y-1">
+            {eventTypes.map((t) => (
+              <li key={t.id} className="flex items-center gap-2">
+                <label className="relative h-6 w-6 shrink-0 cursor-pointer overflow-hidden rounded-full ring-1 ring-white/20" style={{ background: t.color }} title="Change color">
+                  <input
+                    type="color"
+                    className="absolute inset-0 cursor-pointer opacity-0"
+                    value={t.color}
+                    onChange={(e) => updateEventType(user.uid, t.id, { color: e.target.value.toUpperCase() })}
+                    aria-label={`${t.name} color`}
+                  />
+                </label>
+                <input
+                  className="ss-input !py-1"
+                  defaultValue={t.name}
+                  onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== t.name && renameEventType(user.uid, t, e.target.value).catch((err) => toast("Couldn't rename", { body: errorMessage(err), tone: "error" }))}
+                  aria-label="Type name"
+                />
+                <Toggle
+                  checked={t.countsAsBusy}
+                  onChange={(v) => updateEventType(user.uid, t.id, { countsAsBusy: v })}
+                  label={`${t.name} counts as busy`}
+                />
+                <button
+                  aria-label={`Delete ${t.name}`}
+                  className="shrink-0 rounded-[6px] p-1 text-muted hover:bg-danger/20 hover:text-danger"
+                  onClick={async () => {
+                    if (await confirm(`Delete the “${t.name}” type?`, { body: "Your events stay and keep their color.", confirmLabel: "Delete type", danger: true }))
+                      deleteEventType(user.uid, t.id).catch((e) => toast("Couldn't delete", { body: errorMessage(e), tone: "error" }));
+                  }}
+                >
+                  <Icon name="trash" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-muted">The switch is “Counts as busy”: when off, these events never block time in your busy view or group heatmaps.</p>
+          <form
+            className="mt-2 flex gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newType.trim()) return;
+              await createEventType(user.uid, newType, TYPE_PALETTE[eventTypes.length % TYPE_PALETTE.length]).catch((err) => toast("Couldn't add the type", { body: errorMessage(err), tone: "error" }));
+              setNewType("");
+            }}
+          >
+            <input className="ss-input" placeholder="New type, e.g. Work" value={newType} onChange={(e) => setNewType(e.target.value)} aria-label="New event type" />
+            <Button type="submit" size="sm" disabled={!newType.trim()}>
+              Add
+            </Button>
+          </form>
+        </Section>
+
+        <Section title="Notifications">
+          <div className="space-y-2.5">
+            {perm !== "granted" ? (
+              <div className="rounded-[8px] bg-bg p-3 text-sm">
+                <p className="text-muted">
+                  {perm === "unsupported"
+                    ? "This browser doesn't support notifications. You'll still see in-app alerts."
+                    : perm === "denied"
+                      ? "Notifications are blocked for this site. Allow them in your browser's site settings."
+                      : "Get reminders and invites even when this tab is in the background."}
+                </p>
+                {perm === "default" && (
+                  <Button
+                    size="sm"
+                    className="mt-2"
+                    loading={pushBusy}
+                    onClick={async () => {
+                      setPushBusy(true);
+                      try {
+                        const r = await enablePush(user.uid);
+                        setPerm(permission());
+                        if (r === "no-vapid") toast("Browser notifications on", { body: "Push from the server needs a VAPID key (NEXT_PUBLIC_FIREBASE_VAPID_KEY)." });
+                        else if (r === "granted") toast("Notifications on", { tone: "success" });
+                      } catch (e) {
+                        toast("Couldn't turn on notifications", { body: errorMessage(e), tone: "error" });
+                      } finally {
+                        setPushBusy(false);
+                      }
+                    }}
+                  >
+                    <Icon name="bell" size={14} /> Turn on notifications
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted">Browser notifications are on{VAPID_KEY ? "" : " (in-tab only)"}.</span>
+                <button className="text-xs font-bold text-muted hover:text-text" onClick={() => disablePush(user.uid).then(() => toast("This browser won't get push notifications."))}>
+                  Turn off here
+                </button>
+              </div>
+            )}
+            {(Object.keys(NOTIF_LABELS) as (keyof NotificationPrefs)[]).map((k) => (
+              <div key={k} className="flex items-center justify-between text-sm">
+                <span>{NOTIF_LABELS[k]}</span>
+                <Toggle checked={profile.notificationPrefs[k]} onChange={(v) => save({ notificationPrefs: { ...profile.notificationPrefs, [k]: v } })} label={NOTIF_LABELS[k]} />
+              </div>
+            ))}
+            <label className="flex items-center justify-between text-sm">
+              <span>Default reminder</span>
+              <select className="ss-input !w-auto !py-1" value={profile.defaultReminderMin} onChange={(e) => save({ defaultReminderMin: Number(e.target.value) })}>
+                {REMINDER_DEFAULTS.map((m) => (
+                  <option key={m} value={m}>
+                    {m === 0 ? "At start" : m < 60 ? `${m} min before` : "1 hour before"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </Section>
+
+        <Section title="Google Calendar">
+          <p className="mb-2 text-sm text-muted">One-way import. Imported events are read-only in SyncSpace.</p>
+          <Button variant="outline" onClick={() => setImporting(true)}>
+            <Icon name="google" size={16} /> Import from Google
+          </Button>
+        </Section>
+
+        <Section title="Keyboard shortcuts">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            {SHORTCUTS.map(([k, d]) => (
+              <div key={k} className="contents">
+                <dt>
+                  <kbd className="rounded-[6px] border border-line bg-bg px-1.5 py-0.5 font-mono text-xs">{k}</kbd>
+                </dt>
+                <dd className="text-muted">{d}</dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+
+        <div className="px-4 pt-2">
+          <Button variant="outline" className="w-full" onClick={() => signOut()}>
+            <Icon name="logout" size={16} /> Sign out
+          </Button>
+        </div>
+      </div>
+      {importing && <GoogleImportDialog onClose={() => setImporting(false)} />}
+    </div>
+  );
+}
+
+/** With `defaultLevel`, offers "Default (…)" which maps to null (unset). */
+export function VisSelect<T extends Visibility | null>({ value, onChange, defaultLevel }: { value: T; onChange: (v: T) => void; defaultLevel?: Visibility }) {
+  return (
+    <select className="ss-input !w-auto !py-1 !text-xs" value={value ?? ""} onChange={(e) => onChange((e.target.value || null) as T)}>
+      {defaultLevel && <option value="">Default ({VISIBILITY_LABELS[defaultLevel]})</option>}
+      {VISIBILITY_LEVELS.map((v) => (
+        <option key={v} value={v}>
+          {VISIBILITY_LABELS[v]}
+        </option>
+      ))}
+    </select>
+  );
+}
