@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# The Android APK is served from the `apk` GitHub release, not from the site
+/public/downloads/

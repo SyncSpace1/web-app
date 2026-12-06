@@ -2,7 +2,9 @@
 // so phones get the Android app instead.
 import { Logo } from "@/components/brand/Logo";
 
-export const APK_PATH = "/downloads/syncspace.apk";
+// The APK lives on a GitHub release, not in this repo, so a new build is one upload
+// (see README, "Phones") and needs no commit or redeploy.
+export const APK_URL = "https://github.com/SyncSpace1/web-app/releases/latest/download/syncspace.apk";
 
 export function MobileDownload({ ios }: { ios: boolean }) {
   return (
@@ -19,7 +21,7 @@ export function MobileDownload({ ios }: { ios: boolean }) {
       </p>
       {!ios && (
         <>
-          <a href={APK_PATH} download="SyncSpace.apk" className="w-full max-w-xs rounded-[12px] bg-accent px-5 py-3.5 text-base font-extrabold text-on-accent">
+          <a href={APK_URL} className="w-full max-w-xs rounded-[12px] bg-accent px-5 py-3.5 text-base font-extrabold text-on-accent">
             Download the Android app
           </a>
           <p className="max-w-xs text-xs text-muted">
