@@ -1,0 +1,181 @@
+// Pre-built shared copies per month and level (SPEC §3.3):
+//   users/{uid}/shared/{yyyy-mm}_busy   { blocks: [{s, e}] }                 only events that count as busy
+//   users/{uid}/shared/{yyyy-mm}_titles { events: [{s, e, title, allDay, free}] }
+//   users/{uid}/shared/{yyyy-mm}_full   { events: [{..., description, location}] }
+// Recurring events are already expanded. Viewers read only the copy their access level allows.
+// Both clients write these (the phone on every change, for last month through six months
+// ahead), so this builds exactly what the phone's buildSharedMonthDocs does.
+import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, where, writeBatch, type Unsubscribe } from "firebase/firestore";
+import { db } from "../firebase";
+import type { BusyBlock, Item, SharedEvent, SharedLevel } from "../types";
+import { expandItems, type Instance } from "../expand";
+import { fetchRange } from "./items";
+import { toDate } from "./convert";
+
+const DESC_MAX = 2000; // keeps a month's _full copy well under Firestore's 1 MiB doc limit
+
+export const sharedDocId = (month: string, level: SharedLevel) => `${month}_${level}`;
+
+function monthRange(key: string): [Date, Date] {
+  const [y, m] = key.split("-").map(Number);
+  return [new Date(y, m - 1, 1), new Date(y, m, 1)];
+}
+
+/** Whether an item blocks time: its own "Show as", else its event type's "Counts as busy" (default on). */
+export function countsAsBusy(item: Item, typeBusy: Map<string, boolean>): boolean {
+  if (item.showAs) return item.showAs === "busy";
+  if (item.typeId && typeBusy.has(item.typeId)) return typeBusy.get(item.typeId)!;
+  return true;
+}
+
+function merge(blocks: BusyBlock[]): BusyBlock[] {
+  const sorted = [...blocks].sort((a, b) => a.s.getTime() - b.s.getTime());
+  const out: BusyBlock[] = [];
+  for (const b of sorted) {
+    const last = out[out.length - 1];
+    if (last && b.s <= last.e) {
+      if (b.e > last.e) last.e = b.e;
+    } else out.push({ s: new Date(b.s), e: new Date(b.e) });
+  }
+  return out;
+}
+
+export async function rebuildSharedMonth(uid: string, key: string): Promise<void> {
+  const [start, end] = monthRange(key);
+  const [typesSnap, groupSnap] = await Promise.all([
+    getDocs(collection(db(), "users", uid, "eventTypes")),
+    getDocs(query(collection(db(), "groups"), where("members", "array-contains", uid))),
+  ]);
+  const typeBusy = new Map(typesSnap.docs.map((d) => [d.id, d.data().countsAsBusy !== false]));
+  const mine = await fetchRange({ type: "user", uid }, start, end);
+  const groups = await Promise.all(
+    groupSnap.docs.map((g) => fetchRange({ type: "group", gid: g.id }, start, end).catch(() => ({ items: [], exceptions: new Map() }))),
+  );
+
+  const blocks: BusyBlock[] = [];
+  const events: SharedEvent[] = [];
+  const add = (inst: Instance, busy: boolean) => {
+    if (busy) blocks.push({ s: inst.start, e: inst.end });
+    events.push({
+      s: inst.start,
+      e: inst.end,
+      title: inst.item.title,
+      allDay: inst.item.allDay,
+      free: !busy,
+      description: inst.item.description?.slice(0, DESC_MAX),
+      location: inst.item.location,
+    });
+  };
+  for (const inst of expandItems(mine.items, mine.exceptions, start, end)) add(inst, countsAsBusy(inst.item, typeBusy));
+  // Events of the groups I'm in are part of my calendar, as on the phone.
+  for (const g of groups) {
+    for (const inst of expandItems(g.items, g.exceptions, start, end)) add(inst, countsAsBusy(inst.item, typeBusy));
+  }
+
+  const ts = (d: Date) => Timestamp.fromDate(d);
+  const titles = events.map((e) => ({ s: ts(e.s), e: ts(e.e), title: e.title, allDay: e.allDay, free: e.free }));
+  const full = events.map((e) => ({
+    s: ts(e.s),
+    e: ts(e.e),
+    title: e.title,
+    allDay: e.allDay,
+    free: e.free,
+    ...(e.description ? { description: e.description } : {}),
+    ...(e.location ? { location: e.location } : {}),
+  }));
+  const col = collection(db(), "users", uid, "shared");
+  const common = { month: key, updatedAt: serverTimestamp() };
+  const b = writeBatch(db());
+  b.set(doc(col, sharedDocId(key, "busy")), { ...common, level: "busy", blocks: merge(blocks).map((x) => ({ s: ts(x.s), e: ts(x.e) })) });
+  b.set(doc(col, sharedDocId(key, "titles")), { ...common, level: "titles", events: titles });
+  b.set(doc(col, sharedDocId(key, "full")), { ...common, level: "full", events: full });
+  await b.commit();
+}
+
+const pending = new Map<string, Set<string>>();
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+/** Debounced so a drag or a Google import triggers one rebuild per month. */
+export function scheduleSharedRebuild(uid: string, months: string[]): void {
+  const set = pending.get(uid) ?? new Set<string>();
+  months.forEach((m) => set.add(m));
+  pending.set(uid, set);
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(async () => {
+    timer = null;
+    const work = [...pending.entries()];
+    pending.clear();
+    for (const [u, ms] of work) {
+      for (const m of ms) {
+        try {
+          await rebuildSharedMonth(u, m);
+        } catch (e) {
+          console.warn("[SyncSpace] shared copy rebuild failed", m, e);
+        }
+      }
+    }
+  }, 1500);
+}
+
+export interface BusyState {
+  blocks: BusyBlock[];
+  /** A month couldn't be read: this person doesn't share free/busy with us. */
+  denied: boolean;
+}
+
+export function subscribeBusy(uid: string, months: string[], cb: (s: BusyState) => void): Unsubscribe {
+  const perMonth = new Map<string, BusyBlock[]>();
+  let denied = false;
+  const emit = () => cb({ blocks: [...perMonth.values()].flat(), denied });
+  const unsubs = months.map((m) =>
+    onSnapshot(
+      doc(db(), "users", uid, "shared", sharedDocId(m, "busy")),
+      (snap) => {
+        const raw = (snap.data()?.blocks ?? []) as { s: unknown; e: unknown }[];
+        perMonth.set(m, raw.map((b) => ({ s: toDate(b.s)!, e: toDate(b.e)! })).filter((b) => b.s && b.e));
+        emit();
+      },
+      () => {
+        denied = true;
+        perMonth.set(m, []);
+        emit();
+      },
+    ),
+  );
+  return () => unsubs.forEach((u) => u());
+}
+
+export function subscribeSharedEvents(uid: string, level: "titles" | "full", months: string[], cb: (events: SharedEvent[], denied: boolean) => void): Unsubscribe {
+  const perMonth = new Map<string, SharedEvent[]>();
+  let denied = false;
+  const emit = () => cb([...perMonth.values()].flat(), denied);
+  const unsubs = months.map((m) =>
+    onSnapshot(
+      doc(db(), "users", uid, "shared", sharedDocId(m, level)),
+      (snap) => {
+        const raw = (snap.data()?.events ?? []) as Record<string, unknown>[];
+        perMonth.set(
+          m,
+          raw
+            .map((e) => ({
+              s: toDate(e.s)!,
+              e: toDate(e.e)!,
+              title: (e.title as string) ?? "Busy",
+              allDay: !!e.allDay,
+              free: !!e.free,
+              description: (e.description as string) ?? undefined,
+              location: (e.location as string) ?? undefined,
+            }))
+            .filter((e) => e.s && e.e),
+        );
+        emit();
+      },
+      () => {
+        denied = true;
+        perMonth.set(m, []);
+        emit();
+      },
+    ),
+  );
+  return () => unsubs.forEach((u) => u());
+}

@@ -1,0 +1,285 @@
+// Events and tasks: users/{uid}/events and groups/{gid}/events, in the shape the
+// phone app uses (eventType + color, recurrence, overrides map, reminderMin).
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  FieldPath,
+  deleteField,
+  Timestamp,
+  updateDoc,
+  where,
+  type CollectionReference,
+  type DocumentData,
+  type Unsubscribe,
+} from "firebase/firestore";
+import { db } from "../firebase";
+import type { Item, ItemException } from "../types";
+import { exceptionsFromDoc, itemFromDoc, itemToDoc } from "./convert";
+import { typeColor } from "./typeColors";
+import { addDays, monthsBetween, addMonths } from "../dates";
+import { occurrenceKeyFor, parseOptions, truncateBefore } from "../recurrence";
+import { itemDurationMs } from "../expand";
+import { scheduleSharedRebuild } from "./shared";
+
+export type Scope = { type: "user"; uid: string } | { type: "group"; gid: string };
+
+export function scopeKey(s: Scope): string {
+  return s.type === "user" ? `u:${s.uid}` : `g:${s.gid}`;
+}
+
+export function itemsCol(scope: Scope): CollectionReference {
+  return scope.type === "user"
+    ? collection(db(), "users", scope.uid, "events")
+    : collection(db(), "groups", scope.gid, "events");
+}
+
+/** Single (non-recurring) items can't be found by start alone if they started long ago; look back this far. */
+const LOOKBACK_DAYS = 14;
+
+/**
+ * Same two queries the phone app runs:
+ *  - events whose start falls in the window (minus a look-back for multi-day spans)
+ *  - every repeating event (the phone doesn't store an end date to filter on)
+ */
+function rangeQueries(scope: Scope, start: Date, end: Date) {
+  const col = itemsCol(scope);
+  return [
+    query(col, where("start", ">=", Timestamp.fromDate(addDays(start, -LOOKBACK_DAYS))), where("start", "<", Timestamp.fromDate(end))),
+    query(col, where("recurrence", "!=", null)),
+  ];
+}
+
+export interface RangeData {
+  items: Item[];
+  exceptions: Map<string, Map<string, ItemException>>;
+}
+
+function readDoc(scope: Scope, id: string, d: DocumentData, items: Map<string, Item>, exceptions: Map<string, Map<string, ItemException>>) {
+  const item = itemFromDoc(id, d);
+  if (scope.type === "group") item.groupId = scope.gid;
+  items.set(id, item);
+  if (item.rrule) {
+    const ex = exceptionsFromDoc(d, occurrenceKeyFor);
+    if (ex.size) exceptions.set(id, ex);
+  }
+}
+
+export function subscribeRange(
+  scope: Scope,
+  start: Date,
+  end: Date,
+  cb: (data: RangeData) => void,
+  onError?: (e: Error) => void,
+): Unsubscribe {
+  const parts: { items: Map<string, Item>; exceptions: Map<string, Map<string, ItemException>> }[] = [
+    { items: new Map(), exceptions: new Map() },
+    { items: new Map(), exceptions: new Map() },
+  ];
+  let ready = [false, false];
+
+  const emit = () => {
+    if (!ready.every(Boolean)) return;
+    const items = new Map<string, Item>();
+    const exceptions = new Map<string, Map<string, ItemException>>();
+    for (const p of parts) {
+      for (const [id, it] of p.items) items.set(id, it);
+      for (const [id, ex] of p.exceptions) exceptions.set(id, ex);
+    }
+    cb({ items: [...items.values()], exceptions });
+  };
+
+  const unsubs = rangeQueries(scope, start, end).map((q, i) =>
+    onSnapshot(
+      q,
+      (snap) => {
+        const part = { items: new Map<string, Item>(), exceptions: new Map<string, Map<string, ItemException>>() };
+        snap.forEach((d) => readDoc(scope, d.id, d.data(), part.items, part.exceptions));
+        parts[i] = part;
+        ready[i] = true;
+        emit();
+      },
+      (e) => {
+        ready[i] = true;
+        onError?.(e);
+        emit();
+      },
+    ),
+  );
+
+  return () => {
+    unsubs.forEach((u) => u());
+    ready = [false, false];
+  };
+}
+
+export async function fetchRange(scope: Scope, start: Date, end: Date): Promise<RangeData> {
+  const snaps = await Promise.all(rangeQueries(scope, start, end).map((q) => getDocs(q)));
+  const items = new Map<string, Item>();
+  const exceptions = new Map<string, Map<string, ItemException>>();
+  for (const s of snaps) s.forEach((d) => readDoc(scope, d.id, d.data(), items, exceptions));
+  return { items: [...items.values()], exceptions };
+}
+
+/**
+ * Every to-do (`kind == 'task'`), scheduled or not, done or not. The phone doesn't
+ * write `completed` on new tasks, so "open" is filtered here, not in the query.
+ */
+export function subscribeTasks(uid: string, cb: (tasks: Item[]) => void, onError?: (e: Error) => void): Unsubscribe {
+  const q = query(itemsCol({ type: "user", uid }), where("kind", "==", "task"));
+  return onSnapshot(
+    q,
+    (snap) => cb(snap.docs.map((d) => itemFromDoc(d.id, d.data()))),
+    (e) => onError?.(e),
+  );
+}
+
+/** Every event and to-do of the user (for search). */
+export async function fetchAllItems(uid: string): Promise<Item[]> {
+  const snap = await getDocs(itemsCol({ type: "user", uid }));
+  return snap.docs.map((d) => itemFromDoc(d.id, d.data()));
+}
+
+// ---------- writes ----------
+
+/** Months whose shared copies may change when this item changes. */
+function affectedMonths(item: Partial<Item> | null | undefined): string[] {
+  if (!item?.start) return [];
+  const end = item.end ?? addDays(item.start, 1);
+  if (!item.rrule) return monthsBetween(item.start, end);
+  const now = new Date();
+  const horizon = addMonths(now, 6); // the phone publishes last month through six months ahead
+  let until: Date | null = null;
+  try {
+    until = parseOptions(item.rrule).until ?? null;
+  } catch {
+    /* treat as open-ended */
+  }
+  const from = item.start > addMonths(now, -1) ? item.start : addMonths(now, -1);
+  const to = until && until < horizon ? until : horizon;
+  return from < to ? monthsBetween(from, to) : [];
+}
+
+function touchBusy(scope: Scope, ...items: (Partial<Item> | null | undefined)[]) {
+  if (scope.type !== "user") return; // group events are folded in by each member's own rebuild
+  const months = new Set(items.flatMap(affectedMonths));
+  if (months.size) scheduleSharedRebuild(scope.uid, [...months]);
+}
+
+const colorFor = (scope: Scope, typeId: string | null | undefined) => (scope.type === "user" && typeId ? typeColor(typeId) : undefined);
+
+export async function createItem(scope: Scope, item: Partial<Item>): Promise<string> {
+  const data: Partial<Item> = { completed: false, allDay: false, ...item };
+  // Tasks always carry explicit nulls so `where('start', '==', null)` finds them (as on the phone).
+  if (!("start" in data)) data.start = null;
+  if (!("end" in data)) data.end = null;
+  if (!data.kind) data.kind = data.start ? "event" : "task";
+  const ref = await addDoc(itemsCol(scope), {
+    ...itemToDoc(data, "create", colorFor(scope, data.typeId)),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  touchBusy(scope, data);
+  return ref.id;
+}
+
+export async function updateItem(scope: Scope, prev: Item, patch: Partial<Item>): Promise<void> {
+  const merged = { ...prev, ...patch };
+  await updateDoc(doc(itemsCol(scope), prev.id), {
+    ...itemToDoc(patch, "update", "typeId" in patch ? colorFor(scope, patch.typeId) : undefined),
+    updatedAt: serverTimestamp(),
+  });
+  touchBusy(scope, prev, merged);
+}
+
+export async function deleteItem(scope: Scope, item: Item): Promise<void> {
+  await deleteDoc(doc(itemsCol(scope), item.id));
+  touchBusy(scope, item);
+}
+
+// ---------- recurring-occurrence edits ----------
+
+export type EditScope = "this" | "following" | "all";
+
+/**
+ * Changes one occurrence of a series. Stored in the series doc's `overrides` map
+ * under the occurrence's original start (UTC ISO). The phone replaces the whole
+ * occurrence with the override, so it holds every displayed field, not just the change.
+ */
+export async function updateOccurrence(
+  scope: Scope,
+  series: Item,
+  occurrenceKey: string,
+  originalStart: Date,
+  patch: Partial<ItemException>,
+  current?: ItemException,
+): Promise<void> {
+  void occurrenceKey;
+  const dur = itemDurationMs(series);
+  const start = patch.start ?? current?.start ?? originalStart;
+  const end = patch.end ?? current?.end ?? new Date(start.getTime() + dur);
+  const title = patch.title ?? current?.title ?? series.title;
+  const description = patch.description ?? current?.description ?? series.description;
+  const location = patch.location ?? current?.location ?? series.location;
+  const completed = patch.completed ?? current?.completed;
+  const data: DocumentData = {
+    title,
+    start: Timestamp.fromDate(start),
+    end: Timestamp.fromDate(end),
+    eventType: series.typeId ?? null,
+  };
+  const color = colorFor(scope, series.typeId) ?? series.color;
+  if (color) data.color = color;
+  if (description) data.description = description;
+  if (location) data.location = location;
+  if (series.showAs) data.showAs = series.showAs;
+  if (typeof completed === "boolean") data.completed = completed;
+  await updateDoc(doc(itemsCol(scope), series.id), new FieldPath("overrides", originalStart.toISOString()), data, "updatedAt", serverTimestamp());
+  touchBusy(scope, { start: originalStart, end: addDays(originalStart, 1) }, { start, end });
+}
+
+/** Drops one occurrence's override (back to the series' own values). */
+export async function clearOccurrence(scope: Scope, series: Item, originalStart: Date): Promise<void> {
+  await updateDoc(doc(itemsCol(scope), series.id), new FieldPath("overrides", originalStart.toISOString()), deleteField());
+}
+
+export async function deleteOccurrence(scope: Scope, series: Item, originalStart: Date): Promise<void> {
+  await updateItem(scope, series, { exdates: [...series.exdates, originalStart] });
+}
+
+/** Ends the series before `originalStart` and starts a new series there with `patch` applied. */
+export async function splitSeries(scope: Scope, series: Item, originalStart: Date, patch: Partial<Item>): Promise<string | null> {
+  if (!series.rrule || !series.start) return null;
+  const isFirst = originalStart.getTime() <= series.start.getTime();
+  if (isFirst) {
+    await updateItem(scope, series, patch);
+    return series.id;
+  }
+  await updateItem(scope, series, { rrule: truncateBefore(series.rrule, originalStart) });
+  const dur = itemDurationMs(series);
+  const start = patch.start ?? originalStart;
+  const end = patch.end ?? new Date(start.getTime() + dur);
+  // Strip id + timestamps; new doc gets fresh ones.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { id, createdAt, updatedAt, ...rest } = series;
+  return createItem(scope, {
+    ...rest,
+    ...patch,
+    start,
+    end,
+    rrule: patch.rrule === undefined ? series.rrule : patch.rrule,
+    exdates: series.exdates.filter((d) => d >= originalStart),
+  });
+}
+
+/** Ends the series before `originalStart` (delete "this and following"). */
+export async function endSeriesBefore(scope: Scope, series: Item, originalStart: Date): Promise<void> {
+  if (!series.rrule || !series.start) return;
+  if (originalStart.getTime() <= series.start.getTime()) return deleteItem(scope, series);
+  await updateItem(scope, series, { rrule: truncateBefore(series.rrule, originalStart) });
+}
