@@ -8,6 +8,7 @@ import { FriendsPanel } from "@/components/panel/FriendsPanel";
 import { GroupsPanel } from "@/components/panel/GroupsPanel";
 import { GroupPanel } from "@/components/panel/GroupPanel";
 import { SettingsPanel } from "@/components/panel/SettingsPanel";
+import { HabitsPanel } from "@/components/panel/HabitsPanel";
 
 export function ContextPanel() {
   const { panel, setPanel, panelOpen } = useCalendar();
@@ -26,6 +27,9 @@ export function ContextPanel() {
       break;
     case "details":
       body = <EventDetails key={`${panel.occ.key}-${panel.editing}`} occ={panel.occ} editing={panel.editing} />;
+      break;
+    case "habits":
+      body = <HabitsPanel />;
       break;
     case "friends":
       body = <FriendsPanel />;

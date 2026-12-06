@@ -13,6 +13,7 @@ export const SHORTCUTS: [string, string][] = [
   ["N", "New event"],
   ["/", "Search"],
   ["K", "Task list"],
+  ["H", "Habits"],
   ["P", "Show / hide side panel"],
   ["Esc", "Close / cancel"],
   ["?", "Show shortcuts"],
@@ -41,6 +42,7 @@ export function Shortcuts() {
         ArrowLeft: () => cal.page(-1),
         ArrowRight: () => cal.page(1),
         k: () => cal.setPanel({ mode: "tasks" }),
+        h: () => cal.setPanel({ mode: "habits" }),
         "/": () => cal.setSearchOpen(true),
         p: () => cal.setPanelOpen(!cal.panelOpen),
         n: () => {
