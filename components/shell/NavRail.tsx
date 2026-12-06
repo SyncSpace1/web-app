@@ -8,9 +8,10 @@ import { useMe } from "@/components/providers/AuthProvider";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Avatar } from "@/components/ui/ui";
 
-type TabMode = "tasks" | "friends" | "groups" | "settings";
+type TabMode = "tasks" | "habits" | "friends" | "groups" | "settings";
 const TABS: { mode: TabMode; icon: IconName; label: string; key: string }[] = [
   { mode: "tasks", icon: "tasks", label: "Tasks", key: "K" },
+  { mode: "habits", icon: "heat", label: "Habits", key: "H" },
   { mode: "friends", icon: "friends", label: "Friends", key: "" },
   { mode: "groups", icon: "groups", label: "Groups", key: "" },
   { mode: "settings", icon: "settings", label: "Settings", key: "" },

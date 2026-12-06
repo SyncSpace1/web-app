@@ -52,6 +52,8 @@ truth. `lib/firestore/*` translates between those documents and the web's intern
   in that list), and `groups/{gid}/events`.
 - Sharing (SPEC §3): `users/{uid}/groupSharing/{gid}`, `users/{uid}/access/{viewerUid}`,
   `users/{uid}/shared/{yyyy-mm}_{busy|titles|full}`.
+- Habits: `users/{uid}/habits/{id}` (`name`, `color`, `target` times a day, `order`) and one log per
+  habit per year, `users/{uid}/habitLogs/{habitId}_{yyyy}` = `{habitId, year, days: {MMdd: count}}`.
 - Google import: `users/{uid}/googleCalendars/{id}`; imported events use the id
   `{calendarId}_{eventId}`.
 

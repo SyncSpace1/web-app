@@ -17,6 +17,7 @@ export interface Draft {
 
 export type Panel =
   | { mode: "tasks" }
+  | { mode: "habits" }
   | { mode: "new"; draft: Draft }
   | { mode: "details"; occ: Occurrence; editing?: boolean }
   | { mode: "group"; gid: string }
