@@ -1,0 +1,208 @@
+"use client";
+import { useMemo, useState } from "react";
+import { DAY_COUNT, useCalendar, VIEW_LABELS, type View } from "@/components/providers/CalendarProvider";
+import { useData } from "@/components/providers/DataProvider";
+import { addDays, fmtDate } from "@/lib/dates";
+import { useOccurrences } from "./useOccurrences";
+import { TimeGrid, type HeatProps } from "./TimeGrid";
+import { MonthGrid } from "./MonthGrid";
+import { useMemberBusy } from "./useHeatmap";
+import { Icon } from "@/components/ui/Icon";
+import { Logo } from "@/components/brand/Logo";
+import { useMe } from "@/components/providers/AuthProvider";
+import { levelForViewer } from "@/lib/firestore/sharing";
+import { previewOccurrences } from "./preview";
+import { SearchDialog } from "./SearchDialog";
+import type { Visibility } from "@/lib/types";
+
+const PREVIEW_TEXT: Record<Visibility, string> = {
+  none: "they see nothing.",
+  busy: "they see busy blocks only. Free events are hidden.",
+  titles: "they see times and titles.",
+  full: "they see times, titles, descriptions and locations.",
+};
+import { IconButton, Segmented, useUsers } from "@/components/ui/ui";
+import type { Occurrence } from "@/lib/types";
+
+const VIEWS: View[] = ["day", "3day", "week", "month"];
+const KEYS: Record<View, string> = { day: "D", "3day": "X", week: "W", month: "M" };
+
+function title(view: View, anchor: Date, days: Date[]) {
+  if (view === "month") return fmtDate(anchor, { month: "long", year: "numeric" });
+  if (view === "day") return fmtDate(anchor, { weekday: "long", month: "long", day: "numeric" });
+  const a = days[0];
+  const b = days[days.length - 1];
+  if (a.getMonth() === b.getMonth()) return `${fmtDate(a, { month: "long" })} ${a.getDate()} – ${b.getDate()}, ${b.getFullYear()}`;
+  return `${fmtDate(a, { month: "short", day: "numeric" })} – ${fmtDate(b, { month: "short", day: "numeric", year: "numeric" })}`;
+}
+
+export function CalendarView() {
+  const cal = useCalendar();
+  const { groupMap, friends, groups, groupLevels } = useData();
+  const { profile, user } = useMe();
+  const { range, view, anchor, excludedMembers, friendOverlays, preview } = cal;
+  // Previewing hides the heatmap and friend overlays: only my calendar, as they see it.
+  const heatGroupId = preview ? null : cal.heatGroupId;
+  const previewLevel: Visibility | null = !preview
+    ? null
+    : preview.kind === "group"
+      ? (groupLevels[preview.id] ?? profile.defaultVisibility)
+      : levelForViewer(user.uid, preview.id, { defaultLevel: profile.defaultVisibility, friends, groups, groupLevels });
+  const overlayIds = useMemo(() => friends.map((f) => f.uid).filter((u) => friendOverlays.has(u)), [friends, friendOverlays]);
+  const win = useLoadWindow(view, range.start, range.end);
+  const { occurrences, loading } = useOccurrences(win.start, win.end, { friends: overlayIds, notifyGroupChanges: true });
+
+  const group = heatGroupId ? groupMap.get(heatGroupId) ?? null : null;
+  const heatGroup = group;
+  const busy = useMemberBusy(view === "month" ? null : heatGroup, win.start, win.end);
+  const friendNames = useUsers(friends.map((f) => f.uid));
+  const names = useUsers(heatGroup?.memberIds ?? []);
+  const heat: HeatProps | null = useMemo(() => {
+    if (!heatGroup || view === "month") return null;
+    return {
+      busy,
+      // Members who don't share free/busy with me are left out of the heatmap.
+      included: heatGroup.memberIds.filter((m) => !excludedMembers.has(m) && !busy[m]?.denied),
+      names: Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.displayName])),
+    };
+  }, [heatGroup, busy, excludedMembers, names, view]);
+
+  const open = (occ: Occurrence) => cal.setPanel({ mode: "details", occ });
+
+  // In group mode, show the group's events plus mine; hide other groups' events to reduce noise.
+  const shown = useMemo(
+    () =>
+      previewLevel
+        ? previewOccurrences(occurrences, previewLevel)
+        : group
+          ? occurrences.filter((o) => o.owner !== "group" || o.ownerId === group.id)
+          : occurrences,
+    [occurrences, group, previewLevel],
+  );
+
+  return (
+    <section className="flex h-full min-w-0 flex-1 flex-col" aria-label="Calendar">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 bg-appbar px-3 py-2 text-on-appbar">
+        <span className="mr-1" title="SyncSpace">
+          <Logo size={30} />
+        </span>
+        <button onClick={cal.today} className="rounded-[8px] border border-current/40 px-3 py-1.5 text-sm font-bold hover:border-current" title="Today (T)">
+          Today
+        </button>
+        <div className="flex">
+          <IconButton label="Previous (←)" className="!text-on-appbar" onClick={() => cal.page(-1)}>
+            <Icon name="left" />
+          </IconButton>
+          <IconButton label="Next (→)" className="!text-on-appbar" onClick={() => cal.page(1)}>
+            <Icon name="right" />
+          </IconButton>
+        </div>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-black">{title(view, anchor, range.days.slice(0, view === "month" ? 1 : undefined))}</h1>
+        <Segmented
+          value={view}
+          onChange={cal.setView}
+          options={VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v], title: `${VIEW_LABELS[v]} (${KEYS[v]})` }))}
+        />
+        <IconButton label="Search (/)" className="!text-on-appbar" onClick={() => cal.setSearchOpen(true)}>
+          <Icon name="search" />
+        </IconButton>
+        <IconButton label={cal.panelOpen ? "Hide side panel (P)" : "Show side panel (P)"} className="!text-on-appbar" active={cal.panelOpen} onClick={() => cal.setPanelOpen(!cal.panelOpen)}>
+          <Icon name="panel" />
+        </IconButton>
+      </header>
+      {/* Friends and Groups: pick a friend to see their calendar over yours, or a group for its heatmap, as on the phone. */}
+      {!preview && (friends.length > 0 || groups.length > 0) && (
+        <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-appbar px-3 pb-2.5 text-on-appbar" role="toolbar" aria-label="Friends and groups">
+          <span className="shrink-0 text-sm">Friends and Groups:</span>
+          {friends.map((f) => {
+            const on = overlayIds.length === 1 && overlayIds[0] === f.uid;
+            return (
+              <button
+                key={f.uid}
+                aria-pressed={on}
+                onClick={() => cal.selectFriend(on ? null : f.uid)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-sm font-bold transition ${on ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"}`}
+              >
+                <Icon name="friends" size={15} />
+                {friendNames[f.uid]?.displayName ?? "…"}
+              </button>
+            );
+          })}
+          {groups.map((g) => {
+            const on = group?.id === g.id;
+            return (
+              <button
+                key={g.id}
+                aria-pressed={on}
+                onClick={() => cal.setPanel(on ? { mode: "tasks" } : { mode: "group", gid: g.id })}
+                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-sm font-bold transition ${on ? "bg-accent/15" : "hover:brightness-125"}`}
+                style={{ borderColor: on ? "var(--accent)" : g.color, color: on ? "var(--accent)" : g.color }}
+              >
+                <Icon name="groups" size={15} />
+                {g.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {heat && group && view !== "month" && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-accent/15 px-3 py-1.5 text-xs">
+          <Icon name="heat" size={13} className="shrink-0 text-accent" />
+          <span className="min-w-0 flex-1 truncate">Darker = more of {group.name} is free.</span>
+        </div>
+      )}
+      {cal.searchOpen && <SearchDialog />}
+      {preview && previewLevel && (
+        <div className="flex items-center gap-2 border-b border-accent/40 bg-accent/15 px-3 py-1.5 text-sm">
+          <Icon name="eye" size={15} className="text-accent" />
+          <span className="min-w-0 flex-1 truncate">
+            Previewing as <b>{preview.name}</b>: {PREVIEW_TEXT[previewLevel]}
+          </span>
+          <button className="rounded-[6px] px-2 py-0.5 text-xs font-extrabold text-accent hover:bg-accent/20" onClick={() => cal.setPreview(null)}>
+            Exit preview
+          </button>
+        </div>
+      )}
+      <div className="min-h-0 flex-1">
+        {view === "month" ? (
+          <MonthGrid days={range.days} anchor={anchor} occurrences={shown} onOpen={open} />
+        ) : (
+          <TimeGrid
+            key={view}
+            count={DAY_COUNT[view]}
+            anchor={anchor}
+            onAnchorChange={cal.setAnchor}
+            occurrences={shown}
+            heat={heat}
+            onOpen={open}
+            loading={loading}
+          />
+        )}
+      </div>
+      {group && view === "month" && (
+        <div className="border-t border-line px-3 py-1.5 text-xs text-muted">The availability heatmap shows in the day, 3-day and week views.</div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Days whose data is streamed. Timed views load the visible days plus a week on each side and
+ * only move the window once you've scrolled about half a week past the loaded area, so
+ * scrolling doesn't restart the Firestore listeners on every day.
+ */
+function useLoadWindow(view: View, start: Date, end: Date) {
+  const pad = 7;
+  const [win, setWin] = useState(() => ({ start: addDays(start, -pad), end: addDays(end, pad) }));
+  const next =
+    view === "month"
+      ? { start, end }
+      : start < addDays(win.start, pad / 2) || end > addDays(win.end, -pad / 2)
+        ? { start: addDays(start, -pad), end: addDays(end, pad) }
+        : win;
+  if (next.start.getTime() !== win.start.getTime() || next.end.getTime() !== win.end.getTime()) {
+    // Adjusting state during render (React's documented pattern for derived state).
+    setWin(next);
+  }
+  return next;
+}

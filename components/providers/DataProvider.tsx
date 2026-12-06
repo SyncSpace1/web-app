@@ -1,0 +1,99 @@
+"use client";
+// Signed-in data shared across the app: event types, friends, requests, groups, invites, tasks.
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useMe } from "./AuthProvider";
+import { subscribeEventTypes } from "@/lib/firestore/eventTypes";
+import { subscribeFriends, subscribeRequests } from "@/lib/firestore/friends";
+import { subscribeMyGroups, subscribeMyInvites } from "@/lib/firestore/groups";
+import { subscribeTasks } from "@/lib/firestore/items";
+import { subscribeGroupSharing } from "@/lib/firestore/sharing";
+import type { EventType, Friend, FriendRequest, Group, GroupInvite, Item, Visibility } from "@/lib/types";
+
+interface Data {
+  eventTypes: EventType[];
+  typeMap: Map<string, EventType>;
+  friends: Friend[];
+  incoming: FriendRequest[];
+  outgoing: FriendRequest[];
+  groups: Group[];
+  groupMap: Map<string, Group>;
+  invites: GroupInvite[];
+  /** My sharing level per group (users/{uid}/groupSharing); missing = default. */
+  groupLevels: Record<string, Visibility>;
+  tasks: Item[];
+  loaded: { tasks: boolean; groups: boolean; friends: boolean };
+}
+
+const Ctx = createContext<Data | null>(null);
+
+export function DataProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useMe();
+  const uid = user.uid;
+  const email = user.email ?? "";
+  const [eventTypes, setEventTypes] = useState<EventType[]>([]);
+  const [friends, setFriends] = useState<Friend[]>([]);
+  const [incoming, setIncoming] = useState<FriendRequest[]>([]);
+  const [outgoing, setOutgoing] = useState<FriendRequest[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [invites, setInvites] = useState<GroupInvite[]>([]);
+  const [tasks, setTasks] = useState<Item[]>([]);
+  const [groupLevels, setGroupLevels] = useState<Record<string, Visibility>>({});
+  const [loaded, setLoaded] = useState({ tasks: false, groups: false, friends: false });
+
+  useEffect(() => {
+    const subs = [
+      subscribeEventTypes(uid, setEventTypes),
+      subscribeFriends(uid, (f) => {
+        setFriends(f);
+        setLoaded((l) => ({ ...l, friends: true }));
+      }),
+      subscribeRequests(uid, (i, o) => {
+        setIncoming(i);
+        setOutgoing(o);
+      }),
+      subscribeMyGroups(
+        uid,
+        (g) => {
+          setGroups(g);
+          setLoaded((l) => ({ ...l, groups: true }));
+        },
+        () => setLoaded((l) => ({ ...l, groups: true })),
+      ),
+      subscribeMyInvites(uid, email, setInvites),
+      subscribeGroupSharing(uid, setGroupLevels),
+      subscribeTasks(
+        uid,
+        (t) => {
+          setTasks(t);
+          setLoaded((l) => ({ ...l, tasks: true }));
+        },
+        () => setLoaded((l) => ({ ...l, tasks: true })),
+      ),
+    ];
+    return () => subs.forEach((u) => u());
+  }, [uid, email]);
+
+  const value = useMemo<Data>(
+    () => ({
+      eventTypes,
+      typeMap: new Map(eventTypes.map((t) => [t.id, t])),
+      friends,
+      incoming,
+      outgoing,
+      groups,
+      groupMap: new Map(groups.map((g) => [g.id, g])),
+      invites,
+      groupLevels,
+      tasks,
+      loaded,
+    }),
+    [eventTypes, friends, incoming, outgoing, groups, invites, groupLevels, tasks, loaded],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useData(): Data {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useData outside DataProvider");
+  return v;
+}
