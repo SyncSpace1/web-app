@@ -5,7 +5,8 @@ import { useMe } from "@/components/providers/AuthProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { useCalendar, type Draft } from "@/components/providers/CalendarProvider";
 import { useItemActions } from "@/components/calendar/useItemActions";
-import { createEventType, TYPE_PALETTE } from "@/lib/firestore/eventTypes";
+import { createEventType, DEFAULT_TYPE_COLOR, TYPE_PALETTE } from "@/lib/firestore/eventTypes";
+import { ColorPicker } from "@/components/ui/ColorPicker";
 import { addDays, fromDateInput, fromLocalInput, localTimeZone, startOfDay, toDateInput, toLocalInput } from "@/lib/dates";
 import { describeRRule, firstOnOrAfter, formCanShow, MONTH_NAMES, ordinalName, recurrencePresets, rruleToSpec, sameRule, specToRRule, WEEKDAY_NAMES, WEEKDAYS, type NthWhat, type RecurrenceSpec, type WeekdayCode } from "@/lib/recurrence";
 import { Button, Field, PanelHeader, Segmented, Toggle } from "@/components/ui/ui";
@@ -66,6 +67,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const [showAs, setShowAs] = useState<ShowAsChoice>(item?.showAs ?? "");
   const [saving, setSaving] = useState(false);
   const [newType, setNewType] = useState<string | null>(null);
+  const [newTypeColor, setNewTypeColor] = useState(DEFAULT_TYPE_COLOR);
 
   useEffect(() => {
     titleRef.current?.focus();
@@ -128,8 +130,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
 
   const addType = async () => {
     if (!newType?.trim()) return setNewType(null);
-    const color = TYPE_PALETTE[eventTypes.length % TYPE_PALETTE.length];
-    const id = await createEventType(user.uid, newType, color);
+    const id = await createEventType(user.uid, newType, newTypeColor);
     setTypeId(id);
     setNewType(null);
   };
@@ -310,7 +311,8 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                 </button>
               </div>
             ) : (
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
+                <ColorPicker value={newTypeColor} colors={TYPE_PALETTE} label="New type color" onChange={setNewTypeColor} />
                 <input
                   autoFocus
                   className="ss-input"

@@ -8,7 +8,8 @@ import { THEMES, THEME_SWATCHES, useTheme } from "@/components/providers/ThemePr
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { updateProfile } from "@/lib/firestore/users";
 import { setGroupSharing } from "@/lib/firestore/sharing";
-import { createEventType, deleteEventType, renameEventType, TYPE_PALETTE, updateEventType } from "@/lib/firestore/eventTypes";
+import { createEventType, DEFAULT_TYPE_COLOR, deleteEventType, renameEventType, TYPE_PALETTE, updateEventType } from "@/lib/firestore/eventTypes";
+import { ColorPicker } from "@/components/ui/ColorPicker";
 import { disablePush, enablePush, permission, VAPID_KEY } from "@/lib/notifications";
 import { signOut } from "@/lib/auth";
 import { Avatar, Button, PanelHeader, Section, Toggle, useUsers } from "@/components/ui/ui";
@@ -36,6 +37,7 @@ export function SettingsPanel() {
   const [name, setName] = useState(profile.displayName);
   const [importing, setImporting] = useState(false);
   const [newType, setNewType] = useState("");
+  const [newTypeColor, setNewTypeColor] = useState(DEFAULT_TYPE_COLOR);
   const [perm, setPerm] = useState(permission());
   const [pushBusy, setPushBusy] = useState(false);
 
@@ -152,15 +154,12 @@ export function SettingsPanel() {
           <ul className="space-y-1">
             {eventTypes.map((t) => (
               <li key={t.id} className="flex items-center gap-2">
-                <label className="relative h-6 w-6 shrink-0 cursor-pointer overflow-hidden rounded-full ring-1 ring-white/20" style={{ background: t.color }} title="Change color">
-                  <input
-                    type="color"
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                    value={t.color}
-                    onChange={(e) => updateEventType(user.uid, t.id, { color: e.target.value.toUpperCase() })}
-                    aria-label={`${t.name} color`}
-                  />
-                </label>
+                <ColorPicker
+                  value={t.color}
+                  colors={TYPE_PALETTE}
+                  label={`${t.name} color`}
+                  onChange={(color) => updateEventType(user.uid, t.id, { color }).catch((err) => toast("Couldn't change the color", { body: errorMessage(err), tone: "error" }))}
+                />
                 <input
                   className="ss-input !py-1"
                   defaultValue={t.name}
@@ -191,10 +190,13 @@ export function SettingsPanel() {
             onSubmit={async (e) => {
               e.preventDefault();
               if (!newType.trim()) return;
-              await createEventType(user.uid, newType, TYPE_PALETTE[eventTypes.length % TYPE_PALETTE.length]).catch((err) => toast("Couldn't add the type", { body: errorMessage(err), tone: "error" }));
+              await createEventType(user.uid, newType, newTypeColor).catch((err) => toast("Couldn't add the type", { body: errorMessage(err), tone: "error" }));
               setNewType("");
             }}
           >
+            <div className="flex items-center">
+              <ColorPicker value={newTypeColor} colors={TYPE_PALETTE} label="New type color" onChange={setNewTypeColor} />
+            </div>
             <input className="ss-input" placeholder="New type, e.g. Work" value={newType} onChange={(e) => setNewType(e.target.value)} aria-label="New event type" />
             <Button type="submit" size="sm" disabled={!newType.trim()}>
               Add
