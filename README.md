@@ -68,7 +68,8 @@ Known differences from the phone:
 Phone browsers don't get the web app. `app/layout.tsx` checks the user agent and shows
 `components/mobile/MobileDownload.tsx`, which links to `public/downloads/syncspace.apk`. Refresh
 that file after a phone release: `flutter build apk --release` in `flutter_app/`, then copy
-`build/app/outputs/flutter-apk/app-release.apk` over it. iPhones are told to use a computer.
+`build/app/outputs/flutter-apk/app-release.apk` over it and commit it, since Vercel deploys from
+this repo. iPhones are told to use a computer.
 
 ## Backend work this needs (outside `web-app/`)
 - **Security rules** live in `flutter_app/firestore.rules`; deploy with
