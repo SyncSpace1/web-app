@@ -68,13 +68,18 @@ Phone browsers don't get the web app. `app/layout.tsx` checks the user agent and
 `components/mobile/MobileDownload.tsx`, which links to the APK on this repo's `apk` release
 (`releases/latest/download/syncspace.apk`). iPhones are told to use a computer.
 
-To publish a new phone build, replace the file on the release. Nothing here needs committing or
-redeploying:
+New phone builds are published by the `Release APK` workflow in `flutter_app`: every push to its
+`main` that touches the app builds the APK and replaces the file on the release. Nothing here needs
+committing or redeploying.
+
+To do it by hand instead (the uploaded file must be named `syncspace.apk`, since that is the name
+the link asks for):
 
 ```bash
 cd ../flutter_app
 flutter build apk --release
-gh release upload apk "build/app/outputs/flutter-apk/app-release.apk#syncspace.apk" --repo SyncSpace1/web-app --clobber
+cp build/app/outputs/flutter-apk/app-release.apk syncspace.apk
+gh release upload apk syncspace.apk --repo SyncSpace1/web-app --clobber
 ```
 
 ## Backend work this needs (outside `web-app/`)
