@@ -57,12 +57,11 @@ truth. `lib/firestore/*` translates between those documents and the web's intern
 - Google import: `users/{uid}/googleCalendars/{id}`; imported events use the id
   `{calendarId}_{eventId}`.
 
-Known differences from the phone:
-- The phone only understands daily/weekly/monthly repeats with an interval, count or end date. A
-  repeat made here with specific weekdays or a yearly rule shows on the phone as plain weekly, or not
-  at all.
-- The phone expands repeats in UTC and the web in local time, so a changed or skipped occurrence can
-  be keyed differently across a daylight-saving change.
+Repeats: both apps read and write the same rules (daily, weekly on chosen days, monthly on days of
+the month or on the nth weekday, yearly, with an interval and an optional end date or count) and
+expand them in local wall-clock time, so skipped and changed occurrences are keyed by the same
+instant on each. A rule imported from another calendar that uses anything else (BYYEARDAY,
+BYWEEKNO, hourly) still expands here; the phone shows only its first occurrence.
 
 ## Phones
 Phone browsers don't get the web app. `app/layout.tsx` checks the user agent and shows

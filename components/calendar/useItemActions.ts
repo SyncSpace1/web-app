@@ -15,6 +15,7 @@ import { useMe } from "@/components/providers/AuthProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { addDays, startOfDay } from "@/lib/dates";
+import { sameRule } from "@/lib/recurrence";
 import type { Item, Occurrence } from "@/lib/types";
 
 export function scopeOf(occ: Pick<Occurrence, "owner" | "ownerId">): Scope {
@@ -198,7 +199,7 @@ export function useItemActions() {
         });
       }
       if (!occ.occurrenceKey || !series.rrule) return guard(() => updateItem(scope, series, data));
-      const rruleChanged = (data.rrule ?? null) !== (series.rrule ?? null);
+      const rruleChanged = !sameRule(data.rrule, series.rrule);
       const which = rruleChanged ? (await choose<EditScope>("Change the repeat for…", [
         { value: "following", label: "This and following events" },
         { value: "all", label: "All events" },

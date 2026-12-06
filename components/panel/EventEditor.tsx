@@ -7,8 +7,9 @@ import { useCalendar, type Draft } from "@/components/providers/CalendarProvider
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { createEventType, TYPE_PALETTE } from "@/lib/firestore/eventTypes";
 import { addDays, fromDateInput, fromLocalInput, localTimeZone, startOfDay, toDateInput, toLocalInput } from "@/lib/dates";
-import { rruleToSpec, specToRRule, WEEKDAYS, type RecurrenceSpec, type WeekdayCode } from "@/lib/recurrence";
+import { describeRRule, firstOnOrAfter, formCanShow, MONTH_NAMES, ordinalName, recurrencePresets, rruleToSpec, sameRule, specToRRule, WEEKDAY_NAMES, WEEKDAYS, type NthWhat, type RecurrenceSpec, type WeekdayCode } from "@/lib/recurrence";
 import { Button, Field, PanelHeader, Segmented, Toggle } from "@/components/ui/ui";
+import { Select } from "@/components/ui/Select";
 import type { Item, Occurrence, ShowAs } from "@/lib/types";
 import type { Scope } from "@/lib/firestore/items";
 
@@ -60,7 +61,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const [priority, setPriority] = useState(item?.priority ?? 0);
   const [typeId, setTypeId] = useState<string>(item?.typeId ?? "");
   const [target, setTarget] = useState<string>(occ ? (occ.owner === "group" ? occ.ownerId : "me") : draft?.groupId ?? "me");
-  const [spec, setSpec] = useState<RecurrenceSpec>(() => rruleToSpec(occ?.series.rrule));
+  const [rrule, setRrule] = useState<string | null>(occ?.series.rrule ?? null);
   const [reminder, setReminder] = useState<string>(item?.reminders === undefined ? "default" : item.reminders.length === 0 ? "none" : String(item.reminders[0]));
   const [showAs, setShowAs] = useState<ShowAsChoice>(item?.showAs ?? "");
   const [saving, setSaving] = useState(false);
@@ -87,18 +88,27 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const save = async () => {
     if (!title.trim() || invalid) return;
     setSaving(true);
-    const rrule = scheduled ? specToRRule(spec) : null;
+    const repeat = scheduled ? rrule : null;
+    let from = allDay ? startOfDay(start) : start;
+    let to = allDay ? startOfDay(end) : end;
+    // A new or changed repeat starts on the first day its rule allows:
+    // "weekdays" picked on a Saturday begins that Monday.
+    if (repeat && !sameRule(repeat, occ?.series.rrule)) {
+      const first = firstOnOrAfter(repeat, from);
+      to = new Date(first.getTime() + (to.getTime() - from.getTime()));
+      from = first;
+    }
     const data: Partial<Item> = {
       kind,
       title: title.trim(),
       description: description.trim() || undefined,
       location: location.trim() || undefined,
       allDay: scheduled ? allDay : false,
-      start: scheduled ? (allDay ? startOfDay(start) : start) : null,
-      end: scheduled ? (allDay ? startOfDay(end) : end) : null,
+      start: scheduled ? from : null,
+      end: scheduled ? to : null,
       timeZone: localTimeZone(),
       typeId: typeId || null,
-      rrule,
+      rrule: repeat,
       reminders: reminder === "default" ? undefined : reminder === "none" ? [] : [Number(reminder)],
       showAs: showAs || undefined,
     };
@@ -246,7 +256,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                 {invalid && <p className="text-xs font-bold text-danger">The end needs to be after the start.</p>}
               </div>
             )}
-            <RepeatEditor spec={spec} onChange={setSpec} start={start} />
+            <RepeatEditor value={rrule} onChange={setRrule} start={start} />
           </div>
         ) : (
           <Field label="Estimated time">
@@ -403,28 +413,56 @@ function TypeChip({ active, color, label, onClick }: { active: boolean; color: s
   );
 }
 
-function RepeatEditor({ spec, onChange, start }: { spec: RecurrenceSpec; onChange: (s: RecurrenceSpec) => void; start: Date }) {
-  const dayCode = WEEKDAYS[(start.getDay() + 6) % 7];
+const NTH_CHOICES = [1, 2, 3, 4, -1];
+const chip = (on: boolean) => `rounded-full text-xs font-extrabold transition ${on ? "bg-accent text-on-accent" : "bg-raised text-muted hover:text-text"}`;
+
+/**
+ * "Repeat" for an event starting at `start`. `value` is the stored RRULE, or
+ * null for an event that happens once. Offers the common choices, and a custom
+ * form for everything else.
+ */
+function RepeatEditor({ value, onChange, start }: { value: string | null; onChange: (rrule: string | null) => void; start: Date }) {
+  const startMs = start.getTime();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the instant, not the Date object
+  const presets = useMemo(() => recurrencePresets(start), [startMs]);
+  const presetIdx = presets.findIndex((p) => (p.rrule ? sameRule(p.rrule, value) : !value));
+  const [custom, setCustom] = useState(presetIdx < 0);
+  const spec = rruleToSpec(value, start);
+  const showable = !value || formCanShow(value, start);
+  const set = (patch: Partial<RecurrenceSpec>) => onChange(specToRRule({ ...spec, ...patch }, start));
+  /** Flips `v` in a multi-select list, but never empties it. */
+  const flip = <T,>(list: T[], v: T): T[] => (list.includes(v) ? (list.length > 1 ? list.filter((x) => x !== v) : list) : [...list, v]);
+  const unit = { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year", none: "" }[spec.freq];
+
   return (
     <div className="space-y-2">
-      <Field label="Repeat">
-        <select
-          className="ss-input"
-          value={spec.freq}
-          onChange={(e) => {
-            const freq = e.target.value as RecurrenceSpec["freq"];
-            onChange({ ...spec, freq, byDay: freq === "WEEKLY" && spec.byDay.length === 0 ? [dayCode] : spec.byDay });
+      <div>
+        <span className="ss-label">Repeat</span>
+        <Select<string>
+          label="Repeat"
+          value={custom || presetIdx < 0 ? "custom" : String(presetIdx)}
+          options={[
+            ...presets.map((p, i) => ({ value: String(i), label: p.label, hint: p.hint })),
+            { value: "custom", label: "Custom…", divider: true },
+          ]}
+          onChange={(v) => {
+            if (v === "custom") {
+              setCustom(true);
+              if (!value) onChange("RRULE:FREQ=WEEKLY");
+            } else {
+              setCustom(false);
+              onChange(presets[Number(v)].rrule);
+            }
           }}
-        >
-          <option value="none">Does not repeat</option>
-          <option value="DAILY">Daily</option>
-          <option value="WEEKLY">Weekly</option>
-          <option value="MONTHLY">Monthly</option>
-          <option value="YEARLY">Yearly</option>
-        </select>
-      </Field>
-      {spec.freq !== "none" && (
-        <>
+        />
+      </div>
+      {(custom || presetIdx < 0) && value && !showable && (
+        <p className="rounded-[8px] bg-raised px-3 py-2 text-xs text-muted">
+          This repeat came from another calendar and uses options SyncSpace can&apos;t edit. It keeps working as it is; pick another option above to replace it.
+        </p>
+      )}
+      {(custom || presetIdx < 0) && value && showable && (
+        <div className="space-y-3 rounded-[8px] bg-bg p-3 ring-1 ring-line">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted">Every</span>
             <input
@@ -433,47 +471,117 @@ function RepeatEditor({ spec, onChange, start }: { spec: RecurrenceSpec; onChang
               max={99}
               className="ss-input !w-16"
               value={spec.interval}
-              onChange={(e) => onChange({ ...spec, interval: Math.max(1, Number(e.target.value) || 1) })}
+              onChange={(e) => set({ interval: Math.min(99, Math.max(1, Number(e.target.value) || 1)) })}
               aria-label="Interval"
             />
-            <span className="text-muted">{({ DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year" } as const)[spec.freq]}(s)</span>
+            <Select
+              label="Unit"
+              className="w-28"
+              value={spec.freq}
+              options={(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const).map((f) => ({
+                value: f,
+                label: { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year" }[f] + (spec.interval > 1 ? "s" : ""),
+              }))}
+              onChange={(freq) => set({ freq })}
+            />
           </div>
+
+          {spec.freq === "DAILY" && (
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span className="text-muted">Skip weekends</span>
+              <Toggle checked={spec.skipWeekends} onChange={(skipWeekends) => set({ skipWeekends })} label="Skip weekends" />
+            </label>
+          )}
+
           {spec.freq === "WEEKLY" && (
             <div className="flex gap-1" role="group" aria-label="Days of the week">
-              {WEEKDAYS.map((w: WeekdayCode) => {
-                const on = spec.byDay.includes(w);
-                return (
-                  <button
-                    key={w}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => onChange({ ...spec, byDay: on ? spec.byDay.filter((x) => x !== w) : [...spec.byDay, w] })}
-                    className={`h-8 w-8 rounded-full text-xs font-extrabold transition ${on ? "bg-accent text-on-accent" : "bg-raised text-muted hover:text-text"}`}
-                  >
-                    {w.charAt(0)}
-                  </button>
-                );
-              })}
+              {WEEKDAYS.map((w: WeekdayCode, i) => (
+                <button key={w} type="button" title={WEEKDAY_NAMES[i]} aria-label={WEEKDAY_NAMES[i]} aria-pressed={spec.byDay.includes(w)} onClick={() => set({ byDay: flip(spec.byDay, w) })} className={`h-8 w-8 ${chip(spec.byDay.includes(w))}`}>
+                  {w.charAt(0)}
+                </button>
+              ))}
             </div>
           )}
+
+          {spec.freq === "MONTHLY" && (
+            <div className="space-y-2">
+              <Segmented
+                size="sm"
+                value={spec.monthMode}
+                options={[
+                  { value: "days", label: "On days" },
+                  { value: "nth", label: "On the…" },
+                ]}
+                onChange={(monthMode) => set({ monthMode })}
+              />
+              {spec.monthMode === "days" ? (
+                <div className="grid grid-cols-7 gap-1" role="group" aria-label="Days of the month">
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                    <button key={d} type="button" aria-pressed={spec.monthDays.includes(d)} onClick={() => set({ monthDays: flip(spec.monthDays, d) })} className={`h-7 ${chip(spec.monthDays.includes(d))}`}>
+                      {d}
+                    </button>
+                  ))}
+                  <button type="button" aria-pressed={spec.monthDays.includes(-1)} onClick={() => set({ monthDays: flip(spec.monthDays, -1) })} className={`col-span-4 h-7 ${chip(spec.monthDays.includes(-1))}`}>
+                    Last day
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Select label="Which one" className="w-28" value={spec.nth} options={NTH_CHOICES.map((n) => ({ value: n, label: ordinalName(n) }))} onChange={(nth) => set({ nth })} />
+                  <Select<NthWhat>
+                    label="Day"
+                    className="min-w-0 flex-1"
+                    value={spec.nthWhat}
+                    options={[
+                      ...WEEKDAYS.map((w, i) => ({ value: w as NthWhat, label: WEEKDAY_NAMES[i] })),
+                      { value: "day", label: "day", divider: true },
+                      { value: "weekday", label: "weekday", hint: "Mon–Fri" },
+                    ]}
+                    onChange={(nthWhat) => set({ nthWhat })}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {spec.freq === "YEARLY" && (
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted">On day {start.getDate()} of</p>
+              <div className="grid grid-cols-6 gap-1" role="group" aria-label="Months">
+                {MONTH_NAMES.map((m, i) => (
+                  <button key={m} type="button" aria-pressed={spec.months.includes(i + 1)} onClick={() => set({ months: flip(spec.months, i + 1) })} className={`h-7 ${chip(spec.months.includes(i + 1))}`}>
+                    {m.slice(0, 3)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted">Ends</span>
-            <select className="ss-input !w-auto" value={spec.ends} onChange={(e) => onChange({ ...spec, ends: e.target.value as RecurrenceSpec["ends"], until: spec.until ?? addDays(start, 30), count: spec.count ?? 10 })}>
-              <option value="never">Never</option>
-              <option value="until">On date</option>
-              <option value="count">After</option>
-            </select>
+            <Select
+              label="Ends"
+              className="w-28"
+              value={spec.ends}
+              options={[
+                { value: "never", label: "Never" },
+                { value: "until", label: "On date" },
+                { value: "count", label: "After" },
+              ]}
+              onChange={(ends) => set({ ends, until: spec.until ?? addDays(start, 30), count: spec.count ?? 10 })}
+            />
             {spec.ends === "until" && (
-              <input type="date" className="ss-input !w-auto" value={toDateInput(spec.until ?? addDays(start, 30))} onChange={(e) => onChange({ ...spec, until: fromDateInput(e.target.value) ?? undefined })} />
+              <input type="date" className="ss-input !w-auto" min={toDateInput(start)} value={toDateInput(spec.until ?? addDays(start, 30))} onChange={(e) => set({ until: fromDateInput(e.target.value) ?? undefined })} />
             )}
             {spec.ends === "count" && (
               <>
-                <input type="number" min={1} className="ss-input !w-16" value={spec.count ?? 10} onChange={(e) => onChange({ ...spec, count: Math.max(1, Number(e.target.value) || 1) })} />
+                <input type="number" min={1} max={999} className="ss-input !w-16" value={spec.count ?? 10} onChange={(e) => set({ count: Math.max(1, Number(e.target.value) || 1) })} />
                 <span className="text-muted">times</span>
               </>
             )}
           </div>
-        </>
+          {unit && <p className="text-xs font-bold text-accent">{describeRRule(value, start)}</p>}
+        </div>
       )}
     </div>
   );

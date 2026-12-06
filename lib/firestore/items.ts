@@ -23,7 +23,7 @@ import type { Item, ItemException } from "../types";
 import { exceptionsFromDoc, itemFromDoc, itemToDoc } from "./convert";
 import { typeColor } from "./typeColors";
 import { addDays, monthsBetween, addMonths } from "../dates";
-import { occurrenceKeyFor, parseOptions, truncateBefore } from "../recurrence";
+import { occurrenceKeyFor, parseOptions, remainderFrom, truncateBefore } from "../recurrence";
 import { itemDurationMs } from "../expand";
 import { scheduleSharedRebuild } from "./shared";
 
@@ -272,7 +272,8 @@ export async function splitSeries(scope: Scope, series: Item, originalStart: Dat
     ...patch,
     start,
     end,
-    rrule: patch.rrule === undefined ? series.rrule : patch.rrule,
+    // Unchanged rule: carry on with what is left of a fixed number of occurrences.
+    rrule: patch.rrule === undefined ? remainderFrom(series.rrule, series.start, originalStart) : patch.rrule,
     exdates: series.exdates.filter((d) => d >= originalStart),
   });
 }

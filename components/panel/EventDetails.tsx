@@ -37,7 +37,7 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
             {!unscheduled && <p className="mt-1 text-sm text-muted">{fmtRange(occ.start, occ.end, it.allDay)}</p>}
             {occ.series.rrule && (
               <p className="mt-1 flex items-center gap-1 text-sm text-muted">
-                <Icon name="repeat" size={13} /> {describeRRule(occ.series.rrule)}
+                <Icon name="repeat" size={13} /> {describeRRule(occ.series.rrule, occ.series.start)}
               </p>
             )}
           </div>
