@@ -1,0 +1,608 @@
+"use client";
+// Infinite, horizontally scrolling time grid for the day / 3-day / week views.
+// Every day is an integer index from `base`, so there's no list to grow: only the visible
+// days plus a buffer are rendered, columns are viewport width ÷ day count, and scrolling
+// snaps to day boundaries. The first visible day is reported back as the calendar anchor.
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { addDays, atMinutes, DAY, dayKey, fmtDate, fmtHm, fmtHour, fmtTime, minutesOfDay, parseDayKey, sameDay, snapMinutes, startOfDay } from "@/lib/dates";
+import type { Occurrence } from "@/lib/types";
+import { useCalendar } from "@/components/providers/CalendarProvider";
+import { useDrag } from "@/components/providers/DragProvider";
+import { dropRange } from "./dropMath";
+import { layoutDay } from "./layout";
+import { heatSlotsFor, HEAT_SLOT_MIN, type MemberBusy } from "./useHeatmap";
+import { Icon } from "@/components/ui/Icon";
+
+export const HOUR_PX = 60; // same as the phone
+const DAY_PX = HOUR_PX * 24;
+const minToPx = (m: number) => (m / 60) * HOUR_PX;
+const GUTTER = 56;
+const HEADER_H = 60;
+/** Virtual strip length in days (~±5.5 years around `base`); re-centred when you get near an end. */
+const TOTAL = 4000;
+const HALF = TOTAL / 2;
+const EDGE_ZONE = 56;
+const ALLDAY_MAX = 3;
+
+export interface HeatProps {
+  busy: Record<string, MemberBusy>;
+  included: string[];
+  names: Record<string, string>;
+}
+
+interface Props {
+  /** Days per screen: 1, 3 or 7. */
+  count: number;
+  /** First visible day. */
+  anchor: Date;
+  onAnchorChange: (d: Date) => void;
+  occurrences: Occurrence[];
+  heat: HeatProps | null;
+  onOpen: (occ: Occurrence) => void;
+  loading?: boolean;
+}
+
+const indexOf = (base: Date, d: Date) => Math.round((startOfDay(d).getTime() - base.getTime()) / DAY);
+const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onOpen, loading }: Props) {
+  const { draft, setPanel, heatGroupId, setAnchor, setView } = useCalendar();
+  const { drag, refresh } = useDrag();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [sel, setSel] = useState<{ a: { day: Date; min: number }; b: { day: Date; min: number }; moved: boolean } | null>(null);
+
+  const [base, setBase] = useState(() => addDays(startOfDay(anchor), -HALF));
+  const [colW, setColW] = useState(0);
+  /** Height of the horizontal scrollbar, which is pushed below a clipped edge to hide it. */
+  const [hBar, setHBar] = useState(0);
+  /** Scroll position in days (fractional). Drives which columns render, so snap targets exist before we scroll to them. */
+  const [scrollPos, setScrollPos] = useState(HALF);
+  /** Index of the day we last reported (or scrolled to) as the anchor. */
+  const reported = useRef(HALF);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didInitY = useRef(false);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Column width = visible width ÷ day count; re-measured on resize.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      setColW(Math.max(40, (el.clientWidth - GUTTER) / count));
+      setHBar(el.offsetHeight - el.clientHeight);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [count]);
+
+  // Keep the reported first day pinned to the left edge when the width or base changes.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !colW) return;
+    el.scrollLeft = reported.current * colW;
+    if (!didInitY.current) {
+      didInitY.current = true;
+      const today = new Date();
+      const showsToday = indexOf(base, today) >= reported.current && indexOf(base, today) < reported.current + count;
+      el.scrollTop = minToPx(Math.max(0, showsToday ? minutesOfDay(today) - 120 : 8 * 60 - 30));
+    }
+  }, [colW, base, count]);
+
+  // Anchor changed from outside (Today, arrows, keyboard): glide there.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !colW) return;
+    const idx = indexOf(base, anchor);
+    if (idx < count * 2 || idx > TOTAL - count * 3) {
+      // Far outside the strip: re-centre on the anchor (the layout effect above scrolls).
+      reported.current = HALF;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- re-centre the virtual strip on a far-away anchor
+      setScrollPos(HALF);
+      setBase(addDays(startOfDay(anchor), -HALF));
+      return;
+    }
+    if (idx === reported.current) return;
+    const far = Math.abs(idx - reported.current) > count * 2;
+    reported.current = idx;
+    if (far) {
+      // Long jump: pause snapping (the browser would otherwise re-snap to whichever columns
+      // were rendered mid-swap), render the target days, then move there instantly.
+      el.style.scrollSnapType = "none";
+      setScrollPos(idx);
+      requestAnimationFrame(() => {
+        el.scrollLeft = idx * colW;
+        requestAnimationFrame(() => (el.style.scrollSnapType = "x mandatory"));
+      });
+    } else {
+      el.scrollTo({ left: idx * colW, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    }
+  }, [anchor, base, colW, count]);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el || !colW) return;
+    setScrollPos(el.scrollLeft / colW);
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      const idx = Math.round(el.scrollLeft / colW);
+      if (idx < count * 2 || idx > TOTAL - count * 3) {
+        reported.current = HALF;
+        setScrollPos(HALF);
+        setBase((b) => addDays(b, idx - HALF));
+        onAnchorChange(addDays(base, idx));
+        return;
+      }
+      if (idx !== reported.current) {
+        reported.current = idx;
+        onAnchorChange(addDays(base, idx));
+      }
+    }, 140);
+  };
+
+  // Only the visible days plus one screen either side are rendered.
+  const first = Math.floor(scrollPos + 0.001);
+  const from = Math.max(0, first - count);
+  const to = Math.min(TOTAL, first + count * 2 + 1);
+  const days = useMemo(() => {
+    const out: { i: number; d: Date; key: string }[] = [];
+    for (let i = from; i < to; i++) {
+      const d = addDays(base, i);
+      out.push({ i, d, key: dayKey(d) });
+    }
+    return out;
+  }, [from, to, base]);
+
+  const { timed, allDay } = useMemo(() => {
+    const timed = new Map<string, Occurrence[]>();
+    const allDay = new Map<string, Occurrence[]>();
+    for (const { d, key } of days) {
+      timed.set(key, []);
+      allDay.set(key, []);
+      const ds = d.getTime();
+      const de = addDays(d, 1).getTime();
+      for (const o of occurrences) {
+        if (o.start.getTime() >= de || o.end.getTime() <= ds) continue;
+        (o.item.allDay ? allDay : timed).get(key)!.push(o);
+      }
+    }
+    return { timed, allDay };
+  }, [days, occurrences]);
+
+  const maxAllDay = Math.max(0, ...days.slice(Math.max(0, first - from), Math.max(0, first - from) + count).map(({ key }) => allDay.get(key)?.length ?? 0));
+  const allDayH = Math.max(30, 6 + Math.min(maxAllDay, ALLDAY_MAX) * 21 + (maxAllDay > ALLDAY_MAX ? 16 : 0));
+
+  // ----- range highlight (drag on empty grid) -----
+  const selRange = sel ? orderSel(sel.a, sel.b) : null;
+  const selUpdate = useRef<((x: number, y: number) => void) | null>(null);
+  const pointToSlot = (x: number, y: number) => {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-slot-day]");
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { day: parseDayKey(el.dataset.slotDay!), min: Math.max(0, Math.min(1440, ((y - r.top) / r.height) * 1440)) };
+  };
+
+  const onGridPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || drag) return;
+    const p = pointToSlot(e.clientX, e.clientY);
+    if (!p) return;
+    e.preventDefault();
+    const start = { day: p.day, min: Math.floor(p.min / 15) * 15 };
+    setSel({ a: start, b: start, moved: false });
+    const update = (x: number, y: number) => {
+      const q = pointToSlot(x, y);
+      if (q) setSel((s) => (s ? { ...s, b: { day: q.day, min: q.min }, moved: s.moved || Math.abs(q.min - p.min) > 5 || !sameDay(q.day, p.day) } : s));
+    };
+    selUpdate.current = update;
+    const move = (ev: PointerEvent) => update(ev.clientX, ev.clientY);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      selUpdate.current = null;
+      setSel((s) => {
+        if (s) {
+          let range = orderSel(s.a, s.b);
+          if (!s.moved) {
+            const st = atMinutes(s.a.day, Math.floor(s.a.min / 30) * 30);
+            range = { start: st, end: new Date(st.getTime() + 60 * 60_000) };
+          }
+          // Defer so we don't update another component during this state update.
+          setTimeout(() => setPanel({ mode: "new", draft: { start: range.start, end: range.end, allDay: false, groupId: heatGroupId } }), 0);
+        }
+        return null;
+      });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  // ----- auto-scroll when dragging near the left/right edge -----
+  const dragging = !!drag || !!sel;
+  const refreshRef = useRef(refresh);
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
+  useEffect(() => {
+    if (!dragging) return;
+    const pointer = { x: -1, y: -1 };
+    const move = (e: PointerEvent) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+    };
+    window.addEventListener("pointermove", move);
+    let raf = 0;
+    const tick = () => {
+      const el = scrollRef.current;
+      if (el && pointer.x >= 0) {
+        const r = el.getBoundingClientRect();
+        let dx = 0;
+        if (pointer.y > r.top && pointer.y < r.bottom) {
+          if (pointer.x <= r.right && pointer.x > r.right - EDGE_ZONE) dx = (pointer.x - (r.right - EDGE_ZONE)) / EDGE_ZONE;
+          else if (pointer.x >= r.left && pointer.x < r.left + GUTTER + EDGE_ZONE) dx = -Math.min(1, (r.left + GUTTER + EDGE_ZONE - pointer.x) / EDGE_ZONE);
+        }
+        if (dx) {
+          el.scrollLeft += dx * 16;
+          refreshRef.current();
+          selUpdate.current?.(pointer.x, pointer.y);
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", move);
+    };
+  }, [dragging]);
+
+  // Snapping is paused while dragging; settle onto a day boundary afterwards.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (dragging || !el || !colW) return;
+    const idx = Math.round(el.scrollLeft / colW);
+    if (Math.abs(el.scrollLeft - idx * colW) > 1) el.scrollTo({ left: idx * colW, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, [dragging, colW]);
+
+  const openDay = useCallback(
+    (d: Date) => {
+      setAnchor(d);
+      setView("day");
+    },
+    [setAnchor, setView],
+  );
+
+  const preview = drag && drag.hover?.type === "slot" ? dropRange(drag.payload, drag.hover) : null;
+  const draggingKey = drag && drag.payload.type !== "task" ? drag.payload.occ.key : null;
+  const highlight = selRange ?? (draft && !draft.allDay ? { start: draft.start, end: draft.end } : null);
+  const stripW = TOTAL * colW;
+  const colStyle = (i: number): React.CSSProperties => ({ position: "absolute", top: 0, bottom: 0, left: i * colW, width: colW });
+
+  return (
+    <div className="relative h-full min-h-0 select-none overflow-hidden">
+      <div
+        ref={scrollRef}
+        onScroll={onScroll}
+        className="overflow-auto overscroll-x-contain"
+        // Taller than the wrapper by the scrollbar height, so the horizontal scrollbar sits
+        // below the clipped edge (CSS can't hide just one axis's scrollbar everywhere).
+        style={{ height: `calc(100% + ${hBar}px)`, scrollSnapType: dragging ? "none" : "x mandatory", scrollPaddingLeft: GUTTER }}
+      >
+        <div style={{ width: GUTTER + stripW }}>
+          {/* Day headers (sticky top) */}
+          <div className="sticky top-0 z-40 flex border-b border-line bg-bg">
+            <div className="sticky left-0 z-10 shrink-0 bg-bg" style={{ width: GUTTER, height: HEADER_H }} />
+            <div className="relative" style={{ width: stripW, height: HEADER_H }}>
+              {days.map(({ i, d, key }) => {
+                const isToday = sameDay(d, now);
+                return (
+                  <button
+                    key={key}
+                    style={colStyle(i)}
+                    onClick={() => openDay(d)}
+                    className="group flex flex-col items-center justify-center hover:bg-raised/50"
+                    title="Open day view"
+                  >
+                    <span className={`text-[11px] font-bold uppercase tracking-wider ${isToday ? "text-accent" : "text-muted"}`}>
+                      {fmtDate(d, { weekday: "short" })}
+                      {d.getDate() === 1 && ` · ${fmtDate(d, { month: "short" })}`}
+                    </span>
+                    <span className={`mt-0.5 flex h-8 min-w-8 items-center justify-center rounded-full px-1 text-lg font-extrabold ${isToday ? "bg-accent text-on-accent" : "group-hover:bg-container"}`}>
+                      {d.getDate()}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* All-day row (sticky below the headers) */}
+          <div className="sticky z-40 flex border-b border-line bg-bg" style={{ top: HEADER_H }}>
+            <div className="sticky left-0 z-10 flex shrink-0 items-start justify-end bg-bg pr-2 pt-1.5 text-[10px] font-bold uppercase text-muted" style={{ width: GUTTER, height: allDayH }}>
+              all-day
+            </div>
+            <div className="relative" style={{ width: stripW, height: allDayH }}>
+              {days.map(({ i, d, key }) => {
+                const list = allDay.get(key) ?? [];
+                const target = drag?.hover?.type === "allday" && sameDay(drag.hover.day, d);
+                const isDraft = draft?.allDay && draft.start <= d && draft.end > d;
+                return (
+                  <div
+                    key={key}
+                    data-allday-day={key}
+                    style={colStyle(i)}
+                    onClick={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      setPanel({ mode: "new", draft: { start: startOfDay(d), end: addDays(startOfDay(d), 1), allDay: true, groupId: heatGroupId } });
+                    }}
+                    className={`space-y-0.5 overflow-hidden border-l border-line-soft p-0.5 transition ${target ? "bg-accent/20" : isDraft ? "bg-accent/15" : ""}`}
+                  >
+                    {list.slice(0, ALLDAY_MAX).map((o) => (
+                      <AllDayChip key={o.key} occ={o} day={d} onOpen={onOpen} dragging={draggingKey === o.key} />
+                    ))}
+                    {list.length > ALLDAY_MAX && (
+                      <button onClick={() => openDay(d)} className="px-1 text-[11px] font-bold text-muted hover:text-text">
+                        +{list.length - ALLDAY_MAX} more
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Hours */}
+          <div className="flex">
+            <div className="sticky left-0 z-30 shrink-0 bg-bg" style={{ width: GUTTER, height: DAY_PX }}>
+              <div className="relative h-full">
+                {Array.from({ length: 23 }, (_, h) => (
+                  <div key={h} className="absolute right-2 -translate-y-1/2 text-[11px] font-semibold text-muted" style={{ top: minToPx((h + 1) * 60) }}>
+                    {fmtHour(h + 1)}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="relative" style={{ width: stripW, height: DAY_PX }}>
+              {days.map(({ i, d, key }) => {
+                const placed = layoutDay(timed.get(key) ?? [], d);
+                const isToday = sameDay(d, now);
+                return (
+                  <div
+                    key={key}
+                    data-slot-day={key}
+                    onPointerDown={onGridPointerDown}
+                    className={`ss-hours cursor-crosshair border-l border-line-soft ${isToday ? "bg-accent/[0.03]" : ""}`}
+                    style={{ ...colStyle(i), scrollSnapAlign: "start", ["--hour-h" as string]: `${HOUR_PX}px` }}
+                  >
+                    {heat && <HeatColumn day={d} heat={heat} />}
+
+                    {highlight && <RangeBlock day={d} start={highlight.start} end={highlight.end} label={!!selRange || !!draft} />}
+
+                    {placed.map((p) => (
+                      <EventBlock key={p.occ.key} p={p} onOpen={onOpen} dragging={draggingKey === p.occ.key} />
+                    ))}
+
+                    {preview && !preview.allDay && <PreviewBlock day={d} start={preview.start} end={preview.end} />}
+
+                    {isToday && (
+                      <div className="pointer-events-none absolute left-0 right-0 z-20" style={{ top: minToPx(minutesOfDay(now)) }}>
+                        <div className="absolute -left-1 -top-[5px] h-2.5 w-2.5 rounded-full bg-now" />
+                        <div className="h-[2px] bg-now" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          {/* Keeps the last hour above the clipped edge. */}
+          <div style={{ height: hBar }} />
+        </div>
+      </div>
+      {loading && (
+        <div className="pointer-events-none absolute right-4 top-[72px] z-50 flex items-center gap-2 rounded-[8px] bg-raised/90 px-2 py-1 text-xs text-muted">
+          <span className="ss-spinner !h-3 !w-3" /> Loading
+        </div>
+      )}
+    </div>
+  );
+}
+
+function orderSel(a: { day: Date; min: number }, b: { day: Date; min: number }) {
+  const da = atMinutes(a.day, snapMinutes(a.min));
+  const db = atMinutes(b.day, snapMinutes(b.min));
+  const s = da <= db ? da : db;
+  let e = da <= db ? db : da;
+  if (e.getTime() - s.getTime() < 15 * 60_000) e = new Date(s.getTime() + 15 * 60_000);
+  if (s.getTime() === e.getTime()) e = new Date(s.getTime() + 30 * 60_000);
+  return { start: s, end: e };
+}
+
+function clipToDay(day: Date, start: Date, end: Date) {
+  const ds = day.getTime();
+  const de = addDays(day, 1).getTime();
+  if (start.getTime() >= de || end.getTime() <= ds) return null;
+  const s = Math.max(start.getTime(), ds);
+  const e = Math.min(end.getTime(), de);
+  return { top: (s - ds) / 60_000, height: (e - s) / 60_000 };
+}
+
+function RangeBlock({ day, start, end, label }: { day: Date; start: Date; end: Date; label: boolean }) {
+  const c = clipToDay(day, start, end);
+  if (!c) return null;
+  return (
+    <div
+      className="pointer-events-none absolute left-0.5 right-0.5 z-10 rounded-[8px] border-2 border-accent bg-accent/25 shadow-[0_0_0_4px_rgb(var(--heat)/0.12)]"
+      style={{ top: minToPx(c.top), height: Math.max(minToPx(c.height), 12) }}
+    >
+      {label && sameDay(day, start) && (
+        <div className="px-1.5 py-0.5 text-[11px] font-extrabold text-text">
+          {fmtTime(start)} – {fmtTime(end)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PreviewBlock({ day, start, end }: { day: Date; start: Date; end: Date }) {
+  const c = clipToDay(day, start, end);
+  if (!c) return null;
+  return (
+    <div
+      className="pointer-events-none absolute left-0.5 right-0.5 z-30 rounded-[8px] border-2 border-dashed border-accent bg-accent/35 shadow-xl"
+      style={{ top: minToPx(c.top), height: Math.max(minToPx(c.height), 14) }}
+    >
+      {sameDay(day, start) && <div className="px-1.5 py-0.5 text-[11px] font-extrabold">{fmtTime(start)} – {fmtTime(end)}</div>}
+    </div>
+  );
+}
+
+const HeatColumn = memo(function HeatColumn({ day, heat }: { day: Date; heat: HeatProps }) {
+  const slots = heatSlotsFor(day, heat.busy, heat.included);
+  if (!heat.included.length) return null;
+  return (
+    <div className="absolute inset-0">
+      {slots.map((s, i) => {
+        const frac = s.free.length / s.total;
+        return (
+          <div
+            key={i}
+            title={`${fmtTime(s.start)} · ${s.free.length}/${s.total} free${s.free.length ? `: ${s.free.map((u) => heat.names[u] ?? "…").join(", ")}` : ""}`}
+            className="absolute left-0 right-0"
+            style={{
+              top: minToPx(i * HEAT_SLOT_MIN),
+              height: minToPx(HEAT_SLOT_MIN),
+              // Same curve as the phone: darker = more people free.
+              background: frac > 0 ? `rgb(var(--heat) / ${(0.05 + 0.4 * frac * frac).toFixed(3)})` : undefined,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+});
+
+function textColorFor(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255,
+    g = (n >> 8) & 255,
+    b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
+}
+
+function EventBlock({ p, onOpen, dragging }: { p: ReturnType<typeof layoutDay>[number]; onOpen: (o: Occurrence) => void; dragging: boolean }) {
+  const { arm } = useDrag();
+  const o = p.occ;
+  const short = p.height < 40;
+  const isTask = o.item.kind === "task";
+  const friend = o.owner === "friend";
+  const width = 100 / p.cols;
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`${o.item.title}, ${fmtTime(o.start)} to ${fmtTime(o.end)}`}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onOpen(o);
+      }}
+      onClick={() => o.readOnly && onOpen(o)}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        if (o.readOnly) return;
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const grabOffsetMin = ((e.clientY - rect.top) / HOUR_PX) * 60;
+        arm({ type: "move", occ: o, grabOffsetMin: Math.max(0, grabOffsetMin) }, e, () => onOpen(o));
+      }}
+      className={`group absolute z-10 overflow-hidden rounded-[6px] text-left transition-[opacity,box-shadow] hover:z-20 hover:shadow-lg ${
+        o.readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
+      } ${dragging ? "opacity-30" : ""} ${o.item.completed ? "opacity-60" : ""}`}
+      style={{
+        top: minToPx(p.top) + 1,
+        height: Math.max(minToPx(p.height) - 2, 16),
+        left: `calc(${p.col * width}% + 2px)`,
+        width: `calc(${width}% - 4px)`,
+        ...tileStyle(o),
+      }}
+    >
+      <div className={`flex h-full ${short ? "items-center gap-1 px-1.5" : "flex-col px-1.5 py-1"}`}>
+        <div className="flex min-w-0 items-center gap-1">
+          {isTask && <TaskDot occ={o} />}
+          {o.readOnly && !friend && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
+          {o.series.rrule && <Icon name="repeat" size={10} className="shrink-0 opacity-70" />}
+          <span className={`min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
+          {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
+        </div>
+        <span className={`truncate text-[11px] opacity-75 ${short ? "shrink-0" : "mt-0.5"}`}>
+          {fmtHm(o.start)}
+          {!short && ` – ${fmtHm(o.end)}`}
+          {!short && o.item.location ? ` · ${o.item.location}` : ""}
+        </span>
+      </div>
+      {!o.readOnly && (
+        <div
+          className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            arm({ type: "resize", occ: o }, e);
+          }}
+        >
+          <div className="mx-auto mt-0.5 h-1 w-6 rounded-full bg-black/30" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TaskDot({ occ }: { occ: Occurrence }) {
+  return (
+    <span
+      aria-hidden
+      className={`inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-[3px] border-[1.5px] border-current ${occ.item.completed ? "bg-current" : ""}`}
+    />
+  );
+}
+
+function AllDayChip({ occ, day, onOpen, dragging }: { occ: Occurrence; day: Date; onOpen: (o: Occurrence) => void; dragging: boolean }) {
+  const { arm } = useDrag();
+  const continues = !sameDay(occ.start, day);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => e.key === "Enter" && onOpen(occ)}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        if (occ.readOnly) return;
+        const grabDayOffset = Math.round((startOfDay(day).getTime() - startOfDay(occ.start).getTime()) / 86_400_000);
+        arm({ type: "month-move", occ, grabDayOffset }, e, () => onOpen(occ));
+      }}
+      onClick={() => occ.readOnly && onOpen(occ)}
+      className={`flex cursor-pointer items-center gap-1 truncate rounded-[6px] px-1.5 py-0.5 text-[11px] font-extrabold ${dragging ? "opacity-30" : ""} ${occ.item.completed ? "line-through opacity-60" : ""}`}
+      style={tileStyle(occ)}
+    >
+      {occ.item.kind === "task" && <TaskDot occ={occ} />}
+      {continues && "← "}
+      <span className="truncate">{occ.item.title}</span>
+    </div>
+  );
+}
+
+export { textColorFor, AllDayChip };
+
+/**
+ * Tile colors. Free events (SPEC §3.2: don't count as busy) and friends' events are outlined
+ * with a light fill; everything else is a solid block in the event's colour.
+ */
+export function tileStyle(o: Occurrence): React.CSSProperties {
+  const friend = o.owner === "friend";
+  // Free events and other people's events are outlined, not filled (as on the phone).
+  if (o.free || friend) {
+    return { background: `${o.color}29`, color: "var(--text)", border: `1.2px solid ${o.color}cc`, boxShadow: "none" };
+  }
+  return { background: o.color, color: textColorFor(o.color) };
+}
