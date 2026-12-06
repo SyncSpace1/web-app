@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-[data-theme="Alyesha"] {
+:root[data-theme="Alyesha"] {
   --bg: #2e2e2e;
   --rail: #262626;
   --raised: #383838;
@@ -22,7 +22,7 @@
   --field-line: #90a4ae;
 }
 
-[data-theme="Red"] {
+:root[data-theme="Red"] {
   --bg: #111111;
   --rail: #0b0b0b;
   --raised: #202020;
@@ -284,4 +284,3 @@ textarea {
     transition-duration: 0.001ms !important;
   }
 }
-
