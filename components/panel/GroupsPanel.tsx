@@ -5,7 +5,7 @@ import { useData } from "@/components/providers/DataProvider";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { acceptInvite, createGroup, respondInvite } from "@/lib/firestore/groups";
-import { TYPE_PALETTE } from "@/lib/firestore/eventTypes";
+import { DEFAULT_TYPE_COLOR, TYPE_PALETTE } from "@/lib/firestore/eventTypes";
 import { Avatar, Button, Empty, PanelHeader, Section } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 
@@ -15,7 +15,7 @@ export function GroupsPanel() {
   const { setPanel, setPanelOpen } = useCalendar();
   const toast = useToast();
   const [name, setName] = useState("");
-  const [color, setColor] = useState(TYPE_PALETTE[1]);
+  const [color, setColor] = useState(DEFAULT_TYPE_COLOR);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 

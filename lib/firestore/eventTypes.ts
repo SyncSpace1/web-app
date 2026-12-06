@@ -22,9 +22,15 @@ export function subscribeEventTypes(uid: string, cb: (types: EventType[]) => voi
   });
 }
 
+/**
+ * Any stored colour as "#RRGGBB". The phone writes "#AARRGGBB" (alpha first, as
+ * Flutter prints a colour); the web writes "#RRGGBB". Both apps read both.
+ */
 export function normalizeColor(c: unknown): string {
+  if (typeof c === "number" && Number.isFinite(c)) c = (c >>> 0).toString(16).padStart(8, "0");
   if (typeof c !== "string" || !c) return "#90A4AE";
-  const s = c.startsWith("#") ? c.slice(1) : c.replace(/^0x(ff)?/i, "");
+  const s = c.trim().replace(/^(#|0x)/i, "");
+  if (/^[0-9a-f]{8}$/i.test(s)) return `#${s.slice(2).toUpperCase()}`;
   return /^[0-9a-f]{6}$/i.test(s) ? `#${s.toUpperCase()}` : "#90A4AE";
 }
 
@@ -70,4 +76,7 @@ export async function deleteEventType(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(col(uid), id));
 }
 
-export const TYPE_PALETTE = ["#90A4AE", "#F72585", "#4CC9F0", "#7BD389", "#FFB703", "#FB8500", "#BA181B", "#9B5DE5", "#00BBF9", "#F15BB5"];
+/** The colour choices for event types and groups: the phone app's presets, in its order. */
+export const TYPE_PALETTE = ["#E57373", "#F06292", "#9575CD", "#64B5F6", "#4DD0E1", "#4DB6AC", "#81C784", "#FFD54F", "#A1887F", "#90A4AE"];
+/** What the phone starts a new type or group on. */
+export const DEFAULT_TYPE_COLOR = "#64B5F6";
