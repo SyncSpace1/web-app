@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Android app served to phone visitors (build artifact, copied in at deploy time)
+/public/downloads/*.apk
