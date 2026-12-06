@@ -1,0 +1,196 @@
+// The web app's in-memory model. Stored document shapes are the ones the phone
+// app reads and writes (see lib/firestore/*, which translate both ways):
+//   users/{uid}/events/{id}         eventType (= type name), color, recurrence, overrides, reminderMin
+//   users/{uid}/eventTypes/{name}   doc id = name
+//   groups/{gid}                    members, admins, createdBy, invitedEmails
+//   users/{uid}/friendRequests/{incoming|outgoing}/requests/{otherUid}
+// Any change here must also be made in the Dart code in flutter_app/.
+
+export type Visibility = "none" | "busy" | "titles" | "full";
+/** Levels that have a pre-built shared copy (SPEC §3.3). */
+export type SharedLevel = Exclude<Visibility, "none">;
+export const VISIBILITY_LEVELS: Visibility[] = ["none", "busy", "titles", "full"];
+export const LEVEL_RANK: Record<Visibility, number> = { none: 0, busy: 1, titles: 2, full: 3 };
+export type ShowAs = "busy" | "free";
+export const VISIBILITY_LABELS: Record<Visibility, string> = {
+  none: "Nothing",
+  busy: "Free / busy",
+  titles: "Titles",
+  full: "Full details",
+};
+
+export interface NotificationPrefs {
+  reminders: boolean;
+  friendRequests: boolean;
+  groupInvites: boolean;
+  groupEvents: boolean;
+}
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  reminders: true,
+  friendRequests: true,
+  groupInvites: true,
+  groupEvents: true,
+};
+
+/** users/{uid} */
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  displayNameLower: string;
+  email: string;
+  photoURL?: string;
+  createdAt?: Date;
+  defaultVisibility: Visibility;
+  defaultReminderMin: number;
+  notificationPrefs: NotificationPrefs;
+}
+
+/** users/{uid}/eventTypes/{name}: the doc id is the type's name. */
+export interface EventType {
+  /** Same as `name` (the doc id); events reference it in `eventType`. */
+  id: string;
+  name: string;
+  color: string; // "#RRGGBB"
+  order: number;
+  /** Whether events of this type block time (busy view, heatmap). Default true. */
+  countsAsBusy: boolean;
+}
+
+export type ItemKind = "event" | "task";
+
+/** users/{uid}/events/{id} and groups/{gid}/events/{id} */
+export interface Item {
+  id: string;
+  kind: ItemKind;
+  title: string;
+  description?: string;
+  location?: string;
+  start: Date | null;
+  end: Date | null;
+  allDay: boolean;
+  timeZone: string;
+  durationMin?: number;
+  dueDate?: Date | null;
+  priority?: number; // 0 none, 1 low, 2 medium, 3 high
+  completed: boolean;
+  completedAt?: Date | null;
+  /** Stored as `eventType`: the event type's name. */
+  typeId?: string | null;
+  /** Colour copied onto the doc when it was saved; used if the type is gone. */
+  color?: string;
+  /** Stored as `recurrence` ("RRULE:FREQ=…"). */
+  rrule?: string | null;
+  exdates: Date[];
+  recurrenceEnd?: Date | null;
+  /** Stored as `reminderMin` (one number; -1 = none). [] = none, unset = default. */
+  reminders?: number[];
+  /** Unset = follow the event type's countsAsBusy. */
+  showAs?: ShowAs;
+  groupId?: string | null;
+  createdBy?: string;
+  source?: { provider: "google"; externalId: string; calendarId?: string };
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+/** One entry of the series doc's `overrides` map (keyed by the occurrence's UTC ISO start). */
+export interface ItemException {
+  key: string;
+  start?: Date;
+  end?: Date;
+  title?: string;
+  description?: string;
+  location?: string;
+  completed?: boolean;
+}
+
+/** users/{uid}/friends/{friendUid} */
+export interface Friend {
+  uid: string;
+  since?: Date;
+  /** How much of MY calendar this friend can see. Unset = my default level. */
+  visibility?: Visibility;
+}
+
+/** users/{to}/friendRequests/incoming/requests/{from} + users/{from}/friendRequests/outgoing/requests/{to} */
+export interface FriendRequest {
+  /** The other person's uid (the doc id). */
+  id: string;
+  from: string;
+  to: string;
+  createdAt?: Date;
+  fromName?: string;
+  fromEmail?: string;
+  toName?: string;
+  toEmail?: string;
+}
+
+/** groups/{gid} */
+export interface Group {
+  id: string;
+  name: string;
+  color: string;
+  /** Stored as `createdBy`. */
+  ownerId: string;
+  /** Stored as `admins`. */
+  adminIds: string[];
+  /** Stored as `members`. */
+  memberIds: string[];
+  /** Emails invited but not joined yet. */
+  invitedEmails: string[];
+  createdAt?: Date;
+}
+
+/** An email in a group's `invitedEmails` (there is no separate invite doc). */
+export interface GroupInvite {
+  /** `${groupId}:${invitedEmail}` */
+  id: string;
+  groupId: string;
+  groupName?: string;
+  groupColor?: string;
+  memberCount?: number;
+  invitedEmail: string;
+  /** The group's creator. */
+  invitedBy: string;
+}
+
+/** users/{uid}/shared/{yyyy-mm}_busy → { blocks } */
+export interface BusyBlock {
+  s: Date;
+  e: Date;
+}
+
+/** users/{uid}/shared/{yyyy-mm}_titles|_full → { events } */
+export interface SharedEvent {
+  s: Date;
+  e: Date;
+  title: string;
+  allDay: boolean;
+  /** Doesn't count as busy: drawn as a "free" (outlined) tile. */
+  free: boolean;
+  description?: string;
+  location?: string;
+}
+
+/** One rendered instance of an item on the calendar. */
+export interface Occurrence {
+  key: string; // unique render key
+  item: Item;
+  start: Date;
+  end: Date;
+  /** Present for occurrences of recurring items. */
+  occurrenceKey?: string;
+  /** The stored series item (without per-occurrence overrides applied). */
+  series: Item;
+  /** Start of this occurrence before any per-occurrence move. */
+  originalStart?: Date;
+  owner: "me" | "group" | "friend";
+  ownerId: string; // uid or gid
+  color: string;
+  readOnly: boolean;
+  /** Doesn't count as busy: drawn outlined/faded. */
+  free: boolean;
+  /** For other people's calendars below "full". */
+  redacted?: "busy" | "titles";
+}

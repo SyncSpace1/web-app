@@ -1,0 +1,73 @@
+// users/{uid}/eventTypes/{name}: the doc id is the type's name, and events point at
+// it through `eventType` (plus a copy of its colour in `color`), as on the phone.
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, where, writeBatch, type Unsubscribe } from "firebase/firestore";
+import { db } from "../firebase";
+import type { EventType } from "../types";
+import { setTypeColors } from "./typeColors";
+
+const col = (uid: string) => collection(db(), "users", uid, "eventTypes");
+
+export function subscribeEventTypes(uid: string, cb: (types: EventType[]) => void): Unsubscribe {
+  return onSnapshot(col(uid), (snap) => {
+    const types = snap.docs.map((d, i) => ({
+      id: d.id,
+      name: d.id,
+      color: normalizeColor(d.data().color),
+      order: typeof d.data().order === "number" ? d.data().order : 1000 + i,
+      countsAsBusy: d.data().countsAsBusy !== false, // default on (SPEC §3.2)
+    }));
+    types.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+    setTypeColors(types);
+    cb(types);
+  });
+}
+
+export function normalizeColor(c: unknown): string {
+  if (typeof c !== "string" || !c) return "#90A4AE";
+  const s = c.startsWith("#") ? c.slice(1) : c.replace(/^0x(ff)?/i, "");
+  return /^[0-9a-f]{6}$/i.test(s) ? `#${s.toUpperCase()}` : "#90A4AE";
+}
+
+/** Doc ids can't contain "/". */
+export const cleanTypeName = (name: string) => name.replace(/\//g, "_").trim();
+
+export async function createEventType(uid: string, name: string, color: string): Promise<string> {
+  const id = cleanTypeName(name);
+  if (!id) throw new Error("Give the type a name.");
+  if ((await getDoc(doc(col(uid), id))).exists()) throw new Error(`You already have a type called "${id}".`);
+  await setDoc(doc(col(uid), id), { name: id, color, countsAsBusy: true });
+  return id;
+}
+
+/** Changes colour and/or "counts as busy". A new colour is copied onto the type's events. */
+export async function updateEventType(uid: string, id: string, patch: Partial<Pick<EventType, "color" | "countsAsBusy">>): Promise<void> {
+  await setDoc(doc(col(uid), id), patch, { merge: true });
+  if (patch.color) await rewriteEvents(uid, id, { color: patch.color });
+}
+
+/** The name is the doc id, so a rename is a new doc plus re-pointing the type's events. */
+export async function renameEventType(uid: string, type: EventType, newName: string): Promise<string> {
+  const id = cleanTypeName(newName);
+  if (!id || id === type.id) return type.id;
+  if ((await getDoc(doc(col(uid), id))).exists()) throw new Error(`You already have a type called "${id}".`);
+  await setDoc(doc(col(uid), id), { name: id, color: type.color, countsAsBusy: type.countsAsBusy });
+  await rewriteEvents(uid, type.id, { eventType: id });
+  await deleteDoc(doc(col(uid), type.id));
+  return id;
+}
+
+async function rewriteEvents(uid: string, typeName: string, patch: Record<string, unknown>): Promise<void> {
+  const events = await getDocs(query(collection(db(), "users", uid, "events"), where("eventType", "==", typeName)));
+  for (let i = 0; i < events.docs.length; i += 400) {
+    const b = writeBatch(db());
+    events.docs.slice(i, i + 400).forEach((d) => b.update(d.ref, patch));
+    await b.commit();
+  }
+}
+
+/** Deletes only the type. Its events stay and keep the colour saved on them. */
+export async function deleteEventType(uid: string, id: string): Promise<void> {
+  await deleteDoc(doc(col(uid), id));
+}
+
+export const TYPE_PALETTE = ["#90A4AE", "#F72585", "#4CC9F0", "#7BD389", "#FFB703", "#FB8500", "#BA181B", "#9B5DE5", "#00BBF9", "#F15BB5"];
