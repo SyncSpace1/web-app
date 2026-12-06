@@ -59,6 +59,9 @@ export function CalendarView() {
   const names = useUsers(heatGroup?.memberIds ?? []);
   const heat: HeatProps | null = useMemo(() => {
     if (!heatGroup || view === "month") return null;
+    // Wait for every member's calendar, so the shading appears once instead of one member at a time
+    // (a member who hasn't loaded yet would count as free).
+    if (heatGroup.memberIds.some((m) => !busy[m]?.loaded)) return null;
     return {
       busy,
       // Members who don't share free/busy with me are left out of the heatmap.
@@ -145,10 +148,10 @@ export function CalendarView() {
           })}
         </div>
       )}
-      {heat && group && view !== "month" && (
+      {group && view !== "month" && (
         <div className="flex shrink-0 items-center gap-2 border-b border-line bg-accent/15 px-3 py-1.5 text-xs">
-          <Icon name="heat" size={13} className="shrink-0 text-accent" />
-          <span className="min-w-0 flex-1 truncate">Darker = more of {group.name} is free.</span>
+          {heat ? <Icon name="heat" size={13} className="shrink-0 text-accent" /> : <span className="ss-spinner !h-3 !w-3 shrink-0" />}
+          <span className="min-w-0 flex-1 truncate">{heat ? `Darker = more of ${group.name} is free.` : `Checking when ${group.name} is free…`}</span>
         </div>
       )}
       {cal.searchOpen && <SearchDialog />}

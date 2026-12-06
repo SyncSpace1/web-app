@@ -39,7 +39,9 @@ export function GroupPanel({ gid }: { gid: string }) {
 
   const isAdmin = !!group?.adminIds.includes(user.uid);
   const included = useMemo(() => (group ? group.memberIds.filter((m) => !cal.excludedMembers.has(m) && !busy[m]?.denied) : []), [group, cal.excludedMembers, busy]);
-  const suggestions = useMemo(() => (group ? bestSlots(cal.range.days, busy, included, duration) : []), [group, cal.range.days, busy, included, duration]);
+  // Suggestions wait for every member's calendar, so they don't reshuffle as members load.
+  const ready = !!group && group.memberIds.every((m) => busy[m]?.loaded);
+  const suggestions = useMemo(() => (group && ready ? bestSlots(cal.range.days, busy, included, duration) : []), [group, ready, cal.range.days, busy, included, duration]);
 
   if (!group) {
     return (
@@ -117,7 +119,13 @@ export function GroupPanel({ gid }: { gid: string }) {
               </select>
             }
           >
-            {suggestions.length === 0 ? (
+            {!ready ? (
+              <div className="space-y-1.5">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="ss-skeleton h-7" />
+                ))}
+              </div>
+            ) : suggestions.length === 0 ? (
               <Empty>No upcoming slots in this view.</Empty>
             ) : (
               <ul className="space-y-1">
