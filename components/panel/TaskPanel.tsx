@@ -62,7 +62,7 @@ export function TaskPanel() {
   const [text, setText] = useState("");
   const [openFolds, setOpenFolds] = useState<Record<string, boolean>>({ todo: true, overdue: true });
   const fold = (k: string) => ({ open: !!openFolds[k], onToggle: () => setOpenFolds((o) => ({ ...o, [k]: !o[k] })) });
-  const [range, setRange] = useState<DoneRange>("all");
+  const [range, setRange] = useState<DoneRange>("today");
   const [doneQuery, setDoneQuery] = useState("");
   const [completing, setCompleting] = useState<Set<string>>(new Set());
 
@@ -287,7 +287,7 @@ export function TaskPanel() {
 
         <Fold title="Done" count={done.length} {...fold("done")}>
           <div className="mb-2 space-y-2">
-            <input className="ss-input" placeholder="Filter completed…" aria-label="Filter completed tasks" value={doneQuery} onChange={(e) => setDoneQuery(e.target.value)} />
+            <input className="ss-input" placeholder="Search completed…" aria-label="Search completed tasks" value={doneQuery} onChange={(e) => setDoneQuery(e.target.value)} />
             <Segmented size="sm" value={range} onChange={setRange} options={RANGE_LABELS} />
           </div>
           {shownDone.length === 0 ? <Empty>{done.length === 0 ? "No completed tasks yet." : "No completed tasks match."}</Empty> : <ul className="space-y-1.5">{shownDone.map((t) => doneRow(t, true))}</ul>}
