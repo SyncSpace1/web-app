@@ -27,6 +27,10 @@ const paths: Record<string, React.ReactNode> = {
   grip: (<><circle cx="9" cy="6" r="1" /><circle cx="15" cy="6" r="1" /><circle cx="9" cy="12" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="9" cy="18" r="1" /><circle cx="15" cy="18" r="1" /></>),
   search: (<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>),
   crown: <path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5z" />,
+  copy: (<><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>),
+  chart: (<><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>),
+  download: (<><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></>),
+  link: (<><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>),
   flag: (<><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></>),
 };
 

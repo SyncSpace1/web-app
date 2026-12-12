@@ -94,6 +94,11 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
 
 const pending = new Map<string, Set<string>>();
 let timer: ReturnType<typeof setTimeout> | null = null;
+let afterRebuild: ((uid: string) => void) | null = null;
+/** Lets other modules (the public booking page) refresh when my calendar changes. */
+export function setRebuildHook(fn: (uid: string) => void): void {
+  afterRebuild = fn;
+}
 
 /** Debounced so a drag or a Google import triggers one rebuild per month. */
 export function scheduleSharedRebuild(uid: string, months: string[]): void {
@@ -113,6 +118,7 @@ export function scheduleSharedRebuild(uid: string, months: string[]): void {
           console.warn("[SyncSpace] shared copy rebuild failed", m, e);
         }
       }
+      afterRebuild?.(u);
     }
   }, 1500);
 }

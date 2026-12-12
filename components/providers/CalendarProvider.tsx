@@ -2,7 +2,7 @@
 // UI state: current view/date, what the context panel shows, the highlighted range, group heatmap.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, addMonths, startOfDay, startOfMonth, startOfWeek } from "@/lib/dates";
-import type { Occurrence } from "@/lib/types";
+import type { Item, Occurrence } from "@/lib/types";
 
 export type View = "day" | "3day" | "week" | "month";
 export const VIEW_LABELS: Record<View, string> = { day: "Day", "3day": "3 days", week: "Week", month: "Month" };
@@ -13,6 +13,8 @@ export interface Draft {
   allDay: boolean;
   groupId?: string | null;
   kind?: "event" | "task";
+  /** Pre-fills the new-event form from this item (Duplicate). */
+  from?: Partial<Item>;
 }
 
 export type Panel =
@@ -23,6 +25,7 @@ export type Panel =
   | { mode: "group"; gid: string }
   | { mode: "friends" }
   | { mode: "groups" }
+  | { mode: "bookings" }
   | { mode: "settings" };
 
 interface CalendarState {
@@ -53,6 +56,10 @@ interface CalendarState {
   /** "Preview as…" (SPEC §3.1): show my calendar as this friend or group sees it. */
   preview: PreviewTarget | null;
   setPreview: (p: PreviewTarget | null) => void;
+  /** Opens the new-event form pre-filled with a copy of this occurrence. */
+  duplicate: (occ: Occurrence) => void;
+  analyticsOpen: boolean;
+  setAnalyticsOpen: (v: boolean) => void;
 }
 
 export interface PreviewTarget {
@@ -90,6 +97,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
   const [friendOverlays, setFriendOverlays] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
 
   const viewRef = useRef<View>("week");
   useEffect(() => {
@@ -130,6 +138,26 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
 
   const range = useMemo(() => computeRange(view, anchor), [view, anchor]);
 
+  const duplicate = useCallback(
+    (occ: Occurrence) => {
+      if (occ.owner === "friend") return;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { id, createdAt, updatedAt, exdates, completed, completedAt, source, sharedWith, rrule, recurrenceEnd, ...copy } = occ.item;
+      setPanel({
+        mode: "new",
+        draft: {
+          start: occ.start,
+          end: occ.end,
+          allDay: occ.item.allDay,
+          groupId: occ.owner === "group" ? occ.ownerId : null,
+          kind: occ.item.kind,
+          from: { ...copy, rrule: occ.occurrenceKey ? null : occ.series.rrule },
+        },
+      });
+    },
+    [setPanel],
+  );
+
   const value: CalendarState = {
     view,
     setView,
@@ -161,6 +189,9 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     setPreview,
     searchOpen,
     setSearchOpen,
+    duplicate,
+    analyticsOpen,
+    setAnalyticsOpen,
     selectFriend: (uid) => {
       setFriendOverlays(uid ? new Set([uid]) : new Set());
       if (uid) {

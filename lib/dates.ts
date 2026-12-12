@@ -144,3 +144,70 @@ export function fromDateInput(v: string): Date | null {
 export function snapMinutes(min: number, step = 15): number {
   return Math.round(min / step) * step;
 }
+
+// ---- time zones ----
+/** Offset (ms) of `tz` from UTC at `instant`. */
+export function tzOffsetMs(instant: number, tz: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(new Date(instant));
+  const g = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - instant;
+}
+
+/** The instant at which the wall clock in `tz` reads y-mo-d h:mi:s (`mo` is 0-based). */
+export function zonedToDate(y: number, mo: number, d: number, h: number, mi: number, s: number, tz?: string): Date {
+  if (!tz) return new Date(y, mo, d, h, mi, s);
+  try {
+    const guess = Date.UTC(y, mo, d, h, mi, s);
+    return new Date(guess - tzOffsetMs(guess - tzOffsetMs(guess, tz), tz));
+  } catch {
+    return new Date(y, mo, d, h, mi, s);
+  }
+}
+
+/** A Date whose *local* fields show what the clock in `tz` reads at `instant` (for editing in that zone). */
+export function wallInZone(instant: Date, tz: string): Date {
+  if (!tz || tz === localTimeZone()) return instant;
+  try {
+    const t = new Date(instant.getTime() + tzOffsetMs(instant.getTime(), tz));
+    return new Date(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), t.getUTCHours(), t.getUTCMinutes(), t.getUTCSeconds());
+  } catch {
+    return instant;
+  }
+}
+
+/** Inverse of wallInZone: local fields of `wall` are a clock reading in `tz`. */
+export function instantFromWall(wall: Date, tz: string): Date {
+  if (!tz || tz === localTimeZone()) return wall;
+  return zonedToDate(wall.getFullYear(), wall.getMonth(), wall.getDate(), wall.getHours(), wall.getMinutes(), wall.getSeconds(), tz);
+}
+
+/** All IANA zones the browser knows, with the user's own zone first. */
+export function timeZoneList(extra?: string): string[] {
+  let all: string[] = [];
+  try {
+    all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
+  } catch {
+    /* older browser */
+  }
+  const first = [localTimeZone(), extra].filter((z): z is string => !!z);
+  if (!all.includes("UTC")) all = [...all, "UTC"];
+  return [...new Set([...first, ...all])];
+}
+
+/** "GMT+1" style short name of `tz` at `instant`. */
+export function tzShortName(tz: string, instant: Date): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(instant).find((p) => p.type === "timeZoneName")?.value ?? tz;
+  } catch {
+    return tz;
+  }
+}

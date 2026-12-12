@@ -1,5 +1,6 @@
 "use client";
 import { useCallback } from "react";
+import { BookingProvider } from "@/components/providers/BookingProvider";
 import { DataProvider } from "@/components/providers/DataProvider";
 import { CalendarProvider } from "@/components/providers/CalendarProvider";
 import { DragProvider, type DragPayload, type Hover } from "@/components/providers/DragProvider";
@@ -9,11 +10,14 @@ import { dropRange } from "@/components/calendar/dropMath";
 import { NavRail } from "./NavRail";
 import { ContextPanel } from "./ContextPanel";
 import { Shortcuts } from "./Shortcuts";
+import { AnalyticsDashboard } from "@/components/analytics/AnalyticsDashboard";
+import { useCalendar } from "@/components/providers/CalendarProvider";
 import { Background } from "./Background";
 
 export function AppShell() {
   return (
     <DataProvider>
+      <BookingProvider>
       <CalendarProvider>
         <DnD>
           <div className="flex h-full">
@@ -25,11 +29,18 @@ export function AppShell() {
             <NavRail />
           </div>
           <Shortcuts />
+          <Insights />
           <Background />
         </DnD>
       </CalendarProvider>
+      </BookingProvider>
     </DataProvider>
   );
+}
+
+function Insights() {
+  const { analyticsOpen } = useCalendar();
+  return analyticsOpen ? <AnalyticsDashboard /> : null;
 }
 
 function DnD({ children }: { children: React.ReactNode }) {

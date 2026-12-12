@@ -7,6 +7,7 @@ import { EventDetails } from "@/components/panel/EventDetails";
 import { FriendsPanel } from "@/components/panel/FriendsPanel";
 import { GroupsPanel } from "@/components/panel/GroupsPanel";
 import { GroupPanel } from "@/components/panel/GroupPanel";
+import { BookingsPanel } from "@/components/panel/BookingsPanel";
 import { SettingsPanel } from "@/components/panel/SettingsPanel";
 import { HabitsPanel } from "@/components/panel/HabitsPanel";
 
@@ -39,6 +40,9 @@ export function ContextPanel() {
       break;
     case "group":
       body = <GroupPanel key={panel.gid} gid={panel.gid} />;
+      break;
+    case "bookings":
+      body = <BookingsPanel />;
       break;
     case "settings":
       body = <SettingsPanel />;

@@ -2,20 +2,22 @@
 import { useData } from "@/components/providers/DataProvider";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useItemActions } from "@/components/calendar/useItemActions";
-import { fmtRange } from "@/lib/dates";
+import { fmtRange, localTimeZone, tzShortName, wallInZone } from "@/lib/dates";
 import { describeRRule } from "@/lib/recurrence";
 import { Button, PanelHeader, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
+import { RichText } from "@/components/ui/RichText";
 import { EventEditor } from "./EventEditor";
 import type { Occurrence } from "@/lib/types";
 
 
 export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: boolean }) {
-  const { setPanel } = useCalendar();
+  const { setPanel, duplicate } = useCalendar();
   const { typeMap, groupMap } = useData();
   const actions = useItemActions();
   const people = useUsers(occ.owner === "friend" ? [occ.ownerId] : occ.item.createdBy ? [occ.item.createdBy] : []);
   const it = occ.item;
+  const sharedNames = useUsers(it.sharedWith ?? []);
   const back = () => setPanel({ mode: "tasks" });
 
   if (editing && !occ.readOnly) {
@@ -25,6 +27,14 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
   const type = it.typeId ? typeMap.get(it.typeId) : undefined;
   const group = occ.owner === "group" ? groupMap.get(occ.ownerId) : undefined;
   const unscheduled = !it.start;
+  const zone = it.timeZone && it.timeZone !== localTimeZone() && !it.allDay && !unscheduled ? it.timeZone : null;
+  const toggleDone = async () => {
+    const next = !it.completed;
+    if (!(await actions.toggleComplete(occ, next))) return;
+    // The panel holds a snapshot of the occurrence, so reflect the change in it right away.
+    const item = { ...occ.item, completed: next };
+    setPanel({ mode: "details", occ: { ...occ, item, series: occ.occurrenceKey && occ.series.rrule ? occ.series : { ...occ.series, completed: next } } });
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -35,6 +45,11 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           <div className="min-w-0">
             <h3 className={`break-words text-xl font-black leading-tight ${it.completed ? "line-through opacity-60" : ""}`}>{it.title}</h3>
             {!unscheduled && <p className="mt-1 text-sm text-muted">{fmtRange(occ.start, occ.end, it.allDay)}</p>}
+            {zone && (
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                <Icon name="clock" size={12} /> {fmtRange(wallInZone(occ.start, zone), wallInZone(occ.end, zone), false).replace(/^.* · /, "")} {tzShortName(zone, occ.start)} · {zone.replace(/_/g, " ")}
+              </p>
+            )}
             {occ.series.rrule && (
               <p className="mt-1 flex items-center gap-1 text-sm text-muted">
                 <Icon name="repeat" size={13} /> {describeRRule(occ.series.rrule, occ.series.start)}
@@ -44,7 +59,7 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
         </div>
 
         {it.kind === "task" && occ.owner === "me" && (
-          <Button variant={it.completed ? "outline" : "primary"} className="w-full" onClick={() => actions.toggleComplete(occ, !it.completed)}>
+          <Button variant={it.completed ? "outline" : "primary"} className="w-full" onClick={toggleDone}>
             <Icon name="check" size={16} /> {it.completed ? "Mark as not done" : "Mark as done"}
           </Button>
         )}
@@ -52,14 +67,16 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
         <dl className="space-y-2.5 text-sm">
           {type && <Row icon="tasks" label={type.name} swatch={type.color} />}
           {group && <Row icon="groups" label={`${group.name} · group event`} swatch={group.color} />}
-          {occ.owner === "friend" && <Row icon="friends" label={`${people[occ.ownerId]?.displayName ?? "Friend"}'s calendar`} />}
+          {occ.owner === "friend" && occ.sharedBy && <Row icon="friends" label={`Shared with you by ${occ.sharedBy}`} />}
+          {occ.owner === "friend" && !occ.sharedBy && <Row icon="friends" label={`${people[occ.ownerId]?.displayName ?? "Friend"}'s calendar`} />}
+          {occ.owner === "me" && !!it.sharedWith?.length && <Row icon="friends" label={`Shared with ${it.sharedWith.map((u) => sharedNames[u]?.displayName ?? "…").join(", ")}`} />}
           {group && it.createdBy && people[it.createdBy] && <Row icon="edit" label={`Added by ${people[it.createdBy].displayName}`} />}
           {it.location && <Row icon="pin" label={it.location} />}
           {occ.free && <Row icon="eye" label={occ.owner === "friend" ? "Marked as free" : "Shown as free: doesn't block your time"} />}
           {it.source?.provider === "google" && <Row icon="google" label="Imported from Google Calendar (read-only)" />}
         </dl>
 
-        {it.description && <p className="whitespace-pre-wrap break-words rounded-[8px] bg-bg p-3 text-sm">{it.description}</p>}
+        {it.description && <RichText text={it.description} className="rounded-[8px] bg-bg p-3 text-sm" />}
         {occ.redacted === "busy" && <p className="text-sm text-muted">They share only free/busy time with you.</p>}
         {occ.redacted === "titles" && <p className="text-sm text-muted">They share titles only with you.</p>}
       </div>
@@ -68,6 +85,9 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
         <div className="flex gap-2 border-t border-line p-3">
           <Button className="flex-1" onClick={() => setPanel({ mode: "details", occ, editing: true })}>
             <Icon name="edit" size={15} /> Edit
+          </Button>
+          <Button variant="outline" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)" onClick={() => duplicate(occ)}>
+            <Icon name="copy" size={15} />
           </Button>
           <Button
             variant="danger"
@@ -78,6 +98,11 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
             <Icon name="trash" size={15} /> Delete
           </Button>
         </div>
+      )}
+      {occ.readOnly && occ.owner === "friend" && occ.sharedBy && (
+        <p className="flex items-center gap-2 border-t border-line p-3 text-xs text-muted">
+          <Icon name="lock" size={13} /> Only {occ.sharedBy} can change this event.
+        </p>
       )}
     </div>
   );
