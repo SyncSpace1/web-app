@@ -13,7 +13,7 @@ import type { Occurrence } from "@/lib/types";
 
 
 export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: boolean }) {
-  const { setPanel, duplicate } = useCalendar();
+  const { setPanel } = useCalendar();
   const { typeMap, groupMap } = useData();
   const actions = useItemActions();
   const { user } = useMe();
@@ -95,7 +95,7 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           <Button className="flex-1" onClick={() => setPanel({ mode: "details", occ, editing: true })}>
             <Icon name="edit" size={15} /> Edit
           </Button>
-          <Button variant="outline" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)" onClick={() => duplicate(occ)}>
+          <Button variant="outline" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)" onClick={() => actions.duplicate(occ)}>
             <Icon name="copy" size={15} />
           </Button>
           <Button

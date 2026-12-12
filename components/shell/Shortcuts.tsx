@@ -43,7 +43,7 @@ export function Shortcuts() {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d") {
         if (!open || typing(e.target) || document.querySelector("[aria-modal='true']")) return;
         e.preventDefault();
-        cal.duplicate(open);
+        actions.duplicate(open);
         return;
       }
       if ((e.key === "Delete" || e.key === "Backspace") && !e.metaKey && !e.ctrlKey && !e.altKey) {

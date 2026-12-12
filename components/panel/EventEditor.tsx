@@ -54,9 +54,8 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const { setDraft } = useCalendar();
   const actions = useItemActions();
   const titleRef = useRef<HTMLInputElement>(null);
-  // The item being edited, or (when duplicating) the item the new one is copied from.
   const item = occ?.item;
-  const seed: Partial<Item> | undefined = item ?? draft?.from;
+  const seed = item;
   const isNew = !occ;
 
   const initialStart = occ ? occ.start : draft!.start;
@@ -86,7 +85,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   // An event shared with friends lives in sharedEvents: everyone in it can edit, and it has no type.
   const wasShared = occ?.owner === "shared";
   const iOwnIt = !wasShared || occ?.series.sharedOwner === user.uid;
-  const [sharedWith, setSharedWith] = useState<string[]>((occ?.series.participants ?? draft?.from?.participants ?? []).filter((u) => u !== user.uid));
+  const [sharedWith, setSharedWith] = useState<string[]>((occ?.series.participants ?? []).filter((u) => u !== user.uid));
   const [saving, setSaving] = useState(false);
   const [newType, setNewType] = useState<string | null>(null);
   const [newTypeColor, setNewTypeColor] = useState(DEFAULT_TYPE_COLOR);
@@ -98,8 +97,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
 
   // Keep the highlighted range on the calendar in step with the form.
   useEffect(() => {
-    if (isNew && scheduled) setDraft({ start: allDay ? start : instantFromWall(start, tz), end: allDay ? end : instantFromWall(end, tz), allDay, groupId: target === "me" ? null : target, kind, from: draft?.from });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- draft.from never changes while the form is open
+    if (isNew && scheduled) setDraft({ start: allDay ? start : instantFromWall(start, tz), end: allDay ? end : instantFromWall(end, tz), allDay, groupId: target === "me" ? null : target, kind });
   }, [isNew, scheduled, start, end, allDay, tz, target, kind, setDraft]);
 
   const isGroup = target !== "me";
@@ -164,7 +162,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
     setNewType(null);
   };
 
-  const heading = isNew ? (draft?.from ? `Duplicate ${kind}` : kind === "task" ? "New task" : "New event") : `Edit ${kind}`;
+  const heading = isNew ? (kind === "task" ? "New task" : "New event") : `Edit ${kind}`;
 
   return (
     <form
