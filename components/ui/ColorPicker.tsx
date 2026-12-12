@@ -18,6 +18,7 @@ export function ColorPicker({ value, colors, onChange, label, size = 24 }: { val
   const pop = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
+  const [alignRight, setAlignRight] = useState(false);
   const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 
   // Open upward when there isn't room below.
@@ -27,6 +28,10 @@ export function ColorPicker({ value, colors, onChange, label, size = 24 }: { val
     const height = pop.current.offsetHeight;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- needs the rendered popover's height
     setUp(box.bottom + height + 8 > window.innerHeight && box.top > height + 8);
+    // Stay inside the panel (or window) it sits in, so it isn't cut off by the side nav.
+    const width = pop.current.offsetWidth;
+    const bounds = root.current.closest("aside, [role='dialog']")?.getBoundingClientRect().right ?? window.innerWidth;
+    setAlignRight(box.left + width > Math.min(bounds, window.innerWidth) - 8);
   }, [open]);
 
   useEffect(() => {
@@ -66,7 +71,7 @@ export function ColorPicker({ value, colors, onChange, label, size = 24 }: { val
           ref={pop}
           role="dialog"
           aria-label={label}
-          className={`ss-fade-in absolute left-0 z-50 grid w-max grid-cols-5 gap-2 rounded-[10px] border border-line bg-raised p-2.5 shadow-2xl ${up ? "bottom-full mb-2" : "top-full mt-2"}`}
+          className={`ss-fade-in absolute ${alignRight ? "right-0" : "left-0"} z-50 grid w-max grid-cols-5 gap-2 rounded-[10px] border border-line bg-raised p-2.5 shadow-2xl ${up ? "bottom-full mb-2" : "top-full mt-2"}`}
         >
           {colors.map((c) => (
             <button
