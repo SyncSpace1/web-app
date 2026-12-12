@@ -26,6 +26,7 @@ import { addDays, monthsBetween, addMonths } from "../dates";
 import { occurrenceKeyFor, parseOptions, remainderFrom, truncateBefore } from "../recurrence";
 import { itemDurationMs } from "../expand";
 import { scheduleSharedRebuild } from "./shared";
+import { removeSharedEvent, syncSharedEvent } from "./sharedEvents";
 
 export type Scope = { type: "user"; uid: string } | { type: "group"; gid: string };
 
@@ -185,6 +186,7 @@ export async function createItem(scope: Scope, item: Partial<Item>): Promise<str
     updatedAt: serverTimestamp(),
   });
   touchBusy(scope, data);
+  if (scope.type === "user" && data.sharedWith?.length) await syncSharedEvent(scope.uid, { ...(data as Item), id: ref.id });
   return ref.id;
 }
 
@@ -195,11 +197,13 @@ export async function updateItem(scope: Scope, prev: Item, patch: Partial<Item>)
     updatedAt: serverTimestamp(),
   });
   touchBusy(scope, prev, merged);
+  if (scope.type === "user" && (prev.sharedWith?.length || merged.sharedWith?.length)) await syncSharedEvent(scope.uid, merged);
 }
 
 export async function deleteItem(scope: Scope, item: Item): Promise<void> {
   await deleteDoc(doc(itemsCol(scope), item.id));
   touchBusy(scope, item);
+  if (scope.type === "user" && item.sharedWith?.length) await removeSharedEvent(scope.uid, item.id);
 }
 
 // ---------- recurring-occurrence edits ----------

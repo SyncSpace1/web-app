@@ -12,6 +12,7 @@ import { dropRange } from "./dropMath";
 import { layoutDay } from "./layout";
 import { heatSlotsFor, HEAT_SLOT_MIN, type MemberBusy } from "./useHeatmap";
 import { Icon } from "@/components/ui/Icon";
+import { useItemActions } from "./useItemActions";
 
 export const HOUR_PX = 60; // same as the phone
 const DAY_PX = HOUR_PX * 24;
@@ -558,12 +559,38 @@ function EventBlock({ p, onOpen, dragging }: { p: ReturnType<typeof layoutDay>[n
   );
 }
 
-function TaskDot({ occ }: { occ: Occurrence }) {
+/** Checkbox on a task tile: click it to mark the task done (or not done) without opening it. */
+export function TaskDot({ occ }: { occ: Occurrence }) {
+  const actions = useItemActions();
+  const done = occ.item.completed;
+  const canToggle = !occ.readOnly && occ.owner === "me";
   return (
     <span
-      aria-hidden
-      className={`inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-[3px] border-[1.5px] border-current ${occ.item.completed ? "bg-current" : ""}`}
-    />
+      role={canToggle ? "checkbox" : undefined}
+      aria-checked={canToggle ? done : undefined}
+      aria-label={canToggle ? (done ? "Mark as not done" : "Mark as done") : undefined}
+      tabIndex={canToggle ? 0 : undefined}
+      title={canToggle ? (done ? "Mark as not done" : "Mark as done") : undefined}
+      aria-hidden={canToggle ? undefined : true}
+      onPointerDown={(e) => {
+        if (canToggle) e.stopPropagation(); // don't start dragging the tile
+      }}
+      onClick={(e) => {
+        if (!canToggle) return;
+        e.stopPropagation();
+        actions.toggleComplete(occ, !done);
+      }}
+      onKeyDown={(e) => {
+        if (canToggle && (e.key === " " || e.key === "Enter")) {
+          e.preventDefault();
+          e.stopPropagation();
+          actions.toggleComplete(occ, !done);
+        }
+      }}
+      className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border-[1.5px] border-current ${done ? "bg-current" : ""} ${canToggle ? "cursor-pointer hover:scale-110" : ""}`}
+    >
+      {done && <span style={{ color: occ.color }} className="flex"><Icon name="check" size={9} strokeWidth={4} /></span>}
+    </span>
   );
 }
 

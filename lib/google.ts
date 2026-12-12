@@ -15,7 +15,7 @@ import {
   type WriteBatch,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import { addMonths, monthsBetween } from "./dates";
+import { addMonths, localTimeZone, monthsBetween, zonedToDate } from "./dates";
 import { scheduleSharedRebuild } from "./firestore/shared";
 import { cleanTypeName, normalizeColor } from "./firestore/eventTypes";
 
@@ -77,30 +77,6 @@ export function suggestedTypeName(c: GoogleCalendar): string {
   return c.summary;
 }
 
-// ---- time zone helpers ----
-function tzOffsetMs(instant: number, tz: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(new Date(instant));
-  const g = (t: string) => Number(parts.find((p) => p.type === t)?.value);
-  return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - instant;
-}
-function zonedToDate(y: number, mo: number, d: number, h: number, mi: number, s: number, tz?: string): Date {
-  if (!tz) return new Date(y, mo, d, h, mi, s);
-  try {
-    const guess = Date.UTC(y, mo, d, h, mi, s);
-    return new Date(guess - tzOffsetMs(guess - tzOffsetMs(guess, tz), tz));
-  } catch {
-    return new Date(y, mo, d, h, mi, s);
-  }
-}
 /** Parses ICS date values such as 20250101, 20250101T090000 or 20250101T090000Z. */
 function parseIcsDate(v: string, tz?: string): Date | null {
   const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/);
@@ -137,6 +113,12 @@ function parseTime(t?: GEventTime): { date: Date; allDay: boolean } | null {
     return { date: new Date(y, m - 1, d), allDay: true };
   }
   return null;
+}
+
+/** Timed events from other tools (Outlook, ICS) that run local midnight to midnight are really all-day. */
+function coversWholeDays(s: Date, e: Date): boolean {
+  const isMidnight = (d: Date) => d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0;
+  return isMidnight(s) && isMidnight(e) && e.getTime() > s.getTime();
 }
 
 function docIdFor(calendarId: string, eventId: string): string {
@@ -250,7 +232,10 @@ export async function importGoogleCalendars(
         title: e.summary || "(no title)",
         start: Timestamp.fromDate(s.date),
         end: Timestamp.fromDate(end),
-        allDay: s.allDay,
+        // All-day = Google sent a date (no time), or a timed event that covers whole local days.
+        allDay: s.allDay || coversWholeDays(s.date, end),
+        // The zone the event was created in, so the app can show it in that zone.
+        timeZone: e.start?.timeZone ?? calendar.timeZone ?? localTimeZone(),
         eventType,
         color,
         googleEventId: e.id,

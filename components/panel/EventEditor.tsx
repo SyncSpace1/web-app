@@ -7,10 +7,11 @@ import { useCalendar, type Draft } from "@/components/providers/CalendarProvider
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { createEventType, DEFAULT_TYPE_COLOR, TYPE_PALETTE } from "@/lib/firestore/eventTypes";
 import { ColorPicker } from "@/components/ui/ColorPicker";
-import { addDays, fromDateInput, fromLocalInput, localTimeZone, startOfDay, toDateInput, toLocalInput } from "@/lib/dates";
+import { addDays, fromDateInput, fromLocalInput, instantFromWall, localTimeZone, startOfDay, timeZoneList, toDateInput, toLocalInput, tzShortName, wallInZone } from "@/lib/dates";
 import { describeRRule, firstOnOrAfter, formCanShow, MONTH_NAMES, ordinalName, recurrencePresets, rruleToSpec, sameRule, specToRRule, WEEKDAY_NAMES, WEEKDAYS, type NthWhat, type RecurrenceSpec, type WeekdayCode } from "@/lib/recurrence";
-import { Button, Field, PanelHeader, Segmented, Toggle } from "@/components/ui/ui";
+import { Avatar, Button, Field, PanelHeader, Segmented, Toggle, useUsers } from "@/components/ui/ui";
 import { Select } from "@/components/ui/Select";
+import { RichTextEditor } from "@/components/ui/RichText";
 import type { Item, Occurrence, ShowAs } from "@/lib/types";
 import type { Scope } from "@/lib/firestore/items";
 
@@ -36,38 +37,57 @@ interface Props {
   onDone: (savedOcc?: Occurrence | null) => void;
 }
 
+/** A titled group of fields, so every part of the form lines up the same way. */
+function Group({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`space-y-3 ${className}`}>
+      {title && <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-muted">{title}</h3>}
+      {children}
+    </section>
+  );
+}
+
 export function EventEditor({ occ, draft, onDone }: Props) {
   const { user, profile } = useMe();
-  const { eventTypes, groups } = useData();
+  const { eventTypes, groups, friends } = useData();
+  const friendNames = useUsers(friends.map((f) => f.uid));
   const { setDraft } = useCalendar();
   const actions = useItemActions();
   const titleRef = useRef<HTMLInputElement>(null);
+  // The item being edited, or (when duplicating) the item the new one is copied from.
   const item = occ?.item;
+  const seed: Partial<Item> | undefined = item ?? draft?.from;
   const isNew = !occ;
 
   const initialStart = occ ? occ.start : draft!.start;
   const initialEnd = occ ? occ.end : draft!.end;
   const unscheduledTask = !!item && item.kind === "task" && !item.start;
+  const local = localTimeZone();
+  const initialTz = seed?.timeZone && !(seed.allDay ?? draft?.allDay) ? seed.timeZone : local;
 
-  const [kind, setKind] = useState<"event" | "task">(item?.kind ?? draft?.kind ?? "event");
-  const [title, setTitle] = useState(item?.title ?? "");
-  const [description, setDescription] = useState(item?.description ?? "");
-  const [location, setLocation] = useState(item?.location ?? "");
-  const [allDay, setAllDay] = useState(item?.allDay ?? draft?.allDay ?? false);
+  const [kind, setKind] = useState<"event" | "task">(seed?.kind ?? draft?.kind ?? "event");
+  const [title, setTitle] = useState(seed?.title ?? "");
+  const [description, setDescription] = useState(seed?.description ?? "");
+  const [location, setLocation] = useState(seed?.location ?? "");
+  const [allDay, setAllDay] = useState(seed?.allDay ?? draft?.allDay ?? false);
   const [scheduled, setScheduled] = useState(!unscheduledTask);
-  const [start, setStart] = useState<Date>(unscheduledTask ? nextHalfHour() : initialStart);
-  const [end, setEnd] = useState<Date>(unscheduledTask ? new Date(nextHalfHour().getTime() + (item?.durationMin ?? 30) * 60_000) : initialEnd);
-  const [durationMin, setDurationMin] = useState(item?.durationMin ?? 30);
-  const [dueDate, setDueDate] = useState<Date | null>(item?.dueDate ?? null);
-  const [priority, setPriority] = useState(item?.priority ?? 0);
-  const [typeId, setTypeId] = useState<string>(item?.typeId ?? "");
+  // Date fields hold the wall clock of `tz` (the zone the event happens in).
+  const [tz, setTz] = useState(initialTz);
+  const [start, setStart] = useState<Date>(unscheduledTask ? nextHalfHour() : wallInZone(initialStart, initialTz));
+  const [end, setEnd] = useState<Date>(unscheduledTask ? new Date(nextHalfHour().getTime() + (item?.durationMin ?? 30) * 60_000) : wallInZone(initialEnd, initialTz));
+  const [durationMin, setDurationMin] = useState(seed?.durationMin ?? 30);
+  const [dueDate, setDueDate] = useState<Date | null>(seed?.dueDate ?? null);
+  const [priority, setPriority] = useState(seed?.priority ?? 0);
+  const [typeId, setTypeId] = useState<string>(seed?.typeId ?? "");
   const [target, setTarget] = useState<string>(occ ? (occ.owner === "group" ? occ.ownerId : "me") : draft?.groupId ?? "me");
-  const [rrule, setRrule] = useState<string | null>(occ?.series.rrule ?? null);
-  const [reminder, setReminder] = useState<string>(item?.reminders === undefined ? "default" : item.reminders.length === 0 ? "none" : String(item.reminders[0]));
-  const [showAs, setShowAs] = useState<ShowAsChoice>(item?.showAs ?? "");
+  const [rrule, setRrule] = useState<string | null>(occ ? occ.series.rrule ?? null : (seed?.rrule ?? null));
+  const [reminder, setReminder] = useState<string>(seed?.reminders === undefined ? "default" : seed.reminders.length === 0 ? "none" : String(seed.reminders[0]));
+  const [showAs, setShowAs] = useState<ShowAsChoice>(seed?.showAs ?? "");
+  const [sharedWith, setSharedWith] = useState<string[]>(item?.sharedWith ?? []);
   const [saving, setSaving] = useState(false);
   const [newType, setNewType] = useState<string | null>(null);
   const [newTypeColor, setNewTypeColor] = useState(DEFAULT_TYPE_COLOR);
+  const zones = useMemo(() => timeZoneList(initialTz), [initialTz]);
 
   useEffect(() => {
     titleRef.current?.focus();
@@ -75,8 +95,9 @@ export function EventEditor({ occ, draft, onDone }: Props) {
 
   // Keep the highlighted range on the calendar in step with the form.
   useEffect(() => {
-    if (isNew && scheduled) setDraft({ start, end, allDay, groupId: target === "me" ? null : target, kind });
-  }, [isNew, scheduled, start, end, allDay, target, kind, setDraft]);
+    if (isNew && scheduled) setDraft({ start: allDay ? start : instantFromWall(start, tz), end: allDay ? end : instantFromWall(end, tz), allDay, groupId: target === "me" ? null : target, kind, from: draft?.from });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- draft.from never changes while the form is open
+  }, [isNew, scheduled, start, end, allDay, tz, target, kind, setDraft]);
 
   const isGroup = target !== "me";
   useEffect(() => {
@@ -86,13 +107,15 @@ export function EventEditor({ occ, draft, onDone }: Props) {
 
   const allDayEndInclusive = useMemo(() => addDays(end, -1), [end]);
   const invalid = scheduled && end <= start;
+  const canShare = !isGroup && kind === "event" && scheduled && friends.length > 0;
 
   const save = async () => {
     if (!title.trim() || invalid) return;
     setSaving(true);
     const repeat = scheduled ? rrule : null;
-    let from = allDay ? startOfDay(start) : start;
-    let to = allDay ? startOfDay(end) : end;
+    const zone = allDay ? local : tz;
+    let from = allDay ? startOfDay(start) : instantFromWall(start, zone);
+    let to = allDay ? startOfDay(end) : instantFromWall(end, zone);
     // A new or changed repeat starts on the first day its rule allows:
     // "weekdays" picked on a Saturday begins that Monday.
     if (repeat && !sameRule(repeat, occ?.series.rrule)) {
@@ -108,11 +131,12 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       allDay: scheduled ? allDay : false,
       start: scheduled ? from : null,
       end: scheduled ? to : null,
-      timeZone: localTimeZone(),
+      timeZone: zone,
       typeId: typeId || null,
       rrule: repeat,
       reminders: reminder === "default" ? undefined : reminder === "none" ? [] : [Number(reminder)],
       showAs: showAs || undefined,
+      sharedWith: canShare ? sharedWith.filter((u) => friends.some((f) => f.uid === u)) : [],
     };
     if (kind === "task") {
       data.durationMin = scheduled ? Math.max(5, Math.round((end.getTime() - start.getTime()) / 60_000)) : durationMin;
@@ -135,6 +159,8 @@ export function EventEditor({ occ, draft, onDone }: Props) {
     setNewType(null);
   };
 
+  const heading = isNew ? (draft?.from ? `Duplicate ${kind}` : kind === "task" ? "New task" : "New event") : `Edit ${kind}`;
+
   return (
     <form
       className="flex h-full flex-col"
@@ -143,256 +169,300 @@ export function EventEditor({ occ, draft, onDone }: Props) {
         save();
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          save();
+        } else if (e.key === "Escape" && !e.defaultPrevented) {
+          // A custom dropdown handles its own Esc first.
+          e.stopPropagation();
+          if (newType !== null) setNewType(null);
+          else onDone(occ);
+        }
       }}
     >
-      <PanelHeader title={isNew ? (kind === "task" ? "New task" : "New event") : `Edit ${kind}`} onClose={() => onDone(occ)} />
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        {!isGroup && (
-          <Segmented
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: "event", label: "Event" },
-              { value: "task", label: "Task" },
-            ]}
+      <PanelHeader title={heading} subtitle={!isNew ? item?.title : undefined} onClose={() => onDone(occ)} />
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+        <Group>
+          {!isGroup && (
+            <Segmented
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "event", label: "Event" },
+                { value: "task", label: "Task" },
+              ]}
+            />
+          )}
+          <input
+            ref={titleRef}
+            className="ss-input !py-2.5 !text-lg !font-extrabold"
+            placeholder={kind === "task" ? "What needs doing?" : "What's happening?"}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            aria-label="Title"
+            required
           />
-        )}
-        <input
-          ref={titleRef}
-          className="ss-input !py-2.5 !text-lg !font-extrabold"
-          placeholder={kind === "task" ? "What needs doing?" : "What's happening?"}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          aria-label="Title"
-          required
-        />
+        </Group>
 
-        {kind === "task" && (
-          <div className="flex items-center justify-between rounded-[8px] bg-bg px-3 py-2">
-            <span className="text-sm font-bold">On the calendar</span>
-            <Toggle checked={scheduled} onChange={setScheduled} label="Schedule this task" />
-          </div>
-        )}
-
-        {scheduled ? (
-          <div className="space-y-3 rounded-[8px] bg-bg p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-bold">All day</span>
-              <Toggle
-                checked={allDay}
-                onChange={(v) => {
-                  setAllDay(v);
-                  if (v) {
-                    const s = startOfDay(start);
-                    setStart(s);
-                    setEnd(addDays(s, Math.max(1, Math.round((startOfDay(end).getTime() - s.getTime()) / 86_400_000) || 1)));
-                  } else {
-                    const s = new Date(startOfDay(start).getTime() + 9 * 3600_000);
-                    setStart(s);
-                    setEnd(new Date(s.getTime() + 3600_000));
-                  }
-                }}
-                label="All day"
-              />
+        <Group title="When">
+          {kind === "task" && (
+            <div className="flex items-center justify-between rounded-[8px] bg-bg px-3 py-2">
+              <span className="text-sm font-bold">On the calendar</span>
+              <Toggle checked={scheduled} onChange={setScheduled} label="Schedule this task" />
             </div>
-            {allDay ? (
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="From">
-                  <input
-                    type="date"
-                    className="ss-input"
-                    value={toDateInput(start)}
-                    onChange={(e) => {
-                      const d = fromDateInput(e.target.value);
-                      if (!d) return;
-                      const len = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86_400_000));
-                      setStart(d);
-                      setEnd(addDays(d, len));
-                    }}
-                  />
-                </Field>
-                <Field label="To">
-                  <input
-                    type="date"
-                    className="ss-input"
-                    value={toDateInput(allDayEndInclusive)}
-                    min={toDateInput(start)}
-                    onChange={(e) => {
-                      const d = fromDateInput(e.target.value);
-                      if (d) setEnd(addDays(d, 1));
-                    }}
-                  />
-                </Field>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-2">
-                <Field label="Starts">
-                  <input
-                    type="datetime-local"
-                    className="ss-input"
-                    step={300}
-                    value={toLocalInput(start)}
-                    onChange={(e) => {
-                      const d = fromLocalInput(e.target.value);
-                      if (!d) return;
-                      const len = end.getTime() - start.getTime();
-                      setStart(d);
-                      setEnd(new Date(d.getTime() + len));
-                    }}
-                  />
-                </Field>
-                <Field label="Ends">
-                  <input
-                    type="datetime-local"
-                    className={`ss-input ${invalid ? "!border-danger" : ""}`}
-                    step={300}
-                    value={toLocalInput(end)}
-                    onChange={(e) => {
-                      const d = fromLocalInput(e.target.value);
-                      if (d) setEnd(d);
-                    }}
-                  />
-                </Field>
-                {invalid && <p className="text-xs font-bold text-danger">The end needs to be after the start.</p>}
-              </div>
-            )}
-            <RepeatEditor value={rrule} onChange={setRrule} start={start} />
-          </div>
-        ) : (
-          <Field label="Estimated time">
-            <select className="ss-input" value={durationMin} onChange={(e) => setDurationMin(Number(e.target.value))}>
-              {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => (
-                <option key={m} value={m}>
-                  {m < 60 ? `${m} min` : `${m / 60} h`}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
+          )}
 
-        {kind === "task" && (
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Due">
-              <input type="date" className="ss-input" value={dueDate ? toDateInput(dueDate) : ""} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
-            </Field>
-            <Field label="Priority">
-              <select className="ss-input" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
-                <option value={0}>None</option>
-                <option value={1}>Low</option>
-                <option value={2}>Medium</option>
-                <option value={3}>High</option>
-              </select>
-            </Field>
-          </div>
-        )}
-
-        <Field label="Calendar">
-          <select className="ss-input" value={target} onChange={(e) => setTarget(e.target.value)} disabled={unscheduledTask}>
-            <option value="me">My calendar</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name} (group)
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        {!isGroup && (
-          <Field label="Type">
-            {newType === null ? (
-              <div className="flex flex-wrap gap-1.5">
-                <TypeChip active={!typeId} color="#90A4AE" label="None" onClick={() => setTypeId("")} />
-                {eventTypes.map((t) => (
-                  <TypeChip key={t.id} active={typeId === t.id} color={t.color} label={t.name} onClick={() => setTypeId(t.id)} />
-                ))}
-                <button type="button" onClick={() => setNewType("")} className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs font-bold text-muted hover:border-accent hover:text-accent">
-                  + New type
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <ColorPicker value={newTypeColor} colors={TYPE_PALETTE} label="New type color" onChange={setNewTypeColor} />
-                <input
-                  autoFocus
-                  className="ss-input"
-                  placeholder="e.g. Gym"
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addType();
+          {scheduled ? (
+            <div className="space-y-3 rounded-[8px] bg-bg p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold">All day</span>
+                <Toggle
+                  checked={allDay}
+                  onChange={(v) => {
+                    setAllDay(v);
+                    if (v) {
+                      const s = startOfDay(start);
+                      setStart(s);
+                      setEnd(addDays(s, Math.max(1, Math.round((startOfDay(end).getTime() - s.getTime()) / 86_400_000) || 1)));
+                    } else {
+                      const s = new Date(startOfDay(start).getTime() + 9 * 3600_000);
+                      setStart(s);
+                      setEnd(new Date(s.getTime() + 3600_000));
                     }
-                    if (e.key === "Escape") setNewType(null);
                   }}
+                  label="All day"
                 />
-                <Button type="button" size="sm" onClick={addType}>
-                  Add
-                </Button>
               </div>
-            )}
-          </Field>
-        )}
-
-        <Field label="Location">
-          <input className="ss-input" placeholder="Add a place" value={location} onChange={(e) => setLocation(e.target.value)} />
-        </Field>
-        <Field label="Notes">
-          <textarea className="ss-input min-h-[72px] resize-y" placeholder="Add details" value={description} onChange={(e) => setDescription(e.target.value)} />
-        </Field>
-
-        <div className="grid grid-cols-2 gap-2">
-          {scheduled && (
-            <Field label="Reminder">
-              <select className="ss-input" value={reminder} onChange={(e) => setReminder(e.target.value)}>
-                {REMINDER_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.value === "default" ? `Default (${profile.defaultReminderMin} min)` : o.label}
+              {allDay ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label="From">
+                    <input
+                      type="date"
+                      className="ss-input"
+                      value={toDateInput(start)}
+                      onChange={(e) => {
+                        const d = fromDateInput(e.target.value);
+                        if (!d) return;
+                        const len = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86_400_000));
+                        setStart(d);
+                        setEnd(addDays(d, len));
+                      }}
+                    />
+                  </Field>
+                  <Field label="To">
+                    <input
+                      type="date"
+                      className="ss-input"
+                      value={toDateInput(allDayEndInclusive)}
+                      min={toDateInput(start)}
+                      onChange={(e) => {
+                        const d = fromDateInput(e.target.value);
+                        if (d) setEnd(addDays(d, 1));
+                      }}
+                    />
+                  </Field>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2">
+                  <Field label="Starts">
+                    <input
+                      type="datetime-local"
+                      className="ss-input"
+                      step={300}
+                      value={toLocalInput(start)}
+                      onChange={(e) => {
+                        const d = fromLocalInput(e.target.value);
+                        if (!d) return;
+                        const len = end.getTime() - start.getTime();
+                        setStart(d);
+                        setEnd(new Date(d.getTime() + len));
+                      }}
+                    />
+                  </Field>
+                  <Field label="Ends">
+                    <input
+                      type="datetime-local"
+                      className={`ss-input ${invalid ? "!border-danger" : ""}`}
+                      step={300}
+                      value={toLocalInput(end)}
+                      onChange={(e) => {
+                        const d = fromLocalInput(e.target.value);
+                        if (d) setEnd(d);
+                      }}
+                    />
+                  </Field>
+                  {invalid && <p className="text-xs font-bold text-danger">The end needs to be after the start.</p>}
+                  <Field label="Time zone">
+                    <select className="ss-input" value={tz} onChange={(e) => setTz(e.target.value)} aria-label="Time zone">
+                      {zones.map((z) => (
+                        <option key={z} value={z}>
+                          {z === local ? `${z.replace(/_/g, " ")} (your time zone)` : z.replace(/_/g, " ")}
+                        </option>
+                      ))}
+                    </select>
+                    {tz !== local && (
+                      <p className="mt-1 text-[11px] text-muted">
+                        {tzShortName(tz, instantFromWall(start, tz))} time. That is {fmtLocal(instantFromWall(start, tz))} for you.
+                      </p>
+                    )}
+                  </Field>
+                </div>
+              )}
+              <RepeatEditor value={rrule} onChange={setRrule} start={start} />
+            </div>
+          ) : (
+            <Field label="Estimated time">
+              <select className="ss-input" value={durationMin} onChange={(e) => setDurationMin(Number(e.target.value))}>
+                {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => (
+                  <option key={m} value={m}>
+                    {m < 60 ? `${m} min` : `${m / 60} h`}
                   </option>
                 ))}
               </select>
             </Field>
           )}
-          <Field label="Show as">
-            <select className="ss-input" value={showAs} onChange={(e) => setShowAs(e.target.value as ShowAsChoice)}>
-              <option value="">
-                {isGroup
-                  ? "Busy (default)"
-                  : `Follow type (${(typeId && eventTypes.find((t) => t.id === typeId)?.countsAsBusy === false) ? "free" : "busy"})`}
-              </option>
-              <option value="busy">Busy</option>
-              <option value="free">Free</option>
+
+          {kind === "task" && (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Due">
+                <input type="date" className="ss-input" value={dueDate ? toDateInput(dueDate) : ""} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
+              </Field>
+              <Field label="Priority">
+                <select className="ss-input" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
+                  <option value={0}>None</option>
+                  <option value={1}>Low</option>
+                  <option value={2}>Medium</option>
+                  <option value={3}>High</option>
+                </select>
+              </Field>
+            </div>
+          )}
+        </Group>
+
+        <Group title="Details">
+          <Field label="Calendar">
+            <select className="ss-input" value={target} onChange={(e) => setTarget(e.target.value)} disabled={unscheduledTask}>
+              <option value="me">My calendar</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} (group)
+                </option>
+              ))}
             </select>
-            <p className="mt-1 text-[11px] text-muted">Free events never block time in the busy view or group heatmap.</p>
           </Field>
-        </div>
+
+          {!isGroup && (
+            <Field label="Type">
+              {newType === null ? (
+                <div className="flex flex-wrap gap-1.5">
+                  <TypeChip active={!typeId} color="#90A4AE" label="None" onClick={() => setTypeId("")} />
+                  {eventTypes.map((t) => (
+                    <TypeChip key={t.id} active={typeId === t.id} color={t.color} label={t.name} onClick={() => setTypeId(t.id)} />
+                  ))}
+                  <button type="button" onClick={() => setNewType("")} className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs font-bold text-muted hover:border-accent hover:text-accent">
+                    + New type
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <ColorPicker value={newTypeColor} colors={TYPE_PALETTE} label="New type color" onChange={setNewTypeColor} />
+                  <input
+                    autoFocus
+                    className="ss-input"
+                    placeholder="e.g. Gym"
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addType();
+                      }
+                    }}
+                  />
+                  <Button type="button" size="sm" onClick={addType}>
+                    Add
+                  </Button>
+                </div>
+              )}
+            </Field>
+          )}
+
+          <Field label="Location">
+            <input className="ss-input" placeholder="Add a place" value={location} onChange={(e) => setLocation(e.target.value)} />
+          </Field>
+          <div>
+            <span className="ss-label">Notes</span>
+            <RichTextEditor value={description} onChange={setDescription} placeholder="Add details. You can use **bold**, *italic*, lists and links." />
+          </div>
+        </Group>
+
+        {canShare && (
+          <Group title="Share with friends">
+            <div className="flex flex-wrap gap-1.5">
+              {friends.map((f) => {
+                const on = sharedWith.includes(f.uid);
+                const name = friendNames[f.uid]?.displayName ?? "…";
+                return (
+                  <button
+                    key={f.uid}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setSharedWith(on ? sharedWith.filter((u) => u !== f.uid) : [...sharedWith, f.uid])}
+                    className={`flex items-center gap-1.5 rounded-full py-1 pl-1 pr-2.5 text-xs font-bold ring-1 transition ${on ? "bg-accent/15 text-accent ring-accent" : "ring-line hover:ring-container"}`}
+                  >
+                    <Avatar name={name} photoURL={friendNames[f.uid]?.photoURL} size={20} />
+                    {name}
+                    {on && <Icon name="check" size={12} strokeWidth={3} />}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-muted">Friends you pick see this event in full on their calendar. Only you can change it.</p>
+          </Group>
+        )}
+
+        <Group title="Reminders & availability">
+          <div className="grid grid-cols-2 gap-2">
+            {scheduled && (
+              <Field label="Reminder">
+                <select className="ss-input" value={reminder} onChange={(e) => setReminder(e.target.value)}>
+                  {REMINDER_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.value === "default" ? `Default (${profile.defaultReminderMin} min)` : o.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <Field label="Show as" className={scheduled ? "" : "col-span-2"}>
+              <select className="ss-input" value={showAs} onChange={(e) => setShowAs(e.target.value as ShowAsChoice)}>
+                <option value="">
+                  {isGroup
+                    ? "Busy (default)"
+                    : `Follow type (${(typeId && eventTypes.find((t) => t.id === typeId)?.countsAsBusy === false) ? "free" : "busy"})`}
+                </option>
+                <option value="busy">Busy</option>
+                <option value="free">Free</option>
+              </select>
+            </Field>
+          </div>
+          <p className="text-[11px] text-muted">Free events never block time in the busy view or group heatmap.</p>
+        </Group>
       </div>
       <div className="flex gap-2 border-t border-line p-3">
-        <Button type="submit" className="flex-1" loading={saving} disabled={!title.trim() || invalid}>
-          {isNew ? "Create" : "Save"}
-        </Button>
-        <Button type="button" variant="ghost" onClick={() => onDone(occ)}>
+        <Button type="button" variant="ghost" onClick={() => onDone(occ)} title="Cancel (Esc)">
           Cancel
         </Button>
-        {occ && !occ.readOnly && (
-          <Button
-            type="button"
-            variant="danger"
-            aria-label={`Delete this ${kind}`}
-            title={`Delete this ${kind}`}
-            onClick={async () => {
-              // Unscheduled to-dos have no occurrence on the calendar; delete the doc itself.
-              const ok = unscheduledTask ? await actions.removeTask(occ.item) : await actions.remove(occ);
-              if (ok) onDone(null);
-            }}
-          >
-            <Icon name="trash" size={15} />
-          </Button>
-        )}
+        <Button type="submit" className="flex-1" loading={saving} disabled={!title.trim() || invalid} title="Save (Ctrl+Enter)">
+          {isNew ? "Create" : "Save changes"}
+        </Button>
       </div>
     </form>
   );
+}
+
+function fmtLocal(d: Date) {
+  return new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(d);
 }
 
 function nextHalfHour() {

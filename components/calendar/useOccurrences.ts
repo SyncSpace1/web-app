@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { subscribeRange, type RangeData } from "@/lib/firestore/items";
 import { countsAsBusy, subscribeBusy, subscribeSharedEvents } from "@/lib/firestore/shared";
 import { subscribeAccessFrom } from "@/lib/firestore/sharing";
+import { subscribeSharedWithMe } from "@/lib/firestore/sharedEvents";
 import { expandItems } from "@/lib/expand";
 import { normalizeColor } from "@/lib/firestore/eventTypes";
 import { monthsBetween } from "@/lib/dates";
@@ -14,6 +15,9 @@ import type { BusyBlock, Item, Occurrence, SharedEvent, Visibility } from "@/lib
 export const DEFAULT_EVENT_COLOR = "#90A4AE";
 const FRIEND_COLOR = "#7d8a93";
 const EMPTY: RangeData = { items: [], exceptions: new Map() };
+function emptyShared() {
+  return { items: [] as Item[], exceptions: new Map() as RangeData["exceptions"], owners: {} as Record<string, { uid: string; name: string }> };
+}
 
 type FriendView = { level: Visibility; events?: SharedEvent[]; busy?: BusyBlock[] };
 
@@ -31,6 +35,7 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
   const [mineReady, setMineReady] = useState(false);
   const [byGroup, setByGroup] = useState<Record<string, RangeData>>({});
   const [byFriend, setByFriend] = useState<Record<string, FriendView>>({});
+  const [sharedMe, setSharedMe] = useState(emptyShared);
   const startMs = start.getTime();
   const endMs = end.getTime();
   const groupIds = groups.map((g) => g.id).join(",");
@@ -51,6 +56,9 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
       (e) => console.warn("[SyncSpace] items query failed", e),
     );
   }, [user.uid, startMs, endMs]);
+
+  // Events friends shared with me (a read-only mirror, SPEC: sharedEvents).
+  useEffect(() => subscribeSharedWithMe(user.uid, setSharedMe), [user.uid]);
 
   useEffect(() => {
     const ids = groupIds ? groupIds.split(",") : [];
@@ -148,6 +156,24 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
         });
       }
     }
+    for (const inst of expandItems(sharedMe.items, sharedMe.exceptions, s, e)) {
+      const owner = sharedMe.owners[inst.series.id];
+      out.push({
+        key: `sh:${inst.series.id}:${inst.occurrenceKey ?? ""}`,
+        item: inst.item,
+        series: inst.series,
+        start: inst.start,
+        end: inst.end,
+        occurrenceKey: inst.occurrenceKey,
+        originalStart: inst.originalStart,
+        owner: "friend",
+        ownerId: owner?.uid ?? "",
+        color: inst.item.color ? normalizeColor(inst.item.color) : "#4DB6AC",
+        readOnly: true,
+        free: false,
+        sharedBy: owner?.name ?? "A friend",
+      });
+    }
     // Only friends that are selected right now (data for a deselected one may still be cached).
     const shown = new Set(friendIds ? friendIds.split(",") : []);
     for (const [fid, f] of Object.entries(byFriend)) {
@@ -177,7 +203,7 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
       });
     }
     return out.sort((a, b) => a.start.getTime() - b.start.getTime() || b.end.getTime() - a.end.getTime());
-  }, [mine, byGroup, byFriend, friendIds, typeMap, groupMap, startMs, endMs, user.uid]);
+  }, [mine, byGroup, byFriend, sharedMe, friendIds, typeMap, groupMap, startMs, endMs, user.uid]);
 
   return { occurrences, loading: !mineReady };
 }

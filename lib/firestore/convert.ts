@@ -51,6 +51,7 @@ export function itemFromDoc(id: string, d: DocumentData): Item {
     showAs: d.showAs === "busy" || d.showAs === "free" ? d.showAs : undefined,
     groupId: d.groupId ?? null,
     createdBy: d.createdBy ?? undefined,
+    sharedWith: Array.isArray(d.sharedWith) ? (d.sharedWith as string[]) : undefined,
     source: d.googleEventId
       ? { provider: "google", externalId: d.googleEventId, calendarId: d.googleCalendarId ?? undefined }
       : undefined,
@@ -100,6 +101,10 @@ export function itemToDoc(item: Partial<Item>, mode: "create" | "update" = "upda
     else if (mode === "update") out.showAs = deleteField(); // back to "follow type"
   }
   if ("groupId" in item && item.groupId) out.groupId = item.groupId;
+  if ("sharedWith" in item) {
+    if (item.sharedWith?.length) out.sharedWith = item.sharedWith;
+    else if (mode === "update") out.sharedWith = deleteField();
+  }
   put("createdBy", item.createdBy);
   return out;
 }

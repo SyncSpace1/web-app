@@ -89,6 +89,8 @@ export interface Item {
   showAs?: ShowAs;
   groupId?: string | null;
   createdBy?: string;
+  /** Friends (uids) this event is shared with. Stored as `sharedWith` on the owner's event. */
+  sharedWith?: string[];
   source?: { provider: "google"; externalId: string; calendarId?: string };
   createdAt?: Date;
   updatedAt?: Date;
@@ -191,6 +193,8 @@ export interface Occurrence {
   readOnly: boolean;
   /** Doesn't count as busy: drawn outlined/faded. */
   free: boolean;
+  /** Shared with me by a friend: set to that friend's name. */
+  sharedBy?: string;
   /** For other people's calendars below "full". */
   redacted?: "busy" | "titles";
 }

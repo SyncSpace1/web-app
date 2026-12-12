@@ -15,6 +15,7 @@ import { signOut } from "@/lib/auth";
 import { Avatar, Button, PanelHeader, Section, Toggle, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { GoogleImportDialog } from "./GoogleImportDialog";
+import { APK_URL } from "@/components/mobile/MobileDownload";
 import { SHORTCUTS } from "@/components/shell/Shortcuts";
 import { VISIBILITY_LABELS, VISIBILITY_LEVELS, type NotificationPrefs, type Visibility } from "@/lib/types";
 
@@ -270,6 +271,13 @@ export function SettingsPanel() {
           <Button variant="outline" onClick={() => setImporting(true)}>
             <Icon name="google" size={16} /> Import from Google
           </Button>
+        </Section>
+
+        <Section title="Phone app">
+          <p className="mb-2 text-sm text-muted">Get SyncSpace on your Android phone. This always downloads the latest version.</p>
+          <a href={APK_URL} className="inline-flex items-center gap-2 rounded-[8px] border border-line px-4 py-2 text-sm font-bold transition hover:border-accent hover:text-accent">
+            <Icon name="download" size={16} /> Download the Android app (APK)
+          </a>
         </Section>
 
         <Section title="Keyboard shortcuts">

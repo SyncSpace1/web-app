@@ -4,16 +4,18 @@
 // reads as "this tab is what's open". Clicking the active tab collapses the panel.
 import { useCalendar, type Panel } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
+import { useBooking } from "@/components/providers/BookingProvider";
 import { useMe } from "@/components/providers/AuthProvider";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Avatar } from "@/components/ui/ui";
 
-type TabMode = "tasks" | "habits" | "friends" | "groups" | "settings";
+type TabMode = "tasks" | "habits" | "friends" | "groups" | "bookings" | "settings";
 const TABS: { mode: TabMode; icon: IconName; label: string; key: string }[] = [
   { mode: "tasks", icon: "tasks", label: "Tasks", key: "K" },
   { mode: "habits", icon: "heat", label: "Habits", key: "H" },
   { mode: "friends", icon: "friends", label: "Friends", key: "" },
   { mode: "groups", icon: "groups", label: "Groups", key: "" },
+  { mode: "bookings", icon: "link", label: "Booking", key: "" },
   { mode: "settings", icon: "settings", label: "Settings", key: "" },
 ];
 
@@ -27,6 +29,7 @@ function tabFor(panel: Panel): TabMode | "event" {
 export function NavRail() {
   const cal = useCalendar();
   const { incoming, invites } = useData();
+  const { pending } = useBooking();
   const { user, profile } = useMe();
   const current = cal.panelOpen ? tabFor(cal.panel) : null;
   const eventTab = cal.panel.mode === "new" || cal.panel.mode === "details";
@@ -48,7 +51,7 @@ export function NavRail() {
       )}
       {TABS.map((t) => {
         const active = current === t.mode;
-        const badge = t.mode === "friends" ? incoming.length : t.mode === "groups" ? invites.length : 0;
+        const badge = t.mode === "friends" ? incoming.length : t.mode === "groups" ? invites.length : t.mode === "bookings" ? pending : 0;
         return (
           <Tab
             key={t.mode}
@@ -63,7 +66,12 @@ export function NavRail() {
           />
         );
       })}
-      <div className="mt-auto flex justify-center pl-2" title={profile.displayName}>
+      <div className="mt-auto flex flex-col items-center gap-2 pl-2">
+        <button onClick={() => cal.setAnalyticsOpen(true)} title="Insights (I)" aria-label="Insights" className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:bg-raised hover:text-accent">
+          <Icon name="chart" size={19} />
+        </button>
+      </div>
+      <div className="flex justify-center pl-2" title={profile.displayName}>
         <button onClick={() => cal.setPanel({ mode: "settings" })} aria-label="Profile and settings" className="rounded-full ring-accent transition hover:ring-2">
           <Avatar name={profile.displayName} photoURL={profile.photoURL ?? user.photoURL ?? undefined} uid={user.uid} size={32} />
         </button>

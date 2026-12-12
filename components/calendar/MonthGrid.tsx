@@ -5,7 +5,7 @@ import type { Occurrence } from "@/lib/types";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDrag } from "@/components/providers/DragProvider";
 import { dropRange } from "./dropMath";
-import { AllDayChip, textColorFor } from "./TimeGrid";
+import { AllDayChip, TaskDot, textColorFor } from "./TimeGrid";
 
 const MAX_CHIPS = 3;
 
@@ -115,6 +115,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                       o.item.completed ? "line-through opacity-60" : ""
                     }`}
                   >
+                    {o.item.kind === "task" && <TaskDot occ={o} />}
                     <span className="h-2 w-2 shrink-0 rounded-full" style={o.free ? { boxShadow: `inset 0 0 0 1.5px ${o.color}` } : { background: o.color }} title={o.free ? "Free" : undefined} />
                     <span className="shrink-0 font-semibold text-muted">{fmtTime(o.start)}</span>
                     <span className="truncate font-bold">{o.item.title}</span>

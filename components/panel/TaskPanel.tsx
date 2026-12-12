@@ -116,7 +116,7 @@ export function TaskPanel() {
                     key={t.id}
                     onPointerDown={(e) => {
                       if ((e.target as HTMLElement).closest("button")) return;
-                      arm({ type: "task", task: t }, e, () => setPanel({ mode: "details", occ: taskAsOcc(t, user.uid, color), editing: true }));
+                      arm({ type: "task", task: t }, e, () => setPanel({ mode: "details", occ: taskAsOcc(t, user.uid, color) }));
                     }}
                     className={`ss-card group flex cursor-grab items-center gap-2 overflow-hidden px-2.5 py-2.5 transition hover:brightness-110 active:cursor-grabbing ${
                       done ? "scale-95 opacity-0" : ""
