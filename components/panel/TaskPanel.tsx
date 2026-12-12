@@ -8,10 +8,12 @@ import { createItem } from "@/lib/firestore/items";
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { fmtDate, fmtDuration, localTimeZone, startOfDay } from "@/lib/dates";
 import { focusQuick } from "@/lib/quick";
-import { Button, Empty, PanelHeader, Section } from "@/components/ui/ui";
+import { Button, Empty, PanelHeader, Section, Segmented } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { DEFAULT_EVENT_COLOR } from "@/components/calendar/useOccurrences";
 import type { Item } from "@/lib/types";
+
+type TaskView = "active" | "overdue" | "done";
 
 const PRIORITY_COLORS = ["transparent", "#4CC9F0", "#FFB703", "#FF6B6B"];
 const PRIORITY_LABELS = ["None", "Low", "Medium", "High"];
@@ -33,7 +35,23 @@ export function TaskPanel() {
   const actions = useItemActions();
   const [text, setText] = useState("");
   const [showScheduled, setShowScheduled] = useState(false);
+  const [view, setView] = useState<TaskView>("active");
   const [completing, setCompleting] = useState<Set<string>>(new Set());
+
+  // Overdue: not done and past its due day, or scheduled for a time that has gone by.
+  // Done: completed tasks, newest first.
+  const { overdue, done } = useMemo(() => {
+    const today = startOfDay(new Date());
+    const now = new Date();
+    const lateAt = (t: Item) => (t.start ? t.start : t.dueDate && t.dueDate < today ? t.dueDate : null);
+    const over = tasks
+      .filter((t) => !t.completed && ((t.start && (t.end ?? t.start) < now) || (!t.start && t.dueDate && t.dueDate < today)))
+      .sort((a, b) => (lateAt(a)?.getTime() ?? 0) - (lateAt(b)?.getTime() ?? 0));
+    const finished = tasks
+      .filter((t) => t.completed)
+      .sort((a, b) => (b.completedAt ?? b.updatedAt ?? new Date(0)).getTime() - (a.completedAt ?? a.updatedAt ?? new Date(0)).getTime());
+    return { overdue: over, done: finished };
+  }, [tasks]);
 
   const { unscheduled, scheduled } = useMemo(() => {
     const sort = (a: Item, b: Item) =>
@@ -86,9 +104,79 @@ export function TaskPanel() {
             <Icon name="plus" />
           </button>
         </form>
+        <div className="mt-2">
+          <Segmented
+            size="sm"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "active", label: "To do" },
+              { value: "overdue", label: overdue.length ? `Overdue · ${overdue.length}` : "Overdue" },
+              { value: "done", label: done.length ? `Done · ${done.length}` : "Done" },
+            ]}
+          />
+        </div>
       </div>
 
-      <div className={`relative min-h-0 flex-1 overflow-y-auto transition ${overDrop ? "bg-accent/10" : ""}`}>
+      {view !== "active" && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Section title={view === "overdue" ? `Overdue · ${overdue.length}` : `Completed · ${done.length}`}>
+            {!loaded.tasks ? (
+              <div className="space-y-2">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="ss-skeleton h-12" />
+                ))}
+              </div>
+            ) : (view === "overdue" ? overdue : done).length === 0 ? (
+              <Empty>{view === "overdue" ? "Nothing overdue. Nice work! 🎉" : "No completed tasks yet."}</Empty>
+            ) : (
+              <ul className="space-y-1.5">
+                {(view === "overdue" ? overdue : done).map((t) => {
+                  const color = (t.typeId && typeMap.get(t.typeId)?.color) || DEFAULT_EVENT_COLOR;
+                  const finished = view === "done";
+                  const lateFrom = t.start ?? t.dueDate;
+                  return (
+                    <li key={t.id} className="ss-card group flex items-center gap-2 overflow-hidden px-2.5 py-2.5" style={{ boxShadow: `inset 5px 0 0 ${color}` }}>
+                      <button
+                        aria-label={finished ? `Mark ${t.title} as not done` : `Complete ${t.title}`}
+                        title={finished ? "Mark as not done" : "Mark as done"}
+                        onClick={() => actions.toggleComplete(t, !finished)}
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition ${finished ? "border-accent bg-accent text-on-accent" : "border-muted hover:border-accent"}`}
+                      >
+                        {finished && <Icon name="check" size={12} strokeWidth={3} />}
+                      </button>
+                      <button className="min-w-0 flex-1 text-left" onClick={() => setPanel({ mode: "details", occ: taskAsOcc(t, user.uid, color) })}>
+                        <div className={`truncate text-sm font-bold ${finished ? "text-muted line-through" : ""}`}>{t.title}</div>
+                        <div className="text-[11px] text-muted">
+                          {finished ? (
+                            t.completedAt ? `Done ${fmtDate(t.completedAt, { weekday: "short", month: "short", day: "numeric" })}` : "Done"
+                          ) : (
+                            lateFrom && (
+                              <span className="font-bold text-danger">
+                                {t.start ? "was" : "due"} {fmtDate(lateFrom, { weekday: "short", month: "short", day: "numeric" })}
+                              </span>
+                            )
+                          )}
+                        </div>
+                      </button>
+                      <button
+                        aria-label={`Delete ${t.title}`}
+                        title="Delete"
+                        onClick={() => actions.removeTask(t)}
+                        className="shrink-0 rounded-[6px] p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Section>
+        </div>
+      )}
+
+      <div className={`relative min-h-0 flex-1 overflow-y-auto transition ${overDrop ? "bg-accent/10" : ""} ${view !== "active" ? "hidden" : ""}`}>
         {dropActive && (
           <div
             className={`pointer-events-none sticky top-0 z-10 m-3 rounded-[8px] border-2 border-dashed px-3 py-4 text-center text-sm font-extrabold transition ${
