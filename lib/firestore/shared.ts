@@ -5,6 +5,7 @@
 // Recurring events are already expanded. Viewers read only the copy their access level allows.
 // Both clients write these (the phone on every change, for last month through six months
 // ahead), so this builds exactly what the phone's buildSharedMonthDocs does.
+import { fetchShared } from "./sharedEvents";
 import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, where, writeBatch, type Unsubscribe } from "firebase/firestore";
 import { db } from "../firebase";
 import type { BusyBlock, Item, SharedEvent, SharedLevel } from "../types";
@@ -48,6 +49,7 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
   ]);
   const typeBusy = new Map(typesSnap.docs.map((d) => [d.id, d.data().countsAsBusy !== false]));
   const mine = await fetchRange({ type: "user", uid }, start, end);
+  const sharedAll = await fetchShared(uid).catch(() => ({ items: [], exceptions: new Map() }));
   const groups = await Promise.all(
     groupSnap.docs.map((g) => fetchRange({ type: "group", gid: g.id }, start, end).catch(() => ({ items: [], exceptions: new Map() }))),
   );
@@ -71,6 +73,9 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
   for (const g of groups) {
     for (const inst of expandItems(g.items, g.exceptions, start, end)) add(inst, countsAsBusy(inst.item, typeBusy));
   }
+
+  // Events shared between friends count for everyone in them.
+  for (const inst of expandItems(sharedAll.items, sharedAll.exceptions, start, end)) add(inst, inst.item.showAs !== "free");
 
   const ts = (d: Date) => Timestamp.fromDate(d);
   const titles = events.map((e) => ({ s: ts(e.s), e: ts(e.e), title: e.title, allDay: e.allDay, free: e.free }));

@@ -52,6 +52,9 @@ export function itemFromDoc(id: string, d: DocumentData): Item {
     groupId: d.groupId ?? null,
     createdBy: d.createdBy ?? undefined,
     sharedWith: Array.isArray(d.sharedWith) ? (d.sharedWith as string[]) : undefined,
+    participants: Array.isArray(d.participants) ? (d.participants as string[]) : undefined,
+    sharedOwner: typeof d.owner === "string" ? d.owner : undefined,
+    sharedOwnerName: typeof d.ownerName === "string" ? d.ownerName : undefined,
     source: d.googleEventId
       ? { provider: "google", externalId: d.googleEventId, calendarId: d.googleCalendarId ?? undefined }
       : undefined,

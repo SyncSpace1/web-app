@@ -7,6 +7,10 @@ import { useDialog } from "@/components/providers/DialogProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { acceptFriendRequest, removeFriend, respondFriendRequest, sendFriendRequest, setFriendVisibility } from "@/lib/firestore/friends";
 import { searchUsers, type PublicUser } from "@/lib/firestore/users";
+import { ColorPicker } from "@/components/ui/ColorPicker";
+import { SHARED_COLOR } from "@/components/calendar/useOccurrences";
+import { updateProfile } from "@/lib/firestore/users";
+import { TYPE_PALETTE } from "@/lib/firestore/eventTypes";
 import { focusQuick } from "@/lib/quick";
 import { Avatar, Button, Empty, PanelHeader, Section, Toggle, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
@@ -153,6 +157,16 @@ export function FriendsPanel() {
                       </label>
                     </div>
                     <div className="mt-2 flex items-center gap-2">
+                      <span className="text-xs text-muted">Colour of shared events</span>
+                      <ColorPicker
+                        label={`Colour for events shared with ${p?.displayName ?? "this friend"}`}
+                        colors={TYPE_PALETTE}
+                        value={profile.friendColors?.[f.uid] ?? SHARED_COLOR}
+                        onChange={(c) => updateProfile(user.uid, { friendColors: { ...(profile.friendColors ?? {}), [f.uid]: c } })}
+                        size={20}
+                      />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className="text-xs text-muted">They can see</span>
                       <select
                         className="ss-input !w-auto !py-1 !text-xs"

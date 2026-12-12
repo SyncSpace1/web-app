@@ -18,6 +18,7 @@ export function ColorPicker({ value, colors, onChange, label, size = 24 }: { val
   const pop = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
+  const [shift, setShift] = useState(0);
   const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 
   // Open upward when there isn't room below.
@@ -27,6 +28,13 @@ export function ColorPicker({ value, colors, onChange, label, size = 24 }: { val
     const height = pop.current.offsetHeight;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- needs the rendered popover's height
     setUp(box.bottom + height + 8 > window.innerHeight && box.top > height + 8);
+    // Stay inside the panel (or window) it sits in, so the side nav doesn't cut it off.
+    const width = pop.current.offsetWidth;
+    const host = root.current.closest("aside, [role='dialog']")?.getBoundingClientRect();
+    const minLeft = Math.max(host?.left ?? 0, 0) + 8;
+    const maxLeft = Math.min(host?.right ?? window.innerWidth, window.innerWidth) - 8 - width;
+    const left = Math.max(minLeft, Math.min(box.left, maxLeft));
+    setShift(left - box.left);
   }, [open]);
 
   useEffect(() => {
@@ -66,6 +74,7 @@ export function ColorPicker({ value, colors, onChange, label, size = 24 }: { val
           ref={pop}
           role="dialog"
           aria-label={label}
+          style={{ marginLeft: shift }}
           className={`ss-fade-in absolute left-0 z-50 grid w-max grid-cols-5 gap-2 rounded-[10px] border border-line bg-raised p-2.5 shadow-2xl ${up ? "bottom-full mb-2" : "top-full mt-2"}`}
         >
           {colors.map((c) => (

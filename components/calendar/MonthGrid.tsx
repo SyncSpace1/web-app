@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { addDays, dayKey, fmtDate, fmtTime, parseDayKey, sameDay, startOfDay } from "@/lib/dates";
 import type { Occurrence } from "@/lib/types";
+import { Icon } from "@/components/ui/Icon";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDrag } from "@/components/providers/DragProvider";
 import { dropRange } from "./dropMath";
@@ -119,6 +120,11 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                     <span className="h-2 w-2 shrink-0 rounded-full" style={o.free ? { boxShadow: `inset 0 0 0 1.5px ${o.color}` } : { background: o.color }} title={o.free ? "Free" : undefined} />
                     <span className="shrink-0 font-semibold text-muted">{fmtTime(o.start)}</span>
                     <span className="truncate font-bold">{o.item.title}</span>
+                    {o.owner === "shared" && (
+                      <span title="Shared event" className="shrink-0 text-muted">
+                        <Icon name="friends" size={11} />
+                      </span>
+                    )}
                   </div>
                 ),
               )}
