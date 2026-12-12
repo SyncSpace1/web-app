@@ -64,7 +64,7 @@ export function HabitsPanel() {
   return (
     <div className="flex h-full flex-col">
       <PanelHeader title="Habits" subtitle="Fill in a square each day you do it" onClose={() => cal.setPanelOpen(false)}>
-        <IconButton label="New habit" onClick={() => setEditing("new")}>
+        <IconButton label="New habit" data-quick="habit" onClick={() => setEditing("new")}>
           <Icon name="plus" />
         </IconButton>
       </PanelHeader>

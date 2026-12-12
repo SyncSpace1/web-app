@@ -13,6 +13,7 @@ import { Shortcuts } from "./Shortcuts";
 import { AnalyticsDashboard } from "@/components/analytics/AnalyticsDashboard";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { Background } from "./Background";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 
 export function AppShell() {
   return (
@@ -30,6 +31,7 @@ export function AppShell() {
           </div>
           <Shortcuts />
           <Insights />
+          <ShortcutsDialog />
           <Background />
         </DnD>
       </CalendarProvider>

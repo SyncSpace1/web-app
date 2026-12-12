@@ -12,7 +12,7 @@ import { createEventType, DEFAULT_TYPE_COLOR, deleteEventType, renameEventType, 
 import { ColorPicker } from "@/components/ui/ColorPicker";
 import { disablePush, enablePush, permission, VAPID_KEY } from "@/lib/notifications";
 import { signOut } from "@/lib/auth";
-import { Avatar, Button, PanelHeader, Section, Toggle, useUsers } from "@/components/ui/ui";
+import { Avatar, Button, PanelHeader, Section, Segmented, Toggle, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { GoogleImportDialog } from "./GoogleImportDialog";
 import { APK_URL } from "@/components/mobile/MobileDownload";
@@ -27,6 +27,14 @@ const NOTIF_LABELS: Record<keyof NotificationPrefs, string> = {
   groupEvents: "New or changed group events",
 };
 
+type SettingsTab = "account" | "calendar" | "sharing" | "app";
+const TAB_OPTIONS: { value: SettingsTab; label: string }[] = [
+  { value: "account", label: "Account" },
+  { value: "calendar", label: "Calendar" },
+  { value: "sharing", label: "Sharing" },
+  { value: "app", label: "App" },
+];
+
 export function SettingsPanel() {
   const { user, profile } = useMe();
   const { eventTypes, groups, groupLevels, friends } = useData();
@@ -37,6 +45,7 @@ export function SettingsPanel() {
   const toast = useToast();
   const [name, setName] = useState(profile.displayName);
   const [importing, setImporting] = useState(false);
+  const [tab, setTab] = useState<SettingsTab>("account");
   const [newType, setNewType] = useState("");
   const [newTypeColor, setNewTypeColor] = useState(DEFAULT_TYPE_COLOR);
   const [perm, setPerm] = useState(permission());
@@ -47,7 +56,11 @@ export function SettingsPanel() {
   return (
     <div className="flex h-full flex-col">
       <PanelHeader title="Settings" onClose={() => setPanelOpen(false)} />
+      <div className="shrink-0 border-b border-line px-4 py-2">
+        <Segmented value={tab} onChange={setTab} size="sm" options={TAB_OPTIONS} />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
+        {tab === "account" && (
         <Section title="Profile">
           <div className="flex items-center gap-3">
             <Avatar name={profile.displayName} photoURL={profile.photoURL ?? user.photoURL ?? undefined} uid={user.uid} size={44} />
@@ -64,7 +77,9 @@ export function SettingsPanel() {
             </div>
           </div>
         </Section>
+        )}
 
+        {tab === "account" && (
         <Section title="Theme">
           <div className="grid grid-cols-3 gap-2">
             {THEMES.map((t) => (
@@ -84,7 +99,9 @@ export function SettingsPanel() {
             ))}
           </div>
         </Section>
+        )}
 
+        {tab === "sharing" && (
         <Section title="Sharing">
           <label className="flex items-center justify-between gap-3 text-sm">
             <span>
@@ -150,7 +167,9 @@ export function SettingsPanel() {
             </label>
           )}
         </Section>
+        )}
 
+        {tab === "calendar" && (
         <Section title="Event types">
           <ul className="space-y-1">
             {eventTypes.map((t) => (
@@ -204,7 +223,9 @@ export function SettingsPanel() {
             </Button>
           </form>
         </Section>
+        )}
 
+        {tab === "sharing" && (
         <Section title="Notifications">
           <div className="space-y-2.5">
             {perm !== "granted" ? (
@@ -265,21 +286,27 @@ export function SettingsPanel() {
             </label>
           </div>
         </Section>
+        )}
 
+        {tab === "calendar" && (
         <Section title="Google Calendar">
           <p className="mb-2 text-sm text-muted">One-way import. Imported events are read-only in SyncSpace.</p>
           <Button variant="outline" onClick={() => setImporting(true)}>
             <Icon name="google" size={16} /> Import from Google
           </Button>
         </Section>
+        )}
 
+        {tab === "app" && (
         <Section title="Phone app">
           <p className="mb-2 text-sm text-muted">Get SyncSpace on your Android phone. This always downloads the latest version.</p>
           <a href={APK_URL} className="inline-flex items-center gap-2 rounded-[8px] border border-line px-4 py-2 text-sm font-bold transition hover:border-accent hover:text-accent">
             <Icon name="download" size={16} /> Download the Android app (APK)
           </a>
         </Section>
+        )}
 
+        {tab === "app" && (
         <Section title="Keyboard shortcuts">
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             {SHORTCUTS.map(([k, d]) => (
@@ -292,12 +319,15 @@ export function SettingsPanel() {
             ))}
           </dl>
         </Section>
+        )}
 
+        {tab === "app" && (
         <div className="px-4 pt-2">
           <Button variant="outline" className="w-full" onClick={() => signOut()}>
             <Icon name="logout" size={16} /> Sign out
           </Button>
         </div>
+        )}
       </div>
       {importing && <GoogleImportDialog onClose={() => setImporting(false)} />}
     </div>
