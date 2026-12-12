@@ -44,6 +44,8 @@ export interface UserProfile {
   defaultVisibility: Visibility;
   defaultReminderMin: number;
   notificationPrefs: NotificationPrefs;
+  /** Colour for events shared with each friend, by friend uid. */
+  friendColors?: Record<string, string>;
 }
 
 /** users/{uid}/eventTypes/{name}: the doc id is the type's name. */
@@ -91,6 +93,11 @@ export interface Item {
   createdBy?: string;
   /** Friends (uids) this event is shared with. Stored as `sharedWith` on the owner's event. */
   sharedWith?: string[];
+  /** Shared events (sharedEvents/{id}): everyone who can see and edit it, owner first. */
+  participants?: string[];
+  /** Shared events: who created it and what they're called. */
+  sharedOwner?: string;
+  sharedOwnerName?: string;
   source?: { provider: "google"; externalId: string; calendarId?: string };
   createdAt?: Date;
   updatedAt?: Date;
@@ -187,7 +194,8 @@ export interface Occurrence {
   series: Item;
   /** Start of this occurrence before any per-occurrence move. */
   originalStart?: Date;
-  owner: "me" | "group" | "friend";
+  /** "shared" = an event shared between friends; everyone in it can edit. */
+  owner: "me" | "group" | "friend" | "shared";
   ownerId: string; // uid or gid
   color: string;
   readOnly: boolean;
@@ -195,6 +203,8 @@ export interface Occurrence {
   free: boolean;
   /** Shared with me by a friend: set to that friend's name. */
   sharedBy?: string;
+  /** A shared event: everyone in it, owner first. */
+  participants?: string[];
   /** For other people's calendars below "full". */
   redacted?: "busy" | "titles";
 }

@@ -537,6 +537,7 @@ function EventBlock({ p, onOpen, dragging }: { p: ReturnType<typeof layoutDay>[n
           {o.series.rrule && <Icon name="repeat" size={10} className="shrink-0 opacity-70" />}
           <span className={`min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
           {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
+          {o.owner === "shared" && <span title="Shared event" className="shrink-0 opacity-90"><Icon name="friends" size={12} /></span>}
         </div>
         <span className={`truncate text-[11px] opacity-75 ${short ? "shrink-0" : "mt-0.5"}`}>
           {fmtHm(o.start)}
@@ -615,6 +616,11 @@ function AllDayChip({ occ, day, onOpen, dragging }: { occ: Occurrence; day: Date
       {occ.item.kind === "task" && <TaskDot occ={occ} />}
       {continues && "← "}
       <span className="truncate">{occ.item.title}</span>
+      {occ.owner === "shared" && (
+        <span title="Shared event" className="shrink-0 opacity-90">
+          <Icon name="friends" size={11} />
+        </span>
+      )}
     </div>
   );
 }
