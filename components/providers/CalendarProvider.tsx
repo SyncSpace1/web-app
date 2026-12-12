@@ -57,7 +57,6 @@ interface CalendarState {
   preview: PreviewTarget | null;
   setPreview: (p: PreviewTarget | null) => void;
   /** Opens the new-event form pre-filled with a copy of this occurrence. */
-  duplicate: (occ: Occurrence) => void;
   helpOpen: boolean;
   setHelpOpen: (v: boolean) => void;
   analyticsOpen: boolean;
@@ -141,26 +140,6 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
 
   const range = useMemo(() => computeRange(view, anchor), [view, anchor]);
 
-  const duplicate = useCallback(
-    (occ: Occurrence) => {
-      if (occ.owner === "friend") return;
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { id, createdAt, updatedAt, exdates, completed, completedAt, source, sharedWith, rrule, recurrenceEnd, ...copy } = occ.item;
-      setPanel({
-        mode: "new",
-        draft: {
-          start: occ.start,
-          end: occ.end,
-          allDay: occ.item.allDay,
-          groupId: occ.owner === "group" ? occ.ownerId : null,
-          kind: occ.item.kind,
-          from: { ...copy, rrule: occ.occurrenceKey ? null : occ.series.rrule },
-        },
-      });
-    },
-    [setPanel],
-  );
-
   const value: CalendarState = {
     view,
     setView,
@@ -192,7 +171,6 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     setPreview,
     searchOpen,
     setSearchOpen,
-    duplicate,
     helpOpen,
     setHelpOpen,
     analyticsOpen,

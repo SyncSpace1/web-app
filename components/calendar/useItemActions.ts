@@ -232,7 +232,29 @@ export function useItemActions() {
     [askScope, choose, guard, user.uid],
   );
 
-  return { moveOccurrence, scheduleTask, unschedule, toggleComplete, remove, removeTask, save, guard };
+  /** Copies an event or task into the same calendar right away, without opening the editor. */
+  const duplicate = useCallback(
+    async (occ: Occurrence): Promise<boolean> => {
+      if (occ.owner === "friend") return false;
+      const scope = scopeOf(occ, user.uid);
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { id, createdAt, updatedAt, exdates, overrides, completed, completedAt, source, sharedWith, participants, owner, ownerName, rrule, recurrenceEnd, ...copy } = occ.item as Item & Record<string, unknown>;
+      const data: Partial<Item> = {
+        ...(copy as Partial<Item>),
+        start: occ.item.kind === "task" && !occ.item.start ? null : occ.start,
+        end: occ.item.kind === "task" && !occ.item.start ? null : occ.end,
+        rrule: occ.occurrenceKey ? null : occ.series.rrule,
+        createdBy: user.uid,
+      };
+      if (scope.type === "shared") data.sharedWith = (occ.series.participants ?? []).filter((u) => u !== user.uid);
+      const ok = await guard(() => createItem(scope, data));
+      if (ok) toast("Duplicated", { body: occ.item.title });
+      return ok;
+    },
+    [guard, toast, user.uid],
+  );
+
+  return { moveOccurrence, scheduleTask, unschedule, toggleComplete, remove, removeTask, save, duplicate, guard };
 }
 
 const scopeKeyOf = scopeKey;
