@@ -157,7 +157,7 @@ export function FriendsPanel() {
                       </label>
                     </div>
                     <div className="mt-2 flex items-center gap-2">
-                      <span className="text-xs text-muted">Shared events</span>
+                      <span className="text-xs text-muted">Colour of shared events</span>
                       <ColorPicker
                         label={`Colour for events shared with ${p?.displayName ?? "this friend"}`}
                         colors={TYPE_PALETTE}
@@ -165,7 +165,9 @@ export function FriendsPanel() {
                         onChange={(c) => updateProfile(user.uid, { friendColors: { ...(profile.friendColors ?? {}), [f.uid]: c } })}
                         size={20}
                       />
-                      <span className="text-xs text-muted">· They can see</span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-muted">They can see</span>
                       <select
                         className="ss-input !w-auto !py-1 !text-xs"
                         value={f.visibility ?? ""}
