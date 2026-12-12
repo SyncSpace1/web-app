@@ -150,6 +150,11 @@ export function Section({ title, children, action }: { title: string; children: 
   );
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="ss-card px-3 py-5 text-center text-sm text-muted">{children}</div>;
+export function Empty({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="ss-card px-3 py-5 text-center text-sm text-muted">
+      {children}
+      {action && <div className="mt-3 flex justify-center">{action}</div>}
+    </div>
+  );
 }

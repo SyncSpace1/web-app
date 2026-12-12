@@ -83,7 +83,10 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const [rrule, setRrule] = useState<string | null>(occ ? occ.series.rrule ?? null : (seed?.rrule ?? null));
   const [reminder, setReminder] = useState<string>(seed?.reminders === undefined ? "default" : seed.reminders.length === 0 ? "none" : String(seed.reminders[0]));
   const [showAs, setShowAs] = useState<ShowAsChoice>(seed?.showAs ?? "");
-  const [sharedWith, setSharedWith] = useState<string[]>(item?.sharedWith ?? []);
+  // An event shared with friends lives in sharedEvents: everyone in it can edit, and it has no type.
+  const wasShared = occ?.owner === "shared";
+  const iOwnIt = !wasShared || occ?.series.sharedOwner === user.uid;
+  const [sharedWith, setSharedWith] = useState<string[]>((occ?.series.participants ?? draft?.from?.participants ?? []).filter((u) => u !== user.uid));
   const [saving, setSaving] = useState(false);
   const [newType, setNewType] = useState<string | null>(null);
   const [newTypeColor, setNewTypeColor] = useState(DEFAULT_TYPE_COLOR);
@@ -107,7 +110,8 @@ export function EventEditor({ occ, draft, onDone }: Props) {
 
   const allDayEndInclusive = useMemo(() => addDays(end, -1), [end]);
   const invalid = scheduled && end <= start;
-  const canShare = !isGroup && kind === "event" && scheduled && friends.length > 0;
+  const canShare = !isGroup && kind === "event" && scheduled && friends.length > 0 && iOwnIt;
+  const sharing = !isGroup && kind === "event" && scheduled && (canShare ? sharedWith.length > 0 : wasShared);
 
   const save = async () => {
     if (!title.trim() || invalid) return;
@@ -132,11 +136,12 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       start: scheduled ? from : null,
       end: scheduled ? to : null,
       timeZone: zone,
-      typeId: typeId || null,
+      typeId: sharing ? null : typeId || null,
       rrule: repeat,
       reminders: reminder === "default" ? undefined : reminder === "none" ? [] : [Number(reminder)],
       showAs: showAs || undefined,
-      sharedWith: canShare ? sharedWith.filter((u) => friends.some((f) => f.uid === u)) : [],
+      // Non-owners can't change who is in a shared event, so leave the list alone for them.
+      ...(canShare || !wasShared ? { sharedWith: canShare ? sharedWith.filter((u) => friends.some((f) => f.uid === u)) : [] } : {}),
     };
     if (kind === "task") {
       data.durationMin = scheduled ? Math.max(5, Math.round((end.getTime() - start.getTime()) / 60_000)) : durationMin;
@@ -146,7 +151,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       if (isNew) data.completed = false;
     }
     if (isNew) data.exdates = [];
-    const scope: Scope = isGroup ? { type: "group", gid: target } : { type: "user", uid: user.uid };
+    const scope: Scope = isGroup ? { type: "group", gid: target } : sharing ? { type: "shared", uid: user.uid } : { type: "user", uid: user.uid };
     const ok = await actions.save(occ, data, scope);
     setSaving(false);
     if (ok) onDone();
@@ -351,7 +356,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             </select>
           </Field>
 
-          {!isGroup && (
+          {!isGroup && !sharing && (
             <Field label="Type">
               {newType === null ? (
                 <div className="flex flex-wrap gap-1.5">
@@ -417,7 +422,15 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                 );
               })}
             </div>
-            <p className="text-[11px] text-muted">Friends you pick see this event in full on their calendar. Only you can change it.</p>
+            <p className="text-[11px] text-muted">Friends you pick see this event in full and can edit it, like a group event. A shared event has no type; it takes the colour you give each friend (Friends tab).</p>
+          </Group>
+        )}
+
+        {wasShared && !iOwnIt && (
+          <Group title="Shared event">
+            <p className="text-xs text-muted">
+              Shared by {occ?.series.sharedOwnerName ?? "a friend"}. You can edit it. Only they can change who it is shared with.
+            </p>
           </Group>
         )}
 

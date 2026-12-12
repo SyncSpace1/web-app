@@ -1,7 +1,6 @@
 "use client";
 import { useEffect } from "react";
 import { useCalendar } from "@/components/providers/CalendarProvider";
-import { useToast } from "@/components/providers/ToastProvider";
 import { useItemActions } from "@/components/calendar/useItemActions";
 
 export const SHORTCUTS: [string, string][] = [
@@ -16,6 +15,10 @@ export const SHORTCUTS: [string, string][] = [
   ["K", "Task list"],
   ["H", "Habits"],
   ["I", "Insights dashboard"],
+  ["F", "Friends"],
+  ["G", "Groups"],
+  ["B", "Booking page"],
+  [",", "Settings"],
   ["P", "Show / hide side panel"],
   ["Ctrl/⌘ D", "Duplicate the open event"],
   ["Del", "Delete the open event"],
@@ -31,7 +34,6 @@ function typing(t: EventTarget | null) {
 
 export function Shortcuts() {
   const cal = useCalendar();
-  const toast = useToast();
   const actions = useItemActions();
 
   useEffect(() => {
@@ -64,6 +66,10 @@ export function Shortcuts() {
         k: () => cal.setPanel({ mode: "tasks" }),
         h: () => cal.setPanel({ mode: "habits" }),
         i: () => cal.setAnalyticsOpen(true),
+        f: () => cal.setPanel({ mode: "friends" }),
+        g: () => cal.setPanel({ mode: "groups" }),
+        b: () => cal.setPanel({ mode: "bookings" }),
+        ",": () => cal.setPanel({ mode: "settings" }),
         "/": () => cal.setSearchOpen(true),
         p: () => cal.setPanelOpen(!cal.panelOpen),
         n: () => {
@@ -76,7 +82,7 @@ export function Shortcuts() {
           else if (cal.panel.mode === "details") cal.setPanel(cal.panel.editing ? { mode: "details", occ: cal.panel.occ } : { mode: "tasks" });
           else if (cal.searchOpen) cal.setSearchOpen(false);
         },
-        "?": () => toast("Keyboard shortcuts", { body: SHORTCUTS.map(([a, b]) => `${a} ${b}`).join(" · "), ms: 9000 }),
+        "?": () => cal.setHelpOpen(true),
       };
       const fn = map[k] ?? map[k.toLowerCase()];
       if (fn) {
@@ -86,7 +92,7 @@ export function Shortcuts() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cal, toast, actions]);
+  }, [cal, actions]);
 
   return null;
 }

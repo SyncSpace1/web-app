@@ -26,18 +26,21 @@ import { addDays, monthsBetween, addMonths } from "../dates";
 import { occurrenceKeyFor, parseOptions, remainderFrom, truncateBefore } from "../recurrence";
 import { itemDurationMs } from "../expand";
 import { scheduleSharedRebuild } from "./shared";
-import { removeSharedEvent, syncSharedEvent } from "./sharedEvents";
+import { getPublicUser } from "./users";
 
-export type Scope = { type: "user"; uid: string } | { type: "group"; gid: string };
+/** "shared": events between friends (sharedEvents). `uid` is me, whose busy time is rebuilt after a change. */
+export type Scope = { type: "user"; uid: string } | { type: "group"; gid: string } | { type: "shared"; uid: string };
 
 export function scopeKey(s: Scope): string {
-  return s.type === "user" ? `u:${s.uid}` : `g:${s.gid}`;
+  return s.type === "user" ? `u:${s.uid}` : s.type === "group" ? `g:${s.gid}` : "s";
 }
 
 export function itemsCol(scope: Scope): CollectionReference {
   return scope.type === "user"
     ? collection(db(), "users", scope.uid, "events")
-    : collection(db(), "groups", scope.gid, "events");
+    : scope.type === "group"
+      ? collection(db(), "groups", scope.gid, "events")
+      : collection(db(), "sharedEvents");
 }
 
 /** Single (non-recurring) items can't be found by start alone if they started long ago; look back this far. */
@@ -167,12 +170,18 @@ function affectedMonths(item: Partial<Item> | null | undefined): string[] {
 }
 
 function touchBusy(scope: Scope, ...items: (Partial<Item> | null | undefined)[]) {
-  if (scope.type !== "user") return; // group events are folded in by each member's own rebuild
+  if (scope.type === "group") return; // group events are folded in by each member's own rebuild
   const months = new Set(items.flatMap(affectedMonths));
   if (months.size) scheduleSharedRebuild(scope.uid, [...months]);
 }
 
 const colorFor = (scope: Scope, typeId: string | null | undefined) => (scope.type === "user" && typeId ? typeColor(typeId) : undefined);
+
+/** The fields that make a doc a shared event: who owns it and who is in it. */
+async function sharedFields(ownerUid: string, friends: string[]) {
+  const owner = await getPublicUser(ownerUid);
+  return { owner: ownerUid, ownerName: owner.displayName, participants: [ownerUid, ...friends.filter((u) => u !== ownerUid)] };
+}
 
 export async function createItem(scope: Scope, item: Partial<Item>): Promise<string> {
   const data: Partial<Item> = { completed: false, allDay: false, ...item };
@@ -180,13 +189,15 @@ export async function createItem(scope: Scope, item: Partial<Item>): Promise<str
   if (!("start" in data)) data.start = null;
   if (!("end" in data)) data.end = null;
   if (!data.kind) data.kind = data.start ? "event" : "task";
+  const shared = scope.type === "shared" ? await sharedFields(scope.uid, data.sharedWith ?? []) : {};
+  if (scope.type === "shared") data.typeId = null; // a shared event has no type
   const ref = await addDoc(itemsCol(scope), {
     ...itemToDoc(data, "create", colorFor(scope, data.typeId)),
+    ...shared,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
   touchBusy(scope, data);
-  if (scope.type === "user" && data.sharedWith?.length) await syncSharedEvent(scope.uid, { ...(data as Item), id: ref.id });
   return ref.id;
 }
 
@@ -194,16 +205,16 @@ export async function updateItem(scope: Scope, prev: Item, patch: Partial<Item>)
   const merged = { ...prev, ...patch };
   await updateDoc(doc(itemsCol(scope), prev.id), {
     ...itemToDoc(patch, "update", "typeId" in patch ? colorFor(scope, patch.typeId) : undefined),
+    // Only the owner changes who is in a shared event (the rules enforce it).
+    ...(scope.type === "shared" && patch.sharedWith && prev.sharedOwner === scope.uid ? { participants: [scope.uid, ...patch.sharedWith.filter((u) => u !== scope.uid)] } : {}),
     updatedAt: serverTimestamp(),
   });
   touchBusy(scope, prev, merged);
-  if (scope.type === "user" && (prev.sharedWith?.length || merged.sharedWith?.length)) await syncSharedEvent(scope.uid, merged);
 }
 
 export async function deleteItem(scope: Scope, item: Item): Promise<void> {
   await deleteDoc(doc(itemsCol(scope), item.id));
   touchBusy(scope, item);
-  if (scope.type === "user" && item.sharedWith?.length) await removeSharedEvent(scope.uid, item.id);
 }
 
 // ---------- recurring-occurrence edits ----------

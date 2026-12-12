@@ -58,6 +58,8 @@ interface CalendarState {
   setPreview: (p: PreviewTarget | null) => void;
   /** Opens the new-event form pre-filled with a copy of this occurrence. */
   duplicate: (occ: Occurrence) => void;
+  helpOpen: boolean;
+  setHelpOpen: (v: boolean) => void;
   analyticsOpen: boolean;
   setAnalyticsOpen: (v: boolean) => void;
 }
@@ -98,6 +100,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const viewRef = useRef<View>("week");
   useEffect(() => {
@@ -190,6 +193,8 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     searchOpen,
     setSearchOpen,
     duplicate,
+    helpOpen,
+    setHelpOpen,
     analyticsOpen,
     setAnalyticsOpen,
     selectFriend: (uid) => {

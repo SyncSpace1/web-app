@@ -13,6 +13,7 @@ import { useMe } from "@/components/providers/AuthProvider";
 import { levelForViewer } from "@/lib/firestore/sharing";
 import { previewOccurrences } from "./preview";
 import { SearchDialog } from "./SearchDialog";
+import { QuickAdd } from "@/components/shell/QuickAdd";
 import type { Visibility } from "@/lib/types";
 
 const PREVIEW_TEXT: Record<Visibility, string> = {
@@ -89,6 +90,7 @@ export function CalendarView() {
         <span className="mr-1" title="SyncSpace">
           <Logo size={30} />
         </span>
+        <QuickAdd />
         <button onClick={cal.today} className="rounded-[8px] border border-current/40 px-3 py-1.5 text-sm font-bold hover:border-current" title="Today (T)">
           Today
         </button>
@@ -116,7 +118,7 @@ export function CalendarView() {
       {/* Friends and Groups: pick a friend to see their calendar over yours, or a group for its heatmap, as on the phone. */}
       {!preview && (friends.length > 0 || groups.length > 0) && (
         <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-appbar px-3 pb-2.5 text-on-appbar" role="toolbar" aria-label="Friends and groups">
-          <span className="shrink-0 text-sm">Friends and Groups:</span>
+          {friends.length > 0 && <span className="shrink-0 text-sm font-bold">Friends</span>}
           {friends.map((f) => {
             const on = overlayIds.length === 1 && overlayIds[0] === f.uid;
             return (
@@ -131,6 +133,8 @@ export function CalendarView() {
               </button>
             );
           })}
+          {friends.length > 0 && groups.length > 0 && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-current/30" />}
+          {groups.length > 0 && <span className="shrink-0 text-sm font-bold">Groups</span>}
           {groups.map((g) => {
             const on = group?.id === g.id;
             return (

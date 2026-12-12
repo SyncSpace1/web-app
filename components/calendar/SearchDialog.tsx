@@ -9,12 +9,17 @@ import { normalizeColor } from "@/lib/firestore/eventTypes";
 import { itemDurationMs } from "@/lib/expand";
 import { fmtDate, fmtHm, startOfDay, startOfWeek } from "@/lib/dates";
 import { Icon } from "@/components/ui/Icon";
+import { Avatar, Segmented, useUsers } from "@/components/ui/ui";
 import { DEFAULT_EVENT_COLOR } from "./useOccurrences";
 import type { Item, Occurrence } from "@/lib/types";
 
+type Filter = "all" | "events" | "tasks" | "people";
+
 export function SearchDialog() {
   const { user } = useMe();
-  const { typeMap } = useData();
+  const { typeMap, friends } = useData();
+  const [filter, setFilter] = useState<Filter>("all");
+  const people = useUsers(friends.map((f) => f.uid));
   const cal = useCalendar();
   const [q, setQ] = useState("");
   const [items, setItems] = useState<Item[] | null>(null);
@@ -36,7 +41,9 @@ export function SearchDialog() {
     if (!term || !items) return [];
     // Upcoming first (soonest on top), then to-dos without a time, then past (most recent first).
     const bucket = (i: Item) => (!i.start ? 1 : i.start.getTime() < now ? 2 : 0);
+    if (filter === "people") return [];
     return items
+      .filter((i) => (filter === "all" ? true : filter === "tasks" ? i.kind === "task" : i.kind !== "task"))
       .filter((i) => [i.title, i.description, i.location, i.typeId].some((v) => (v ?? "").toLowerCase().includes(term)))
       .sort((a, b) => {
         const ba = bucket(a);
@@ -46,7 +53,13 @@ export function SearchDialog() {
         return ba === 0 ? a.start.getTime() - b.start.getTime() : b.start.getTime() - a.start.getTime();
       })
       .slice(0, 50);
-  }, [q, items, now]);
+  }, [q, items, now, filter]);
+
+  const friendHits = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    if (!term || (filter !== "all" && filter !== "people")) return [];
+    return friends.filter((f) => (people[f.uid]?.displayName ?? "").toLowerCase().includes(term) || (people[f.uid]?.email ?? "").toLowerCase().includes(term));
+  }, [q, friends, people, filter]);
 
   const colorOf = (i: Item) => (i.typeId && typeMap.get(i.typeId)?.color) || (i.color ? normalizeColor(i.color) : DEFAULT_EVENT_COLOR);
 
@@ -103,24 +116,58 @@ export function SearchDialog() {
               setQ(e.target.value);
               setCursor(0);
             }}
-            placeholder="Search events and to-dos"
-            aria-label="Search events and to-dos"
+            placeholder="Search events, tasks and people"
+            aria-label="Search events, tasks and people"
             className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
           />
           <kbd className="rounded-[4px] bg-raised px-1.5 py-0.5 text-[10px] font-bold text-muted">Esc</kbd>
         </div>
+        <div className="border-b border-line px-3 py-2">
+          <Segmented
+            size="sm"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "All" },
+              { value: "events", label: "Events" },
+              { value: "tasks", label: "Tasks" },
+              { value: "people", label: "People" },
+            ]}
+          />
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {friendHits.length > 0 && (
+            <ul className="mb-2 space-y-1.5">
+              {friendHits.map((f) => (
+                <li key={f.uid}>
+                  <button
+                    onClick={() => {
+                      close();
+                      cal.selectFriend(f.uid);
+                    }}
+                    className="ss-card flex w-full items-center gap-3 px-3 py-2 text-left transition hover:ring-1 hover:ring-accent"
+                  >
+                    <Avatar name={people[f.uid]?.displayName ?? "?"} photoURL={people[f.uid]?.photoURL} uid={f.uid} size={32} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-extrabold">{people[f.uid]?.displayName}</span>
+                      <span className="block text-xs text-muted">Show their calendar</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {error ? (
             <p className="p-6 text-center text-sm text-muted">Couldn&apos;t load your events. Try again.</p>
           ) : !q.trim() ? (
-            <p className="p-6 text-center text-sm text-muted">Find events and to-dos by title, notes, location or type.</p>
+            <p className="p-6 text-center text-sm text-muted">Find events, tasks and friends. Filter above to narrow it down.</p>
           ) : !items ? (
             <div className="space-y-2 p-1">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="ss-skeleton h-12" />
               ))}
             </div>
-          ) : hits.length === 0 ? (
+          ) : hits.length === 0 && friendHits.length === 0 ? (
             <p className="p-6 text-center text-sm text-muted">Nothing matches “{q.trim()}”.</p>
           ) : (
             <ul className="space-y-1.5">

@@ -10,6 +10,7 @@ import {
   updateOccurrence,
   type EditScope,
   type Scope,
+  scopeKey,
 } from "@/lib/firestore/items";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
@@ -18,7 +19,8 @@ import { addDays, startOfDay } from "@/lib/dates";
 import { sameRule } from "@/lib/recurrence";
 import type { Item, Occurrence } from "@/lib/types";
 
-export function scopeOf(occ: Pick<Occurrence, "owner" | "ownerId">): Scope {
+export function scopeOf(occ: Pick<Occurrence, "owner" | "ownerId">, me: string): Scope {
+  if (occ.owner === "shared") return { type: "shared", uid: me };
   return occ.owner === "group" ? { type: "group", gid: occ.ownerId } : { type: "user", uid: occ.ownerId };
 }
 
@@ -65,7 +67,7 @@ export function useItemActions() {
   const moveOccurrence = useCallback(
     async (occ: Occurrence, start: Date, end: Date, allDay = occ.item.allDay) => {
       if (occ.readOnly) return;
-      const scope = scopeOf(occ);
+      const scope = scopeOf(occ, user.uid);
       const series = occ.series;
       if (!occ.occurrenceKey || !series.rrule) {
         const prev = { start: series.start, end: series.end, allDay: series.allDay };
@@ -94,7 +96,7 @@ export function useItemActions() {
         }
       }
     },
-    [askScope, guard, toast],
+    [askScope, guard, toast, user.uid],
   );
 
   const scheduleTask = useCallback(
@@ -138,7 +140,7 @@ export function useItemActions() {
     async (occOrTask: Occurrence | Item, completed: boolean) => {
       if ("series" in occOrTask) {
         const occ = occOrTask;
-        const scope = scopeOf(occ);
+        const scope = scopeOf(occ, user.uid);
         if (occ.occurrenceKey && occ.series.rrule) {
           return guard(() => updateOccurrence(scope, occ.series, occ.occurrenceKey!, occ.originalStart!, { completed }, current(occ)));
         }
@@ -158,7 +160,7 @@ export function useItemActions() {
 
   const remove = useCallback(
     async (occ: Occurrence): Promise<boolean> => {
-      const scope = scopeOf(occ);
+      const scope = scopeOf(occ, user.uid);
       if (occ.occurrenceKey && occ.series.rrule) {
         const which = await askScope("Delete");
         if (!which) return false;
@@ -169,7 +171,7 @@ export function useItemActions() {
       if (!(await confirm(`Delete “${occ.item.title}”?`, { confirmLabel: "Delete", danger: true }))) return false;
       return guard(() => deleteItem(scope, occ.series));
     },
-    [askScope, confirm, guard],
+    [askScope, confirm, guard, user.uid],
   );
 
   const removeTask = useCallback(
@@ -186,7 +188,7 @@ export function useItemActions() {
       if (!occ) {
         return guard(() => createItem(target, { ...data, createdBy: user.uid }));
       }
-      const scope = scopeOf(occ);
+      const scope = scopeOf(occ, user.uid);
       const series = occ.series;
       const moved = scopeKeyOf(scope) !== scopeKeyOf(target);
       if (moved) {
@@ -233,6 +235,4 @@ export function useItemActions() {
   return { moveOccurrence, scheduleTask, unschedule, toggleComplete, remove, removeTask, save, guard };
 }
 
-function scopeKeyOf(s: Scope) {
-  return s.type === "user" ? `u:${s.uid}` : `g:${s.gid}`;
-}
+const scopeKeyOf = scopeKey;

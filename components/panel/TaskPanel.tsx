@@ -7,7 +7,8 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { createItem } from "@/lib/firestore/items";
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { fmtDate, fmtDuration, localTimeZone, startOfDay } from "@/lib/dates";
-import { Empty, PanelHeader, Section } from "@/components/ui/ui";
+import { focusQuick } from "@/lib/quick";
+import { Button, Empty, PanelHeader, Section } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { DEFAULT_EVENT_COLOR } from "@/components/calendar/useOccurrences";
 import type { Item } from "@/lib/types";
@@ -79,6 +80,7 @@ export function TaskPanel() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             aria-label="New task"
+            data-quick="task"
           />
           <button type="submit" aria-label="Add task" className="shrink-0 rounded-[8px] bg-accent px-3 text-on-accent hover:brightness-110">
             <Icon name="plus" />
@@ -104,7 +106,7 @@ export function TaskPanel() {
               ))}
             </div>
           ) : unscheduled.length === 0 ? (
-            <Empty>Nothing to do. Enjoy it! ✨</Empty>
+            <Empty action={<Button size="sm" variant="outline" onClick={() => focusQuick("task")}>Add a task</Button>}>Nothing to do. Enjoy it! ✨</Empty>
           ) : (
             <ul className="space-y-1.5">
               {unscheduled.map((t) => {

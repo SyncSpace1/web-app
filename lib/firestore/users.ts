@@ -30,6 +30,7 @@ export function profileFromDoc(uid: string, d: Record<string, unknown> | undefin
     defaultVisibility: asVisibility(data.defaultVisibility, "busy"),
     defaultReminderMin: typeof data.defaultReminderMin === "number" ? data.defaultReminderMin : 10,
     notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS, ...((data.notificationPrefs as object) ?? {}) },
+    friendColors: data.friendColors && typeof data.friendColors === "object" ? (data.friendColors as Record<string, string>) : undefined,
   };
 }
 

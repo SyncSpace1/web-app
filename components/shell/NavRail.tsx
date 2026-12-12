@@ -9,21 +9,22 @@ import { useMe } from "@/components/providers/AuthProvider";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Avatar } from "@/components/ui/ui";
 
-type TabMode = "tasks" | "habits" | "friends" | "groups" | "bookings" | "settings";
+type TabMode = "tasks" | "habits" | "insights" | "friends" | "groups" | "bookings" | "settings";
 const TABS: { mode: TabMode; icon: IconName; label: string; key: string }[] = [
   { mode: "tasks", icon: "tasks", label: "Tasks", key: "K" },
   { mode: "habits", icon: "heat", label: "Habits", key: "H" },
-  { mode: "friends", icon: "friends", label: "Friends", key: "" },
-  { mode: "groups", icon: "groups", label: "Groups", key: "" },
-  { mode: "bookings", icon: "link", label: "Booking", key: "" },
-  { mode: "settings", icon: "settings", label: "Settings", key: "" },
+  { mode: "insights", icon: "chart", label: "Insights", key: "I" },
+  { mode: "friends", icon: "friends", label: "Friends", key: "F" },
+  { mode: "groups", icon: "groups", label: "Groups", key: "G" },
+  { mode: "bookings", icon: "link", label: "Booking", key: "B" },
+  { mode: "settings", icon: "settings", label: "Settings", key: "," },
 ];
 
 /** Which tab the current panel belongs to. */
 function tabFor(panel: Panel): TabMode | "event" {
   if (panel.mode === "group") return "groups";
   if (panel.mode === "new" || panel.mode === "details") return "event";
-  return panel.mode;
+  return panel.mode as TabMode;
 }
 
 export function NavRail() {
@@ -50,6 +51,10 @@ export function NavRail() {
         />
       )}
       {TABS.map((t) => {
+        // Insights is a full-screen dashboard rather than a panel, but sits in the same list.
+        if (t.mode === "insights") {
+          return <Tab key={t.mode} icon={t.icon} label={t.label} active={cal.analyticsOpen} flush={false} title="Open insights (I)" onClick={() => cal.setAnalyticsOpen(true)} />;
+        }
         const active = current === t.mode;
         const badge = t.mode === "friends" ? incoming.length : t.mode === "groups" ? invites.length : t.mode === "bookings" ? pending : 0;
         return (
@@ -62,13 +67,13 @@ export function NavRail() {
             badge={badge}
             dropTasks={t.mode === "tasks"}
             title={active ? `Hide ${t.label.toLowerCase()} panel` : `Open ${t.label.toLowerCase()}${t.key ? ` (${t.key})` : ""}`}
-            onClick={() => (active ? cal.setPanelOpen(false) : cal.setPanel({ mode: t.mode }))}
+            onClick={() => (active ? cal.setPanelOpen(false) : cal.setPanel({ mode: t.mode } as Panel))}
           />
         );
       })}
       <div className="mt-auto flex flex-col items-center gap-2 pl-2">
-        <button onClick={() => cal.setAnalyticsOpen(true)} title="Insights (I)" aria-label="Insights" className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:bg-raised hover:text-accent">
-          <Icon name="chart" size={19} />
+        <button onClick={() => cal.setHelpOpen(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:bg-raised hover:text-accent">
+          <Icon name="keyboard" size={19} />
         </button>
       </div>
       <div className="flex justify-center pl-2" title={profile.displayName}>

@@ -7,6 +7,7 @@ import { describeRRule } from "@/lib/recurrence";
 import { Button, PanelHeader, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { RichText } from "@/components/ui/RichText";
+import { useMe } from "@/components/providers/AuthProvider";
 import { EventEditor } from "./EventEditor";
 import type { Occurrence } from "@/lib/types";
 
@@ -15,9 +16,11 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
   const { setPanel, duplicate } = useCalendar();
   const { typeMap, groupMap } = useData();
   const actions = useItemActions();
+  const { user } = useMe();
+  const me = user.uid;
   const people = useUsers(occ.owner === "friend" ? [occ.ownerId] : occ.item.createdBy ? [occ.item.createdBy] : []);
   const it = occ.item;
-  const sharedNames = useUsers(it.sharedWith ?? []);
+  const sharedNames = useUsers(occ.participants ?? []);
   const back = () => setPanel({ mode: "tasks" });
 
   if (editing && !occ.readOnly) {
@@ -69,7 +72,13 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           {group && <Row icon="groups" label={`${group.name} · group event`} swatch={group.color} />}
           {occ.owner === "friend" && occ.sharedBy && <Row icon="friends" label={`Shared with you by ${occ.sharedBy}`} />}
           {occ.owner === "friend" && !occ.sharedBy && <Row icon="friends" label={`${people[occ.ownerId]?.displayName ?? "Friend"}'s calendar`} />}
-          {occ.owner === "me" && !!it.sharedWith?.length && <Row icon="friends" label={`Shared with ${it.sharedWith.map((u) => sharedNames[u]?.displayName ?? "…").join(", ")}`} />}
+          {occ.owner === "shared" && (
+            <Row
+              icon="friends"
+              swatch={occ.color}
+              label={`Shared with ${(occ.participants ?? []).filter((u) => u !== me).map((u) => sharedNames[u]?.displayName ?? "…").join(", ") || "friends"}. Everyone can edit.`}
+            />
+          )}
           {group && it.createdBy && people[it.createdBy] && <Row icon="edit" label={`Added by ${people[it.createdBy].displayName}`} />}
           {it.location && <Row icon="pin" label={it.location} />}
           {occ.free && <Row icon="eye" label={occ.owner === "friend" ? "Marked as free" : "Shown as free: doesn't block your time"} />}

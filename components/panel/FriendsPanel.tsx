@@ -7,6 +7,11 @@ import { useDialog } from "@/components/providers/DialogProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { acceptFriendRequest, removeFriend, respondFriendRequest, sendFriendRequest, setFriendVisibility } from "@/lib/firestore/friends";
 import { searchUsers, type PublicUser } from "@/lib/firestore/users";
+import { ColorPicker } from "@/components/ui/ColorPicker";
+import { SHARED_COLOR } from "@/components/calendar/useOccurrences";
+import { updateProfile } from "@/lib/firestore/users";
+import { TYPE_PALETTE } from "@/lib/firestore/eventTypes";
+import { focusQuick } from "@/lib/quick";
 import { Avatar, Button, Empty, PanelHeader, Section, Toggle, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { VISIBILITY_LABELS, VISIBILITY_LEVELS, type Visibility } from "@/lib/types";
@@ -64,7 +69,7 @@ export function FriendsPanel() {
       <div className="border-b border-line p-3">
         <div className="relative">
           <Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input className="ss-input !pl-9" placeholder="Find people by name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
+          <input className="ss-input !pl-9" placeholder="Find people by name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" data-quick="friend" />
           {searching && <span className="ss-spinner absolute right-3 top-1/2 -translate-y-1/2 text-muted" />}
         </div>
         {results && (
@@ -133,7 +138,7 @@ export function FriendsPanel() {
               <div className="ss-skeleton h-14" />
             </div>
           ) : friends.length === 0 ? (
-            <Empty>No friends yet. Search above to add someone.</Empty>
+            <Empty action={<Button size="sm" onClick={() => focusQuick("friend")}>Find people</Button>}>No friends yet. Search by name or email to add someone.</Empty>
           ) : (
             <ul className="space-y-2">
               {friends.map((f) => {
@@ -152,6 +157,16 @@ export function FriendsPanel() {
                       </label>
                     </div>
                     <div className="mt-2 flex items-center gap-2">
+                      <span className="text-xs text-muted">Colour of shared events</span>
+                      <ColorPicker
+                        label={`Colour for events shared with ${p?.displayName ?? "this friend"}`}
+                        colors={TYPE_PALETTE}
+                        value={profile.friendColors?.[f.uid] ?? SHARED_COLOR}
+                        onChange={(c) => updateProfile(user.uid, { friendColors: { ...(profile.friendColors ?? {}), [f.uid]: c } })}
+                        size={20}
+                      />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className="text-xs text-muted">They can see</span>
                       <select
                         className="ss-input !w-auto !py-1 !text-xs"

@@ -6,6 +6,7 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { acceptInvite, createGroup, respondInvite } from "@/lib/firestore/groups";
 import { DEFAULT_TYPE_COLOR, TYPE_PALETTE } from "@/lib/firestore/eventTypes";
+import { focusQuick } from "@/lib/quick";
 import { Avatar, Button, Empty, PanelHeader, Section } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 
@@ -81,7 +82,7 @@ export function GroupsPanel() {
               <div className="ss-skeleton h-12" />
             </div>
           ) : groups.length === 0 ? (
-            <Empty>You&apos;re not in any groups yet.</Empty>
+            <Empty action={<Button size="sm" onClick={() => focusQuick("group")}>Create a group</Button>}>Make a group to see when everyone is free.</Empty>
           ) : (
             <ul className="space-y-1.5">
               {groups.map((g) => (
@@ -123,7 +124,7 @@ export function GroupsPanel() {
             }}
             className="space-y-2"
           >
-            <input className="ss-input" placeholder="Group name, e.g. Climbing crew" value={name} onChange={(e) => setName(e.target.value)} aria-label="Group name" maxLength={60} />
+            <input className="ss-input" placeholder="Group name, e.g. Climbing crew" value={name} onChange={(e) => setName(e.target.value)} aria-label="Group name" maxLength={60} data-quick="group" />
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Group color">
               {TYPE_PALETTE.map((c) => (
                 <button
