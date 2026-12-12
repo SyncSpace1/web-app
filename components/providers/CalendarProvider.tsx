@@ -2,7 +2,7 @@
 // UI state: current view/date, what the context panel shows, the highlighted range, group heatmap.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, addMonths, startOfDay, startOfMonth, startOfWeek } from "@/lib/dates";
-import type { Item, Occurrence } from "@/lib/types";
+import type { Occurrence } from "@/lib/types";
 
 export type View = "day" | "3day" | "week" | "month";
 export const VIEW_LABELS: Record<View, string> = { day: "Day", "3day": "3 days", week: "Week", month: "Month" };
@@ -13,8 +13,6 @@ export interface Draft {
   allDay: boolean;
   groupId?: string | null;
   kind?: "event" | "task";
-  /** Pre-fills the new-event form from this item (Duplicate). */
-  from?: Partial<Item>;
 }
 
 export type Panel =
