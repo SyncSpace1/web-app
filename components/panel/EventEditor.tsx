@@ -395,7 +395,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
           </Field>
           <div>
             <span className="ss-label">Notes</span>
-            <RichTextEditor value={description} onChange={setDescription} placeholder="Add details. You can use **bold**, *italic*, lists and links." />
+            <RichTextEditor value={description} onChange={setDescription} placeholder="Add details, an agenda, links…" />
           </div>
         </Group>
 
