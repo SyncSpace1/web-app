@@ -12,6 +12,8 @@ import { dropRange } from "./dropMath";
 import { layoutDay } from "./layout";
 import { heatSlotsFor, HEAT_SLOT_MIN, type MemberBusy } from "./useHeatmap";
 import { Icon } from "@/components/ui/Icon";
+import { SharedFaces } from "@/components/ui/ui";
+import { useMe } from "@/components/providers/AuthProvider";
 import { useItemActions } from "./useItemActions";
 
 export const HOUR_PX = 60; // same as the phone
@@ -23,6 +25,8 @@ const HEADER_H = 60;
 const TOTAL = 4000;
 const HALF = TOTAL / 2;
 const EDGE_ZONE = 56;
+/** How close (px) the pointer must come to a day column's right edge to slide the tile beside it over (see .ss-event-edge). */
+const EDGE_REVEAL = 26;
 const ALLDAY_MAX = 3;
 
 export interface HeatProps {
@@ -47,7 +51,7 @@ const indexOf = (base: Date, d: Date) => Math.round((startOfDay(d).getTime() - b
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onOpen, loading }: Props) {
-  const { draft, setPanel, heatGroupId, setAnchor, setView } = useCalendar();
+  const { draft, setPanel, heatGroupId, setAnchor, setView, panel } = useCalendar();
   const { drag, refresh } = useDrag();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -223,6 +227,27 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
     window.addEventListener("pointerup", up);
   };
 
+  // ----- free strip at a column's right edge -----
+  // Tiles fill the column; when the pointer comes near its right edge, only the
+  // tile(s) at the pointer's height slide over to uncover a strip you can drag
+  // in to add an event next to them. Classes are toggled on the elements
+  // directly, so moving the mouse doesn't re-render the grid.
+  const onColumnPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const col = e.currentTarget;
+    const near = !drag && e.pointerType === "mouse" && col.getBoundingClientRect().right - e.clientX < EDGE_REVEAL;
+    col.querySelectorAll<HTMLElement>(".ss-event").forEach((tile) => {
+      let edge = false;
+      if (near) {
+        const r = tile.getBoundingClientRect();
+        edge = e.clientY >= r.top && e.clientY <= r.bottom;
+      }
+      if (edge !== tile.classList.contains("ss-event-edge")) tile.classList.toggle("ss-event-edge", edge);
+    });
+  };
+  const onColumnPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.querySelectorAll(".ss-event-edge").forEach((t) => t.classList.remove("ss-event-edge"));
+  };
+
   // ----- auto-scroll when dragging near the left/right edge -----
   const dragging = !!drag || !!sel;
   const refreshRef = useRef(refresh);
@@ -280,6 +305,8 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
 
   const preview = drag && drag.hover?.type === "slot" ? dropRange(drag.payload, drag.hover) : null;
   const draggingKey = drag && drag.payload.type !== "task" ? drag.payload.occ.key : null;
+  /** The event open in the side panel: ringed and lifted, the rest dimmed. */
+  const selectedKey = panel.mode === "details" ? panel.occ.key : null;
   const highlight = selRange ?? (draft && !draft.allDay ? { start: draft.start, end: draft.end } : null);
   const stripW = TOTAL * colW;
   const colStyle = (i: number): React.CSSProperties => ({ position: "absolute", top: 0, bottom: 0, left: i * colW, width: colW });
@@ -344,7 +371,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     className={`space-y-0.5 overflow-hidden border-l border-line-soft p-0.5 transition ${target ? "bg-accent/20" : isDraft ? "bg-accent/15" : ""}`}
                   >
                     {list.slice(0, ALLDAY_MAX).map((o) => (
-                      <AllDayChip key={o.key} occ={o} day={d} onOpen={onOpen} dragging={draggingKey === o.key} />
+                      <AllDayChip key={o.key} occ={o} day={d} onOpen={onOpen} dragging={draggingKey === o.key} selected={selectedKey === o.key} />
                     ))}
                     {list.length > ALLDAY_MAX && (
                       <button onClick={() => openDay(d)} className="px-1 text-[11px] font-bold text-muted hover:text-text">
@@ -377,6 +404,8 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     key={key}
                     data-slot-day={key}
                     onPointerDown={onGridPointerDown}
+                    onPointerMove={onColumnPointerMove}
+                    onPointerLeave={onColumnPointerLeave}
                     className={`ss-hours cursor-crosshair border-l border-line-soft ${isToday ? "bg-accent/[0.03]" : ""}`}
                     style={{ ...colStyle(i), scrollSnapAlign: "start", ["--hour-h" as string]: `${HOUR_PX}px` }}
                   >
@@ -385,7 +414,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     {highlight && <RangeBlock day={d} start={highlight.start} end={highlight.end} label={!!selRange || !!draft} />}
 
                     {placed.map((p) => (
-                      <EventBlock key={p.occ.key} p={p} onOpen={onOpen} dragging={draggingKey === p.occ.key} />
+                      <EventBlock key={p.occ.key} p={p} onOpen={onOpen} dragging={draggingKey === p.occ.key} selected={selectedKey === p.occ.key} dimmed={!!selectedKey && selectedKey !== p.occ.key} />
                     ))}
 
                     {preview && !preview.allDay && <PreviewBlock day={d} start={preview.start} end={preview.end} />}
@@ -496,13 +525,17 @@ function textColorFor(hex: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
 }
 
-function EventBlock({ p, onOpen, dragging }: { p: ReturnType<typeof layoutDay>[number]; onOpen: (o: Occurrence) => void; dragging: boolean }) {
+function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<typeof layoutDay>[number]; onOpen: (o: Occurrence) => void; dragging: boolean; selected: boolean; dimmed: boolean }) {
   const { arm } = useDrag();
   const o = p.occ;
   const short = p.height < 40;
   const isTask = o.item.kind === "task";
   const friend = o.owner === "friend";
-  const width = 100 / p.cols;
+  // Overlapping events cascade: each later lane is indented a little and drawn on top, and
+  // hovering one lifts it to the front (see .ss-event in globals.css). Tiles stop short of the
+  // column's right edge when the pointer nears it beside them (.ss-event-edge), leaving a strip to drag out a new event.
+  const step = p.cols > 1 ? Math.min(24, 60 / (p.cols - 1)) : 0;
+  const stacked = p.cols > 1;
   return (
     <div
       role="button"
@@ -519,14 +552,16 @@ function EventBlock({ p, onOpen, dragging }: { p: ReturnType<typeof layoutDay>[n
         const grabOffsetMin = ((e.clientY - rect.top) / HOUR_PX) * 60;
         arm({ type: "move", occ: o, grabOffsetMin: Math.max(0, grabOffsetMin) }, e, () => onOpen(o));
       }}
-      className={`group absolute z-10 overflow-hidden rounded-[6px] text-left transition-[opacity,box-shadow] hover:z-20 hover:shadow-lg ${
+      aria-current={selected || undefined}
+      className={`ss-event group absolute overflow-hidden rounded-[6px] text-left ${stacked ? "ss-event-stacked" : ""} ${selected ? "ss-event-selected" : ""} ${dimmed ? "ss-event-dim" : ""} ${
         o.readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
       } ${dragging ? "opacity-30" : ""} ${o.item.completed ? "opacity-60" : ""}`}
       style={{
         top: minToPx(p.top) + 1,
         height: Math.max(minToPx(p.height) - 2, 16),
-        left: `calc(${p.col * width}% + 2px)`,
-        width: `calc(${width}% - 4px)`,
+        left: `calc(${p.col} * min(${step}%, 44px) + 2px)`,
+        // Shorter events above longer ones; kept under the now line (z-20).
+        ["--z" as string]: 10 + Math.min(p.layer, 9),
         ...tileStyle(o),
       }}
     >
@@ -537,7 +572,7 @@ function EventBlock({ p, onOpen, dragging }: { p: ReturnType<typeof layoutDay>[n
           {o.series.rrule && <Icon name="repeat" size={10} className="shrink-0 opacity-70" />}
           <span className={`min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
           {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
-          {o.owner === "shared" && <span title="Shared event" className="shrink-0 opacity-90"><Icon name="friends" size={12} /></span>}
+          <OthersFaces occ={o} size={15} />
         </div>
         <span className={`truncate text-[11px] opacity-75 ${short ? "shrink-0" : "mt-0.5"}`}>
           {fmtHm(o.start)}
@@ -595,7 +630,7 @@ export function TaskDot({ occ }: { occ: Occurrence }) {
   );
 }
 
-function AllDayChip({ occ, day, onOpen, dragging }: { occ: Occurrence; day: Date; onOpen: (o: Occurrence) => void; dragging: boolean }) {
+function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence; day: Date; onOpen: (o: Occurrence) => void; dragging: boolean; selected?: boolean }) {
   const { arm } = useDrag();
   const continues = !sameDay(occ.start, day);
   return (
@@ -610,19 +645,27 @@ function AllDayChip({ occ, day, onOpen, dragging }: { occ: Occurrence; day: Date
         arm({ type: "month-move", occ, grabDayOffset }, e, () => onOpen(occ));
       }}
       onClick={() => occ.readOnly && onOpen(occ)}
-      className={`flex cursor-pointer items-center gap-1 truncate rounded-[6px] px-1.5 py-0.5 text-[11px] font-extrabold ${dragging ? "opacity-30" : ""} ${occ.item.completed ? "line-through opacity-60" : ""}`}
+      className={`flex cursor-pointer items-center gap-1 truncate rounded-[6px] px-1.5 py-0.5 text-[11px] font-extrabold transition-[box-shadow,opacity] duration-200 ease-out ${selected ? "ring-2 ring-text ring-offset-1 ring-offset-bg" : ""} ${dragging ? "opacity-30" : ""} ${occ.item.completed ? "line-through opacity-60" : ""}`}
       style={tileStyle(occ)}
     >
       {occ.item.kind === "task" && <TaskDot occ={occ} />}
       {continues && "← "}
       <span className="truncate">{occ.item.title}</span>
-      {occ.owner === "shared" && (
-        <span title="Shared event" className="shrink-0 opacity-90">
-          <Icon name="friends" size={11} />
-        </span>
-      )}
+      <OthersFaces occ={occ} size={13} />
     </div>
   );
+}
+
+/**
+ * Faces on a tile: everyone else on a shared event, or the friend who shared one of theirs with
+ * me. Nothing for other events.
+ */
+export function OthersFaces({ occ, size }: { occ: Occurrence; size: number }) {
+  const { user } = useMe();
+  const uids =
+    occ.owner === "shared" ? (occ.participants ?? []).filter((u) => u !== user.uid) : occ.owner === "friend" && occ.sharedBy ? [occ.ownerId] : [];
+  if (!uids.length) return occ.owner === "shared" ? <Icon name="friends" size={size - 2} className="shrink-0 opacity-90" /> : null;
+  return <SharedFaces uids={uids} size={size} />;
 }
 
 export { textColorFor, AllDayChip };
@@ -635,7 +678,8 @@ export function tileStyle(o: Occurrence): React.CSSProperties {
   const friend = o.owner === "friend";
   // Free events and other people's events are outlined, not filled (as on the phone).
   if (o.free || friend) {
-    return { background: `${o.color}29`, color: "var(--text)", border: `1.2px solid ${o.color}cc`, boxShadow: "none" };
+    // The tint sits on an opaque base so a stacked tile doesn't show the one underneath through it.
+    return { background: `linear-gradient(${o.color}29, ${o.color}29), var(--bg)`, color: "var(--text)", border: `1.2px solid ${o.color}cc` };
   }
   return { background: o.color, color: textColorFor(o.color) };
 }

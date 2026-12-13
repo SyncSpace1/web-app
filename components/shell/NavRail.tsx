@@ -2,6 +2,7 @@
 // Tab strip on the right edge that controls the side panel next to it. The active tab takes the
 // panel's background and joins it seamlessly (with an accent bar on the shared edge), so it
 // reads as "this tab is what's open". Clicking the active tab collapses the panel.
+import { myPhotoURL } from "@/lib/firestore/users";
 import { useCalendar, type Panel } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { useBooking } from "@/components/providers/BookingProvider";
@@ -77,8 +78,8 @@ export function NavRail() {
         </button>
       </div>
       <div className="flex justify-center pl-2" title={profile.displayName}>
-        <button onClick={() => cal.setPanel({ mode: "settings" })} aria-label="Profile and settings" className="rounded-full ring-accent transition hover:ring-2">
-          <Avatar name={profile.displayName} photoURL={profile.photoURL ?? user.photoURL ?? undefined} uid={user.uid} size={32} />
+        <button onClick={() => cal.setPanel({ mode: "settings" })} aria-label="Profile and settings" className="flex rounded-full ring-accent transition hover:ring-2">
+          <Avatar name={profile.displayName} photoURL={myPhotoURL(profile, user)} uid={user.uid} size={32} />
         </button>
       </div>
     </nav>

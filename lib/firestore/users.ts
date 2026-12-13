@@ -25,7 +25,8 @@ export function profileFromDoc(uid: string, d: Record<string, unknown> | undefin
     displayName: name,
     displayNameLower: (data.displayNameLower as string) ?? name.toLowerCase(),
     email: (data.email as string) ?? "",
-    photoURL: (data.photoURL as string) ?? undefined,
+    photoURL: (data.photoURL as string) || undefined,
+    customPhoto: data.customPhoto === true,
     createdAt: toDate(data.createdAt) ?? undefined,
     defaultVisibility: asVisibility(data.defaultVisibility, "busy"),
     defaultReminderMin: typeof data.defaultReminderMin === "number" ? data.defaultReminderMin : 10,
@@ -64,7 +65,7 @@ export async function ensureUserDoc(user: User): Promise<void> {
   if (!d.displayName) patch.displayName = name;
   if (d.displayNameLower !== name.toLowerCase()) patch.displayNameLower = name.toLowerCase();
   if (!d.email && user.email) patch.email = user.email;
-  if (!d.photoURL && user.photoURL) patch.photoURL = user.photoURL;
+  if (!d.photoURL && user.photoURL && d.customPhoto !== true) patch.photoURL = user.photoURL;
   if (!d.defaultVisibility) patch.defaultVisibility = "busy";
   if (typeof d.defaultReminderMin !== "number") patch.defaultReminderMin = 10;
   if (!d.notificationPrefs) patch.notificationPrefs = DEFAULT_NOTIFICATION_PREFS;
@@ -80,6 +81,16 @@ export async function updateProfile(uid: string, patch: Partial<UserProfile>): P
   delete data.uid;
   if (patch.displayName) data.displayNameLower = patch.displayName.toLowerCase();
   await updateDoc(doc(db(), "users", uid), data);
+}
+
+/** Sets my profile picture (a data URL or link), or removes it with null. Either way it sticks. */
+export async function setProfilePhoto(uid: string, photoURL: string | null): Promise<void> {
+  await updateDoc(doc(db(), "users", uid), { photoURL, customPhoto: true });
+}
+
+/** The picture to show for me: my own choice if I made one, else the sign-in provider's. */
+export function myPhotoURL(profile: UserProfile, user: User): string | undefined {
+  return profile.customPhoto ? profile.photoURL : (profile.photoURL ?? user.photoURL ?? undefined);
 }
 
 export interface PublicUser {

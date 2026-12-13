@@ -6,7 +6,8 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { THEMES, THEME_SWATCHES, useTheme } from "@/components/providers/ThemeProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
-import { updateProfile } from "@/lib/firestore/users";
+import { myPhotoURL, setProfilePhoto, updateProfile } from "@/lib/firestore/users";
+import { fileToAvatarDataUrl } from "@/lib/photo";
 import { setGroupSharing } from "@/lib/firestore/sharing";
 import { createEventType, DEFAULT_TYPE_COLOR, deleteEventType, renameEventType, TYPE_PALETTE, updateEventType } from "@/lib/firestore/eventTypes";
 import { ColorPicker } from "@/components/ui/ColorPicker";
@@ -51,19 +52,53 @@ export function SettingsPanel() {
   const [perm, setPerm] = useState(permission());
   const [pushBusy, setPushBusy] = useState(false);
 
+  const photo = myPhotoURL(profile, user);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const pickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // so picking the same file again still fires
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      await setProfilePhoto(user.uid, await fileToAvatarDataUrl(file));
+      toast("Profile picture updated", { tone: "success" });
+    } catch (err) {
+      toast("Couldn't update your picture", { body: errorMessage(err), tone: "error" });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    try {
+      await setProfilePhoto(user.uid, null);
+      toast("Profile picture removed");
+    } catch (err) {
+      toast("Couldn't remove your picture", { body: errorMessage(err), tone: "error" });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const save = (patch: Parameters<typeof updateProfile>[1]) => updateProfile(user.uid, patch).catch((e) => toast("Couldn't save", { body: errorMessage(e), tone: "error" }));
 
   return (
     <div className="flex h-full flex-col">
       <PanelHeader title="Settings" onClose={() => setPanelOpen(false)} />
       <div className="shrink-0 border-b border-line px-4 py-2">
-        <Segmented value={tab} onChange={setTab} size="sm" options={TAB_OPTIONS} />
+        <Segmented value={tab} onChange={setTab} size="sm" options={TAB_OPTIONS} fill />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
         {tab === "account" && (
         <Section title="Profile">
           <div className="flex items-center gap-3">
-            <Avatar name={profile.displayName} photoURL={profile.photoURL ?? user.photoURL ?? undefined} uid={user.uid} size={44} />
+            <label className="group relative flex shrink-0 cursor-pointer rounded-full" title={photo ? "Change profile picture" : "Add a profile picture"}>
+              <Avatar name={profile.displayName} photoURL={photo} uid={user.uid} size={56} />
+              <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                {photoBusy ? <span className="ss-spinner !h-4 !w-4" /> : <Icon name="camera" size={20} />}
+              </span>
+              <input type="file" accept="image/*" className="sr-only" aria-label="Choose a profile picture" onChange={pickPhoto} disabled={photoBusy} />
+            </label>
             <div className="min-w-0 flex-1">
               <input
                 className="ss-input !font-bold"
@@ -74,6 +109,17 @@ export function SettingsPanel() {
                 maxLength={50}
               />
               <div className="mt-1 truncate text-xs text-muted">{user.email}</div>
+              <div className="mt-1.5 flex gap-3 text-xs font-bold">
+                <label className="cursor-pointer text-accent hover:underline">
+                  {photo ? "Change photo" : "Add photo"}
+                  <input type="file" accept="image/*" className="sr-only" onChange={pickPhoto} disabled={photoBusy} />
+                </label>
+                {photo && (
+                  <button type="button" className="text-muted hover:text-danger" onClick={removePhoto} disabled={photoBusy}>
+                    Remove
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </Section>

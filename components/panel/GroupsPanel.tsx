@@ -6,7 +6,6 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { acceptInvite, createGroup, respondInvite } from "@/lib/firestore/groups";
 import { DEFAULT_TYPE_COLOR, TYPE_PALETTE } from "@/lib/firestore/eventTypes";
-import { focusQuick } from "@/lib/quick";
 import { Avatar, Button, Empty, PanelHeader, Section } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 
@@ -82,7 +81,7 @@ export function GroupsPanel() {
               <div className="ss-skeleton h-12" />
             </div>
           ) : groups.length === 0 ? (
-            <Empty action={<Button size="sm" onClick={() => focusQuick("group")}>Create a group</Button>}>Make a group to see when everyone is free.</Empty>
+            <Empty>Make a group below to see when everyone is free.</Empty>
           ) : (
             <ul className="space-y-1.5">
               {groups.map((g) => (
@@ -103,7 +102,7 @@ export function GroupsPanel() {
                     </div>
                     <div className="flex -space-x-2">
                       {g.memberIds.slice(0, 3).map((m) => (
-                        <span key={m} className="rounded-full ring-2 ring-bg">
+                        <span key={m} className="flex rounded-full ring-2 ring-bg">
                           <Avatar name={m} uid={m} size={22} />
                         </span>
                       ))}

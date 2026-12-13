@@ -1,4 +1,5 @@
-// Side-by-side layout for overlapping timed events within one day column.
+// Lane layout for overlapping timed events within one day column. Lanes are drawn as a
+// cascade (later lanes indented and on top), not side by side: see EventBlock in TimeGrid.
 import type { Occurrence } from "@/lib/types";
 
 export interface Placed {
@@ -7,6 +8,8 @@ export interface Placed {
   height: number; // minutes
   col: number;
   cols: number;
+  /** Stacking order within the overlap group: shorter events above longer ones (0 = bottom). */
+  layer: number;
 }
 
 export function layoutDay(occs: Occurrence[], dayStart: Date): Placed[] {
@@ -24,7 +27,10 @@ export function layoutDay(occs: Occurrence[], dayStart: Date): Placed[] {
   let clusterEnd = -1;
   const flush = () => {
     const cols = Math.max(1, ...cluster.map((c) => c.col + 1));
-    for (const c of cluster) out.push({ occ: c.occ, top: c.s, height: c.e - c.s, col: c.col, cols });
+    // Longest at the bottom, shortest on top, so a small event is never buried under a big one
+    // (the big one still shows around it). Ties: later lane on top, as before.
+    const byLayer = [...cluster].sort((a, b) => b.e - b.s - (a.e - a.s) || a.col - b.col);
+    for (const c of cluster) out.push({ occ: c.occ, top: c.s, height: c.e - c.s, col: c.col, cols, layer: byLayer.indexOf(c) });
     cluster = [];
   };
   for (const it of items) {
