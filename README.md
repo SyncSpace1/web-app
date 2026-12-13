@@ -16,6 +16,35 @@ npm run build
 | Variable | Needed for |
 |---|---|
 | `NEXT_PUBLIC_FIREBASE_VAPID_KEY` | FCM web push (Firebase Console → Project settings → Cloud Messaging → Web Push certificates). Without it, reminders and alerts still show in the open tab. |
+| `MCP_TOKEN_SECRET` | The MCP server (below). 32+ random characters; changing it disconnects every AI app. |
+| `MCP_PUBLIC_URL` | Optional: the site's public origin (e.g. `https://syncspace.app`) if it runs behind a proxy. |
+
+## MCP server (connect AI apps)
+`https://<site>/api/mcp` is a remote [MCP](https://modelcontextprotocol.io) server, so Claude, ChatGPT,
+Cursor and others can read and edit a user's calendar. The user connects by signing in to SyncSpace on
+`/oauth/authorize` and clicking Allow.
+
+- **Runs as the user.** Tokens carry the user's Firebase ID token and every read/write goes through the
+  Firestore REST API with it, so `firestore.rules` apply unchanged. No service account is needed.
+- **Stateless OAuth 2.1** (PKCE, dynamic client registration): codes, tokens and client ids are
+  encrypted/signed JWTs (`lib/mcp/tokens.ts`); nothing is stored. Access tokens last ~1 hour, refresh
+  tokens 90 days (renewed on use). Signing out of SyncSpace everywhere revokes them.
+- **Same data shapes as the apps**, and writes rebuild `users/{uid}/shared/*` so friends see changes.
+  Times are handled in the time zone of the browser that approved the connection.
+- Tools: `get_context`, `list_events`, `search_events`, `get_event`, `create_event`, `update_event`,
+  `delete_event`, `list_tasks`, `create_task`, `complete_task`, `find_free_time`, `list_friends`,
+  `get_friend_calendar`. Group events are read-only here; editing one occurrence of a repeating event
+  isn't supported yet (deleting one is).
+
+```
+lib/mcp/            config, tokens (OAuth), firestore (REST as the user), calendar (logic), tools (MCP)
+app/api/mcp/        the MCP endpoint (Streamable HTTP, stateless, JSON responses)
+app/oauth/          authorize (consent page), approve, token, register
+app/.well-known/    oauth-protected-resource, oauth-authorization-server
+```
+
+Try it locally: `claude mcp add --transport http syncspace http://localhost:3000/api/mcp`, then `/mcp`
+in Claude Code to sign in. Or `npx @modelcontextprotocol/inspector` and connect to the same URL.
 
 ## Layout
 ```
