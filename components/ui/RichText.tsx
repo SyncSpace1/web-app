@@ -1,160 +1,199 @@
 "use client";
-// Rich text for notes/descriptions. Stored as plain text in a small markdown subset
-// (the phone app renders the same subset), so older events and Google imports still read fine:
-//   **bold**  *italic*  [label](https://link)  "- " bullets  "1. " numbered lines
-import { Fragment, useRef } from "react";
+// Notes and descriptions: stored as Markdown (GitHub flavour). Headings, bold, italic,
+// strikethrough, inline code, code blocks, quotes, bullet / numbered / task lists, links,
+// tables and dividers. A single line break is kept as a line break (notes written before
+// full Markdown, Google imports and the phone all rely on that).
+import { useEffect, useRef, useState } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkBreaks from "remark-breaks";
+import remarkGfm from "remark-gfm";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { Placeholder } from "@tiptap/extensions";
+import { Markdown } from "@tiptap/markdown";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { TableKit } from "@tiptap/extension-table";
 
-const INLINE = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]\n]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|https?:\/\/[^\s<]+)/g;
+// Shared look for the reader and the editor (Tailwind's reset strips list markers, heading
+// sizes and so on). Applied to the container, styling the elements inside it.
+const PROSE = [
+  "break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+  "[&_p]:my-1 [&_p]:min-h-[1.25em]",
+  "[&_h1]:mb-1 [&_h1]:mt-3 [&_h1]:text-lg [&_h1]:font-black [&_h2]:mb-1 [&_h2]:mt-3 [&_h2]:text-base [&_h2]:font-extrabold [&_h3]:mb-1 [&_h3]:mt-2 [&_h3]:font-extrabold",
+  "[&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_li>p]:my-0",
+  "[&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:pl-0 [&_li[data-checked]]:flex [&_li[data-checked]]:items-start [&_li[data-checked]]:gap-2 [&_li[data-checked]>label]:mt-[3px] [&_li[data-checked]>div]:flex-1 [&_li[data-checked=true]>div]:text-muted [&_li[data-checked=true]>div]:line-through",
+  "[&_.contains-task-list]:list-none [&_.contains-task-list]:pl-1 [&_.task-list-item_input]:mr-2 [&_input[type=checkbox]]:accent-[var(--accent)]",
+  "[&_a]:text-accent [&_a]:underline",
+  "[&_blockquote]:my-1 [&_blockquote]:border-l-[3px] [&_blockquote]:border-accent/60 [&_blockquote]:pl-3 [&_blockquote]:text-muted",
+  "[&_code]:rounded-[4px] [&_code]:bg-container [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[0.9em]",
+  "[&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-[8px] [&_pre]:bg-container [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0",
+  "[&_hr]:my-3 [&_hr]:border-line",
+  "[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_table]:text-left [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-container [&_th]:px-2 [&_th]:py-1 [&_th]:font-bold [&_td>p]:my-0 [&_th>p]:my-0",
+  "[&_img]:my-1 [&_img]:max-w-full [&_img]:rounded-[6px]",
+].join(" ");
 
-function inline(text: string, keyBase: string): React.ReactNode[] {
-  const out: React.ReactNode[] = [];
-  let last = 0;
-  let i = 0;
-  for (const m of text.matchAll(INLINE)) {
-    const idx = m.index ?? 0;
-    if (idx > last) out.push(text.slice(last, idx));
-    const tok = m[0];
-    const key = `${keyBase}-${i++}`;
-    if (tok.startsWith("**")) out.push(<strong key={key}>{inline(tok.slice(2, -2), key)}</strong>);
-    else if (tok.startsWith("*")) out.push(<em key={key}>{inline(tok.slice(1, -1), key)}</em>);
-    else if (tok.startsWith("[")) {
-      const lm = tok.match(/^\[([^\]]+)\]\(([^)]+)\)$/)!;
-      out.push(
-        <a key={key} href={lm[2]} target="_blank" rel="noopener noreferrer" className="text-accent underline">
-          {lm[1]}
-        </a>,
-      );
-    } else {
-      const url = tok.replace(/[.,;:!?)]+$/, "");
-      out.push(
-        <a key={key} href={url} target="_blank" rel="noopener noreferrer" className="text-accent underline">
-          {url}
-        </a>,
-      );
-      if (url.length < tok.length) out.push(tok.slice(url.length));
-    }
-    last = idx + tok.length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
-}
+const linkOut: Components = {
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  ),
+};
 
+/** Renders Markdown notes. Raw HTML in the text is shown as text, never run. */
 export function RichText({ text, className = "" }: { text: string; className?: string }) {
-  const lines = text.split("\n");
-  const blocks: React.ReactNode[] = [];
-  let list: { ordered: boolean; items: string[] } | null = null;
-  const flush = () => {
-    if (!list) return;
-    const Tag = list.ordered ? "ol" : "ul";
-    const k = `l${blocks.length}`;
-    blocks.push(
-      <Tag key={k} className={`my-1 ml-5 ${list.ordered ? "list-decimal" : "list-disc"}`}>
-        {list.items.map((it, i) => (
-          <li key={i}>{inline(it, `${k}-${i}`)}</li>
-        ))}
-      </Tag>,
-    );
-    list = null;
-  };
-  lines.forEach((line, i) => {
-    const b = line.match(/^\s*[-•]\s+(.*)$/);
-    const n = line.match(/^\s*\d+[.)]\s+(.*)$/);
-    if (b || n) {
-      const ordered = !!n;
-      if (list && list.ordered !== ordered) flush();
-      list ??= { ordered, items: [] };
-      list.items.push((b ?? n)![1]);
-      return;
-    }
-    flush();
-    blocks.push(
-      <Fragment key={`p${i}`}>
-        {line.trim() ? <p>{inline(line, `p${i}`)}</p> : <div className="h-2" />}
-      </Fragment>,
-    );
-  });
-  flush();
-  return <div className={`break-words ${className}`}>{blocks}</div>;
+  return (
+    <div className={`${PROSE} ${className}`}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={linkOut}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
 }
 
-/** A textarea with a small formatting toolbar. Edits the markdown text directly. */
-export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }: { value: string; onChange: (v: string) => void; placeholder?: string; label?: string }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+// ── Editor ────────────────────────────────────────────────────────────────────────────────────
+// What you see is what you get: Markdown typed into it converts on the spot ("# " heading,
+// **bold**, *italic*, ~~strike~~, `code`, "- " / "1. " / "[ ] " lists, "> " quote, ``` code
+// block, --- divider) and the toolbar formats directly. Saved as Markdown.
 
-  const apply = (fn: (sel: string, before: string, after: string) => { text: string; selStart: number; selEnd: number }) => {
-    const el = ref.current;
-    if (!el) return;
-    const { selectionStart: s, selectionEnd: e } = el;
-    const r = fn(value.slice(s, e), value.slice(0, s), value.slice(e));
-    onChange(r.text);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(r.selStart, r.selEnd);
-    });
+const EDITOR_CLASS = [
+  PROSE,
+  "min-h-[160px] px-3 py-2 text-sm outline-none [&_a]:cursor-text",
+  "[&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0",
+  "[&_p.is-editor-empty:first-child]:before:text-muted [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]",
+  "[&_.selectedCell]:bg-accent/15",
+].join(" ");
+
+type Tool = { key: string; label: React.ReactNode; title: string; active: (e: Editor) => boolean; run: (e: Editor) => void; className?: string };
+
+const TOOLS: (Tool | "|")[] = [
+  { key: "h", label: "H", title: "Heading (cycles H1, H2, H3, text)", className: "font-black", active: (e) => e.isActive("heading"), run: (e) => {
+      const level = ([1, 2, 3] as const).find((l) => e.isActive("heading", { level: l }));
+      if (level === 3) e.chain().focus().setParagraph().run();
+      else e.chain().focus().setHeading({ level: level ? ((level + 1) as 2 | 3) : 1 }).run();
+    } },
+  { key: "b", label: "B", title: "Bold (Ctrl+B)", className: "font-black", active: (e) => e.isActive("bold"), run: (e) => e.chain().focus().toggleBold().run() },
+  { key: "i", label: "I", title: "Italic (Ctrl+I)", className: "italic", active: (e) => e.isActive("italic"), run: (e) => e.chain().focus().toggleItalic().run() },
+  { key: "s", label: "S", title: "Strikethrough (Ctrl+Shift+S)", className: "line-through", active: (e) => e.isActive("strike"), run: (e) => e.chain().focus().toggleStrike().run() },
+  { key: "code", label: "</>", title: "Inline code (Ctrl+E)", className: "font-mono", active: (e) => e.isActive("code"), run: (e) => e.chain().focus().toggleCode().run() },
+  "|",
+  { key: "ul", label: "•", title: "Bulleted list", active: (e) => e.isActive("bulletList"), run: (e) => e.chain().focus().toggleBulletList().run() },
+  { key: "ol", label: "1.", title: "Numbered list", active: (e) => e.isActive("orderedList"), run: (e) => e.chain().focus().toggleOrderedList().run() },
+  { key: "task", label: "☑", title: "Checklist", active: (e) => e.isActive("taskList"), run: (e) => e.chain().focus().toggleTaskList().run() },
+  "|",
+  { key: "quote", label: "❝", title: "Quote", active: (e) => e.isActive("blockquote"), run: (e) => e.chain().focus().toggleBlockquote().run() },
+  { key: "pre", label: "{ }", title: "Code block", className: "font-mono", active: (e) => e.isActive("codeBlock"), run: (e) => e.chain().focus().toggleCodeBlock().run() },
+  { key: "hr", label: "―", title: "Divider", active: () => false, run: (e) => e.chain().focus().setHorizontalRule().run() },
+  { key: "table", label: "▦", title: "Table", active: (e) => e.isActive("table"), run: (e) => {
+      if (e.isActive("table")) e.chain().focus().addRowAfter().run();
+      else e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+    } },
+];
+
+/** Notes editor with a formatting toolbar. Reads and writes Markdown. */
+export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }: { value: string; onChange: (v: string) => void; placeholder?: string; label?: string }) {
+  const emitted = useRef(value);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [href, setHref] = useState("https://");
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions: [
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3] },
+        link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
+      }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      TableKit.configure({ table: { resizable: false } }),
+      // breaks: one line break stays one line (as notes have always been written).
+      Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
+      Placeholder.configure({ placeholder: placeholder ?? "Add notes" }),
+    ],
+    content: value,
+    contentType: "markdown",
+    editorProps: { attributes: { class: EDITOR_CLASS, "aria-label": label } },
+    onUpdate: ({ editor }) => {
+      const md = editor.isEmpty ? "" : editor.getMarkdown().trimEnd();
+      emitted.current = md;
+      onChange(md);
+    },
+  });
+
+  // Text replaced from outside (another event opened, Duplicate, reset): load it.
+  useEffect(() => {
+    if (editor && value !== emitted.current) {
+      emitted.current = value;
+      editor.commands.setContent(value, { emitUpdate: false, contentType: "markdown" });
+    }
+  }, [editor, value]);
+
+  const btn = (on: boolean) =>
+    `flex h-7 min-w-7 items-center justify-center rounded-[6px] px-1.5 text-xs transition ${on ? "bg-accent/15 text-accent" : "text-muted hover:bg-container hover:text-text"}`;
+  const linkOn = !!editor?.isActive("link");
+  const openLink = () => {
+    setHref((editor?.getAttributes("link").href as string | undefined) ?? "https://");
+    setLinkOpen((o) => !o);
+  };
+  const realUrl = href.trim() && href.trim() !== "https://";
+  const applyLink = () => {
+    if (!editor) return;
+    const url = href.trim();
+    const chain = editor.chain().focus().extendMarkRange("link");
+    if (!realUrl) chain.unsetLink().run();
+    else if (editor.state.selection.empty && !linkOn) chain.insertContent({ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }).run();
+    else chain.setLink({ href: url }).run();
+    setLinkOpen(false);
   };
 
-  const wrap = (mark: string) =>
-    apply((sel, before, after) => {
-      const inner = sel || "text";
-      return { text: `${before}${mark}${inner}${mark}${after}`, selStart: before.length + mark.length, selEnd: before.length + mark.length + inner.length };
-    });
-
-  const prefixLines = (make: (i: number) => string) =>
-    apply((sel, before, after) => {
-      const lineStart = before.lastIndexOf("\n") + 1;
-      const head = before.slice(0, lineStart);
-      const block = before.slice(lineStart) + sel;
-      const lines = (block || "").split("\n").map((l, i) => make(i) + l.replace(/^\s*(?:[-•]|\d+[.)])\s+/, ""));
-      const text = lines.join("\n");
-      return { text: `${head}${text}${after}`, selStart: head.length, selEnd: head.length + text.length };
-    });
-
-  const link = () =>
-    apply((sel, before, after) => {
-      const label = sel || "link text";
-      const url = "https://";
-      const md = `[${label}](${url})`;
-      const start = before.length + label.length + 3;
-      return { text: `${before}${md}${after}`, selStart: start, selEnd: start + url.length };
-    });
-
-  const btn = "flex h-7 min-w-7 items-center justify-center rounded-[6px] px-1.5 text-xs text-muted transition hover:bg-container hover:text-text";
   return (
     <div className="rounded-[8px] ring-1 ring-line focus-within:ring-accent">
-      <div className="flex items-center gap-0.5 border-b border-line px-1.5 py-1" role="toolbar" aria-label="Formatting">
-        <button type="button" className={`${btn} font-black`} title="Bold (Ctrl+B)" aria-label="Bold" onClick={() => wrap("**")}>
-          B
-        </button>
-        <button type="button" className={`${btn} italic`} title="Italic (Ctrl+I)" aria-label="Italic" onClick={() => wrap("*")}>
-          I
-        </button>
-        <button type="button" className={btn} title="Bulleted list" aria-label="Bulleted list" onClick={() => prefixLines(() => "- ")}>
-          • List
-        </button>
-        <button type="button" className={btn} title="Numbered list" aria-label="Numbered list" onClick={() => prefixLines((i) => `${i + 1}. `)}>
-          1. List
-        </button>
-        <button type="button" className={btn} title="Link" aria-label="Link" onClick={link}>
+      <div className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1" role="toolbar" aria-label="Formatting">
+        {TOOLS.map((t, i) =>
+          t === "|" ? (
+            <span key={`sep${i}`} aria-hidden className="mx-0.5 h-4 w-px bg-line" />
+          ) : (
+            <button
+              key={t.key}
+              type="button"
+              className={`${btn(!!editor && t.active(editor))} ${t.className ?? ""}`}
+              title={t.title}
+              aria-label={t.title}
+              aria-pressed={!!editor && t.active(editor)}
+              onClick={() => editor && t.run(editor)}
+            >
+              {t.label}
+            </button>
+          ),
+        )}
+        <span aria-hidden className="mx-0.5 h-4 w-px bg-line" />
+        <button type="button" className={btn(linkOn || linkOpen)} title="Link" aria-label="Link" aria-pressed={linkOn} onClick={openLink}>
           Link
         </button>
       </div>
-      <textarea
-        ref={ref}
-        aria-label={label}
-        className="block min-h-[96px] w-full resize-y rounded-b-[8px] bg-transparent px-3 py-2 text-sm outline-none"
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
-            e.preventDefault();
-            wrap("**");
-          } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "i") {
-            e.preventDefault();
-            wrap("*");
-          }
-        }}
-      />
+      {linkOpen && (
+        <div className="flex items-center gap-1.5 border-b border-line px-2 py-1.5">
+          <input
+            autoFocus
+            className="ss-input h-8 flex-1 py-1 text-xs"
+            value={href}
+            aria-label="Link address"
+            onChange={(e) => setHref(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                applyLink();
+              } else if (e.key === "Escape") setLinkOpen(false);
+            }}
+          />
+          <button type="button" className="rounded-[6px] bg-accent px-2.5 py-1 text-xs font-bold text-on-accent" onClick={applyLink}>
+            {!realUrl ? "Remove" : linkOn ? "Update" : "Add"}
+          </button>
+        </div>
+      )}
+      {/* Grows with the text up to a point, then scrolls; drag the corner for more room. */}
+      <div className="max-h-[420px] resize-y overflow-y-auto">
+        <EditorContent editor={editor} />
+      </div>
     </div>
   );
 }
