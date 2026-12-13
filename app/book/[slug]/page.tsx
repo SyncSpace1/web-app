@@ -232,14 +232,14 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Your name">
-                    <input className="ss-input" required maxLength={100} autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                    <input className={phoneInput} required maxLength={100} autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
                   </Field>
                   <Field label="Email">
-                    <input className="ss-input" type="email" required maxLength={200} autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                    <input className={phoneInput} type="email" required maxLength={200} autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
                   </Field>
                 </div>
                 <Field label="What would you like to talk about?">
-                  <textarea className="ss-input min-h-[88px] resize-y" maxLength={1000} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />
+                  <textarea className={`${phoneInput} min-h-[88px] resize-y`} maxLength={1000} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />
                 </Field>
                 <Button type="submit" className="w-full" loading={state === "sending"}>
                   Request this time
@@ -253,6 +253,10 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
     </>,
   );
 }
+
+// iPhone Safari zooms into any field under 16px when it's tapped, which throws the embedded
+// pop-up off screen; phones get 16px text in the form.
+const phoneInput = "ss-input max-sm:text-[16px]!";
 
 /** Numbered step heading: 1 · Pick a day, 2 · Pick a time, 3 · Your details. */
 function Step({ n, children }: { n: number; children: React.ReactNode }) {
