@@ -22,7 +22,7 @@ const PREVIEW_TEXT: Record<Visibility, string> = {
   titles: "they see times and titles.",
   full: "they see times, titles, descriptions and locations.",
 };
-import { IconButton, Segmented, useUsers } from "@/components/ui/ui";
+import { Avatar, IconButton, Segmented, useUsers } from "@/components/ui/ui";
 import type { Occurrence } from "@/lib/types";
 
 const VIEWS: View[] = ["day", "3day", "week", "month"];
@@ -126,9 +126,9 @@ export function CalendarView() {
                 key={f.uid}
                 aria-pressed={on}
                 onClick={() => cal.selectFriend(on ? null : f.uid)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-sm font-bold transition ${on ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"}`}
+                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border py-1.5 pl-1.5 pr-3 text-sm font-bold transition ${on ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"}`}
               >
-                <Icon name="friends" size={15} />
+                <Avatar name={friendNames[f.uid]?.displayName ?? "?"} photoURL={friendNames[f.uid]?.photoURL} size={18} />
                 {friendNames[f.uid]?.displayName ?? "…"}
               </button>
             );

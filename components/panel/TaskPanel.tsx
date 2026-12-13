@@ -94,9 +94,12 @@ export function TaskPanel() {
       (b.priority ?? 0) - (a.priority ?? 0) ||
       (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity) ||
       (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0);
+    // Late tasks are only listed under Overdue (the phone splits them the same way).
+    const today = startOfDay(new Date());
+    const now = new Date();
     return {
-      unscheduled: tasks.filter((t) => !t.completed && !t.start).sort(sort),
-      scheduled: tasks.filter((t) => !t.completed && t.start && t.start >= startOfDay(new Date())).sort((a, b) => a.start!.getTime() - b.start!.getTime()),
+      unscheduled: tasks.filter((t) => !t.completed && !t.start && !(t.dueDate && t.dueDate < today)).sort(sort),
+      scheduled: tasks.filter((t) => !t.completed && t.start && (t.end ?? t.start) >= now).sort((a, b) => a.start!.getTime() - b.start!.getTime()),
     };
   }, [tasks]);
 
@@ -111,7 +114,16 @@ export function TaskPanel() {
 
   const complete = async (t: Item) => {
     setCompleting((s) => new Set(s).add(t.id));
-    setTimeout(() => actions.toggleComplete(t, true), 350); // let the check animation play
+    // Let the check animation play, then complete it. Forget the fade afterwards so the
+    // task shows again if it is undone.
+    setTimeout(async () => {
+      await actions.toggleComplete(t, true);
+      setCompleting((s) => {
+        const next = new Set(s);
+        next.delete(t.id);
+        return next;
+      });
+    }, 350);
   };
 
   const doneRow = (t: Item, finished: boolean) => {
@@ -265,22 +277,54 @@ export function TaskPanel() {
 
         {scheduled.length > 0 && (
           <Fold title="Scheduled" count={scheduled.length} {...fold("scheduled")}>
-            <ul className="space-y-1">
-              {scheduled.map((t) => (
-                <li key={t.id} className="group flex items-center gap-2 rounded-[8px] px-2 py-1.5 text-sm hover:bg-raised">
-                  <span className="h-2 w-2 rounded-full" style={{ background: (t.typeId && typeMap.get(t.typeId)?.color) || DEFAULT_EVENT_COLOR }} />
-                  <span className="min-w-0 flex-1 truncate font-semibold">{t.title}</span>
-                  <span className="shrink-0 text-xs text-muted">{fmtDate(t.start!, { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>
-                  <button
-                    aria-label={`Delete ${t.title}`}
-                    title="Delete"
-                    onClick={() => actions.removeTask(t)}
-                    className="shrink-0 rounded-[6px] p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+            <ul className="space-y-1.5">
+              {scheduled.map((t) => {
+                const color = (t.typeId && typeMap.get(t.typeId)?.color) || DEFAULT_EVENT_COLOR;
+                const done = completing.has(t.id);
+                return (
+                  <li
+                    key={t.id}
+                    className={`ss-card group flex items-center gap-2 overflow-hidden px-2.5 py-2.5 transition hover:brightness-110 ${done ? "scale-95 opacity-0" : ""}`}
+                    style={{ transitionDuration: done ? "350ms" : undefined, boxShadow: `inset 5px 0 0 ${color}` }}
                   >
-                    <Icon name="trash" size={13} />
-                  </button>
-                </li>
-              ))}
+                    <button
+                      aria-label={`Complete ${t.title}`}
+                      title="Mark as done"
+                      onClick={() => complete(t)}
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition ${done ? "border-accent bg-accent text-on-accent" : "border-muted hover:border-accent"}`}
+                    >
+                      {done && <Icon name="check" size={12} strokeWidth={3} />}
+                    </button>
+                    <button className="min-w-0 flex-1 text-left" onClick={() => setPanel({ mode: "details", occ: taskAsOcc(t, user.uid, color) })}>
+                      <div className="truncate text-sm font-bold">{t.title}</div>
+                      <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+                        <span className="inline-flex items-center gap-0.5">
+                          <Icon name="calendar" size={10} />
+                          {fmtDate(t.start!, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                        </span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <Icon name="clock" size={10} />
+                          {fmtDuration(t.durationMin ?? (Math.round(((t.end ?? t.start!).getTime() - t.start!.getTime()) / 60_000) || 30))}
+                        </span>
+                        {!!t.priority && (
+                          <span className="inline-flex items-center gap-0.5" style={{ color: PRIORITY_COLORS[t.priority] }}>
+                            <Icon name="flag" size={10} />
+                            {PRIORITY_LABELS[t.priority]}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                    <button
+                      aria-label={`Delete ${t.title}`}
+                      title="Delete"
+                      onClick={() => actions.removeTask(t)}
+                      className="shrink-0 rounded-[6px] p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </Fold>
         )}

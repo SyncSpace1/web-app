@@ -275,6 +275,52 @@ textarea {
   border-radius: 8px;
 }
 
+/* Timed event tiles in the hour grid. Overlapping tiles cascade, shorter ones drawn above longer
+   ones (see layout.ts), so every tile has a visible part to click. Tiles fill
+   the column; with the pointer near the column's right edge, the tile(s) at the pointer's height
+   (.ss-event-edge, set in TimeGrid) slide over to uncover empty grid for dragging out a new event. */
+.ss-event {
+  z-index: var(--z, 10);
+  right: 2px;
+  /* One easing for everything: the slide to uncover the edge strip, the hover highlight and
+     the selection ring all ease out instead of snapping. */
+  transition:
+    right 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+}
+.ss-event.ss-event-edge {
+  right: 16px;
+}
+.ss-event-stacked {
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+/* Hover and selection only change how a tile looks, never its place in the stack: raising a big
+   tile would bury the smaller one on top of it and make it unreachable. */
+.ss-event:hover,
+.ss-event:focus-visible {
+  filter: brightness(1.08);
+  box-shadow:
+    0 0 0 1.5px var(--bg),
+    0 8px 20px -6px rgb(0 0 0 / 0.55);
+}
+/* The event open in the side panel: ringed in the text colour. */
+.ss-event.ss-event-selected {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--text),
+    0 12px 28px -6px rgb(0 0 0 / 0.6);
+}
+/* While an event is open, the others step back (hovering one brings it back). */
+.ss-event.ss-event-dim {
+  opacity: 0.5;
+}
+.ss-event.ss-event-dim:hover,
+.ss-event.ss-event-dim:focus-visible {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

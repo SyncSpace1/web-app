@@ -60,9 +60,9 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, size = "md" }: { value: T; options: { value: T; label: string; title?: string }[]; onChange: (v: T) => void; size?: "sm" | "md" }) {
+export function Segmented<T extends string>({ value, options, onChange, size = "md", fill = false }: { value: T; options: { value: T; label: string; title?: string }[]; onChange: (v: T) => void; size?: "sm" | "md"; /** Stretch across the row, tabs sharing the width. */ fill?: boolean }) {
   return (
-    <div role="tablist" className="inline-flex rounded-[8px] bg-bg p-0.5 ring-1 ring-line">
+    <div role="tablist" className={`${fill ? "flex w-full" : "inline-flex"} rounded-[8px] bg-bg p-0.5 ring-1 ring-line`}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -70,7 +70,7 @@ export function Segmented<T extends string>({ value, options, onChange, size = "
           aria-selected={value === o.value}
           title={o.title}
           onClick={() => onChange(o.value)}
-          className={`rounded-[6px] font-bold transition ${size === "sm" ? "px-2 py-0.5 text-xs" : "px-3 py-1 text-sm"} ${
+          className={`rounded-[6px] font-bold transition ${fill ? "flex-1" : ""} ${size === "sm" ? "px-2 py-0.5 text-xs" : "px-3 py-1 text-sm"} ${
             value === o.value ? "bg-accent text-on-accent" : "text-muted hover:text-text"
           }`}
         >
@@ -96,8 +96,10 @@ export function Avatar({ name, photoURL, size = 28 }: { name: string; photoURL?:
   return (
     <span
       aria-hidden
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-accent/20 font-extrabold text-accent"
-      style={{ width: size, height: size, fontSize: size * 0.36 }}
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-accent/20 font-extrabold leading-none text-accent"
+      // Trim the font's uneven space above and below the letters so centring the box centres the
+      // capitals themselves (Nunito otherwise sits them a little low at small sizes).
+      style={{ width: size, height: size, fontSize: size * 0.36, textBox: "trim-both cap alphabetic" } as React.CSSProperties}
     >
       {initials(name)}
     </span>
@@ -119,6 +121,26 @@ export function useUsers(uids: string[]): Record<string, PublicUser> {
     };
   }, [key]);
   return map;
+}
+
+/**
+ * The other people on a shared event, as a small overlapping stack of profile pictures (initials
+ * when they have none). Used on calendar tiles in place of a generic "shared" icon.
+ */
+export function SharedFaces({ uids, size = 14, max = 3 }: { uids: string[]; size?: number; max?: number }) {
+  const users = useUsers(uids);
+  if (!uids.length) return null;
+  const names = uids.map((u) => users[u]?.displayName ?? "…").join(", ");
+  return (
+    <span className="flex shrink-0 items-center -space-x-1" title={`Shared with ${names}`} aria-label={`Shared with ${names}`}>
+      {uids.slice(0, max).map((u) => (
+        <span key={u} className="flex rounded-full ring-1 ring-black/25">
+          <Avatar name={users[u]?.displayName ?? "?"} photoURL={users[u]?.photoURL} size={size} />
+        </span>
+      ))}
+      {uids.length > max && <span className="!ml-0.5 text-[9px] font-extrabold opacity-80">+{uids.length - max}</span>}
+    </span>
+  );
 }
 
 export function PanelHeader({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose?: () => void; children?: React.ReactNode }) {

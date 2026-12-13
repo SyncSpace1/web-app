@@ -2,16 +2,15 @@
 import { useMemo, useState } from "react";
 import { addDays, dayKey, fmtDate, fmtTime, parseDayKey, sameDay, startOfDay } from "@/lib/dates";
 import type { Occurrence } from "@/lib/types";
-import { Icon } from "@/components/ui/Icon";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDrag } from "@/components/providers/DragProvider";
 import { dropRange } from "./dropMath";
-import { AllDayChip, TaskDot, textColorFor } from "./TimeGrid";
+import { AllDayChip, OthersFaces, TaskDot, textColorFor } from "./TimeGrid";
 
 const MAX_CHIPS = 3;
 
 export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[]; anchor: Date; occurrences: Occurrence[]; onOpen: (o: Occurrence) => void }) {
-  const { setPanel, setAnchor, setView, draft, heatGroupId } = useCalendar();
+  const { setPanel, setAnchor, setView, draft, heatGroupId, panel } = useCalendar();
   const { drag, arm } = useDrag();
   const [sel, setSel] = useState<{ a: Date; b: Date } | null>(null);
   const today = new Date();
@@ -30,6 +29,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
 
   const preview = drag && drag.hover?.type === "allday" ? dropRange(drag.payload, drag.hover) : null;
   const draggingKey = drag && drag.payload.type !== "task" ? drag.payload.occ.key : null;
+  const selectedKey = panel.mode === "details" ? panel.occ.key : null;
   const range = sel ? (sel.a <= sel.b ? { s: sel.a, e: sel.b } : { s: sel.b, e: sel.a }) : null;
 
   const cellAt = (x: number, y: number) => {
@@ -99,7 +99,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
               </button>
               {list.slice(0, MAX_CHIPS).map((o) =>
                 o.item.allDay ? (
-                  <AllDayChip key={o.key} occ={o} day={d} onOpen={onOpen} dragging={draggingKey === o.key} />
+                  <AllDayChip key={o.key} occ={o} day={d} onOpen={onOpen} dragging={draggingKey === o.key} selected={selectedKey === o.key} />
                 ) : (
                   <div
                     key={o.key}
@@ -120,11 +120,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                     <span className="h-2 w-2 shrink-0 rounded-full" style={o.free ? { boxShadow: `inset 0 0 0 1.5px ${o.color}` } : { background: o.color }} title={o.free ? "Free" : undefined} />
                     <span className="shrink-0 font-semibold text-muted">{fmtTime(o.start)}</span>
                     <span className="truncate font-bold">{o.item.title}</span>
-                    {o.owner === "shared" && (
-                      <span title="Shared event" className="shrink-0 text-muted">
-                        <Icon name="friends" size={11} />
-                      </span>
-                    )}
+                    <OthersFaces occ={o} size={13} />
                   </div>
                 ),
               )}

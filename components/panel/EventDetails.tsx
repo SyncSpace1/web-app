@@ -4,7 +4,7 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { fmtRange, localTimeZone, tzShortName, wallInZone } from "@/lib/dates";
 import { describeRRule } from "@/lib/recurrence";
-import { Button, PanelHeader, useUsers } from "@/components/ui/ui";
+import { Avatar, Button, PanelHeader, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { RichText } from "@/components/ui/RichText";
 import { useMe } from "@/components/providers/AuthProvider";
@@ -71,15 +71,18 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           {type && <Row icon="tasks" label={type.name} swatch={type.color} />}
           {group && <Row icon="groups" label={`${group.name} · group event`} swatch={group.color} />}
           {occ.owner === "friend" && occ.sharedBy && <Row icon="friends" label={`Shared with you by ${occ.sharedBy}`} />}
-          {occ.owner === "friend" && !occ.sharedBy && <Row icon="friends" label={`${people[occ.ownerId]?.displayName ?? "Friend"}'s calendar`} />}
+          {occ.owner === "friend" && !occ.sharedBy && (
+            <Row icon="friends" label={`${people[occ.ownerId]?.displayName ?? "Friend"}'s calendar`} avatars={[{ name: people[occ.ownerId]?.displayName ?? "?", photoURL: people[occ.ownerId]?.photoURL }]} />
+          )}
           {occ.owner === "shared" && (
             <Row
               icon="friends"
               swatch={occ.color}
+              avatars={(occ.participants ?? []).filter((u) => u !== me).map((u) => ({ name: sharedNames[u]?.displayName ?? "?", photoURL: sharedNames[u]?.photoURL }))}
               label={`Shared with ${(occ.participants ?? []).filter((u) => u !== me).map((u) => sharedNames[u]?.displayName ?? "…").join(", ") || "friends"}. Everyone can edit.`}
             />
           )}
-          {group && it.createdBy && people[it.createdBy] && <Row icon="edit" label={`Added by ${people[it.createdBy].displayName}`} />}
+          {group && it.createdBy && people[it.createdBy] && <Row icon="edit" label={`Added by ${people[it.createdBy].displayName}`} avatars={[{ name: people[it.createdBy].displayName, photoURL: people[it.createdBy].photoURL }]} />}
           {it.location && <Row icon="pin" label={it.location} />}
           {occ.free && <Row icon="eye" label={occ.owner === "friend" ? "Marked as free" : "Shown as free: doesn't block your time"} />}
           {it.source?.provider === "google" && <Row icon="google" label="Imported from Google Calendar (read-only)" />}
@@ -117,11 +120,21 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
   );
 }
 
-function Row({ icon, label, swatch }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; swatch?: string }) {
+function Row({ icon, label, swatch, avatars }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; swatch?: string; avatars?: { name: string; photoURL?: string }[] }) {
   return (
     <div className="flex items-center gap-2.5">
       <Icon name={icon} size={16} className="shrink-0 text-muted" />
       {swatch && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: swatch }} />}
+      {/* The people involved, as an overlapping stack of profile pictures. */}
+      {!!avatars?.length && (
+        <span className="flex shrink-0 -space-x-1.5">
+          {avatars.slice(0, 4).map((a, i) => (
+            <span key={i} className="flex rounded-full ring-2 ring-bg" title={a.name}>
+              <Avatar name={a.name} photoURL={a.photoURL} size={20} />
+            </span>
+          ))}
+        </span>
+      )}
       <span className="min-w-0 break-words">{label}</span>
     </div>
   );

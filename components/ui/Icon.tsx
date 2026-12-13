@@ -32,6 +32,7 @@ const paths: Record<string, React.ReactNode> = {
   download: (<><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></>),
   link: (<><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>),
   flag: (<><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></>),
+  camera: (<><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>),
 };
 
 export type IconName = keyof typeof paths;

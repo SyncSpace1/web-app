@@ -40,6 +40,8 @@ export interface UserProfile {
   displayNameLower: string;
   email: string;
   photoURL?: string;
+  /** The user picked (or removed) their own picture: don't copy the sign-in provider's photo back in. */
+  customPhoto?: boolean;
   createdAt?: Date;
   defaultVisibility: Visibility;
   defaultReminderMin: number;
