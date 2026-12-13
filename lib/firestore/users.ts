@@ -65,7 +65,9 @@ export async function ensureUserDoc(user: User): Promise<void> {
   if (!d.displayName) patch.displayName = name;
   if (d.displayNameLower !== name.toLowerCase()) patch.displayNameLower = name.toLowerCase();
   if (!d.email && user.email) patch.email = user.email;
-  if (!d.photoURL && user.photoURL && d.customPhoto !== true) patch.photoURL = user.photoURL;
+  // Keep the sign-in (Google) photo current, so friends see it and a retired old link is
+  // replaced. A picture picked in Settings (customPhoto) is never overwritten.
+  if (user.photoURL && d.customPhoto !== true && d.photoURL !== user.photoURL) patch.photoURL = user.photoURL;
   if (!d.defaultVisibility) patch.defaultVisibility = "busy";
   if (typeof d.defaultReminderMin !== "number") patch.defaultReminderMin = 10;
   if (!d.notificationPrefs) patch.notificationPrefs = DEFAULT_NOTIFICATION_PREFS;
