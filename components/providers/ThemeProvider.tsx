@@ -6,7 +6,7 @@ export const THEMES = ["Michael", "Alyesha", "Red"] as const;
 export type ThemeName = (typeof THEMES)[number];
 export const THEME_SWATCHES: Record<ThemeName, string[]> = {
   Michael: ["#F72585", "#112240", "#011627"],
-  Alyesha: ["#90A4AE", "#5C5C5C", "#2E2E2E"],
+  Alyesha: ["#A0B8D9", "#7F9CC7", "#2B4468"],
   Red: ["#BA181B", "#202020", "#111111"],
 };
 

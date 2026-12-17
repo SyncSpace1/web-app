@@ -5,14 +5,12 @@ import { useItemActions } from "@/components/calendar/useItemActions";
 
 export const SHORTCUTS: [string, string][] = [
   ["T", "Jump to today"],
-  ["D", "Day view"],
-  ["X", "3-day view"],
-  ["W", "Week view"],
+  ["D", "Days view, from today"],
   ["M", "Month view"],
   ["← / →", "Previous / next"],
-  ["N", "New event"],
+  ["N", "New item"],
   ["/", "Search"],
-  ["K", "Task list"],
+  ["K", "To-do list"],
   ["H", "Habits"],
   ["I", "Insights dashboard"],
   ["F", "Friends"],
@@ -49,17 +47,14 @@ export function Shortcuts() {
       if ((e.key === "Delete" || e.key === "Backspace") && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (!open || cal.panel.mode !== "details" || cal.panel.editing || open.readOnly || typing(e.target) || document.querySelector("[aria-modal='true']")) return;
         e.preventDefault();
-        (open.item.kind === "task" && !open.item.start ? actions.removeTask(open.item) : actions.remove(open)).then((ok) => ok && cal.setPanel({ mode: "tasks" }));
+        (!open.item.start ? actions.removeTask(open.item) : actions.remove(open)).then((ok) => ok && cal.setPanel({ mode: "tasks" }));
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector("[aria-modal='true']")) return;
       const k = e.key;
       const map: Record<string, () => void> = {
         t: cal.today,
-        d: () => cal.setView("day"),
-        x: () => cal.setView("3day"),
-        "3": () => cal.setView("3day"),
-        w: () => cal.setView("week"),
+        d: () => cal.setView("days"),
         m: () => cal.setView("month"),
         ArrowLeft: () => cal.page(-1),
         ArrowRight: () => cal.page(1),
@@ -75,7 +70,7 @@ export function Shortcuts() {
         n: () => {
           const s = new Date();
           s.setMinutes(s.getMinutes() < 30 ? 30 : 60, 0, 0);
-          cal.setPanel({ mode: "new", draft: { start: s, end: new Date(s.getTime() + 3600_000), allDay: false, groupId: cal.heatGroupId } });
+          cal.setPanel({ mode: "new", draft: { start: s, end: new Date(s.getTime() + 3600_000), allDay: false, groupId: cal.heatGroupId, unscheduled: !cal.heatGroupId } });
         },
         Escape: () => {
           if (cal.panel.mode === "new") cal.setPanel({ mode: "tasks" });

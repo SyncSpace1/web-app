@@ -228,7 +228,8 @@ export async function importGoogleCalendars(
       masters.set(e.id, { id, exdates, overrides: {} });
       seen.add(id);
       const data: Record<string, unknown> = {
-        kind: "event",
+        // No kind: a new one auto-completes by default, and a re-import keeps
+        // what was chosen for it since.
         title: e.summary || "(no title)",
         start: Timestamp.fromDate(s.date),
         end: Timestamp.fromDate(end),

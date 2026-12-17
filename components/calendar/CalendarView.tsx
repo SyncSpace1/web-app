@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
-import { DAY_COUNT, useCalendar, VIEW_LABELS, type View } from "@/components/providers/CalendarProvider";
+import { DayStepper } from "./DayStepper";
+import { useCalendar, viewLabel, VIEWS, type View } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { addDays, fmtDate } from "@/lib/dates";
 import { useOccurrences } from "./useOccurrences";
@@ -25,12 +26,11 @@ const PREVIEW_TEXT: Record<Visibility, string> = {
 import { Avatar, IconButton, Segmented, useUsers } from "@/components/ui/ui";
 import type { Occurrence } from "@/lib/types";
 
-const VIEWS: View[] = ["day", "3day", "week", "month"];
-const KEYS: Record<View, string> = { day: "D", "3day": "X", week: "W", month: "M" };
+const KEYS: Record<View, string> = { days: "D", month: "M" };
 
 function title(view: View, anchor: Date, days: Date[]) {
   if (view === "month") return fmtDate(anchor, { month: "long", year: "numeric" });
-  if (view === "day") return fmtDate(anchor, { weekday: "long", month: "long", day: "numeric" });
+  if (days.length === 1) return fmtDate(anchor, { weekday: "long", month: "long", day: "numeric" });
   const a = days[0];
   const b = days[days.length - 1];
   if (a.getMonth() === b.getMonth()) return `${fmtDate(a, { month: "long" })} ${a.getDate()} – ${b.getDate()}, ${b.getFullYear()}`;
@@ -102,12 +102,13 @@ export function CalendarView() {
             <Icon name="right" />
           </IconButton>
         </div>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-black">{title(view, anchor, range.days.slice(0, view === "month" ? 1 : undefined))}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-black">{title(view, anchor, range.days)}</h1>
         <Segmented
           value={view}
           onChange={cal.setView}
-          options={VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v], title: `${VIEW_LABELS[v]} (${KEYS[v]})` }))}
+          options={VIEWS.map((v) => ({ value: v, label: viewLabel(v, cal.dayCount), title: `${viewLabel(v, cal.dayCount)} (${KEYS[v]})` }))}
         />
+        {view === "days" && <DayStepper value={cal.dayCount} onChange={cal.setDayCount} />}
         <IconButton label="Search (/)" className="!text-on-appbar" onClick={() => cal.setSearchOpen(true)}>
           <Icon name="search" />
         </IconButton>
@@ -176,7 +177,7 @@ export function CalendarView() {
         ) : (
           <TimeGrid
             key={view}
-            count={DAY_COUNT[view]}
+            count={cal.dayCount}
             anchor={anchor}
             onAnchorChange={cal.setAnchor}
             occurrences={shown}
@@ -187,7 +188,7 @@ export function CalendarView() {
         )}
       </div>
       {group && view === "month" && (
-        <div className="border-t border-line px-3 py-1.5 text-xs text-muted">The availability heatmap shows in the day, 3-day and week views.</div>
+        <div className="border-t border-line px-3 py-1.5 text-xs text-muted">The availability heatmap shows in every view but this one.</div>
       )}
     </section>
   );

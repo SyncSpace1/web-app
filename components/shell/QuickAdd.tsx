@@ -22,14 +22,13 @@ export function QuickAdd() {
     };
   }, [open]);
 
-  const newEvent = () => {
+  const newItem = () => {
     const s = new Date();
     s.setMinutes(s.getMinutes() < 30 ? 30 : 60, 0, 0);
-    cal.setPanel({ mode: "new", draft: { start: s, end: new Date(s.getTime() + 3600_000), allDay: false, groupId: cal.heatGroupId } });
+    cal.setPanel({ mode: "new", draft: { start: s, end: new Date(s.getTime() + 3600_000), allDay: false, groupId: cal.heatGroupId, unscheduled: !cal.heatGroupId } });
   };
   const items: { icon: IconName; label: string; hint?: string; run: () => void }[] = [
-    { icon: "calendar", label: "Event", hint: "N", run: newEvent },
-    { icon: "tasks", label: "Task", hint: "K", run: () => (cal.setPanel({ mode: "tasks" }), focusQuick("task")) },
+    { icon: "calendar", label: "Event or to-do", hint: "N", run: newItem },
     { icon: "heat", label: "Habit", hint: "H", run: () => (cal.setPanel({ mode: "habits" }), focusQuick("habit")) },
     { icon: "groups", label: "Group", run: () => (cal.setPanel({ mode: "groups" }), focusQuick("group")) },
     { icon: "friends", label: "Invite a friend", run: () => (cal.setPanel({ mode: "friends" }), focusQuick("friend")) },

@@ -1,5 +1,6 @@
 "use client";
 // My public booking page and the requests people have sent through it.
+import { fmtDate, fmtTime } from "@/lib/dates";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useMe } from "./AuthProvider";
 import { useToast } from "./ToastProvider";
@@ -50,7 +51,7 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
     return subscribeRequests(slug, (list) => {
       setRequests(list);
       const fresh = list.filter((r) => r.status === "pending" && !known.has(r.id));
-      if (!first) for (const r of fresh) toast("New booking request", { body: `${r.name} · ${r.start.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` });
+      if (!first) for (const r of fresh) toast("New booking request", { body: `${r.name} · ${fmtDate(r.start, { dateStyle: "medium" })} ${fmtTime(r.start)}` });
       known = new Set(list.map((r) => r.id));
       first = false;
     });

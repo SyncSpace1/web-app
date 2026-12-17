@@ -178,7 +178,7 @@ export async function publishBookingBusy(p: Pick<BookingPage, "slug" | "ownerUid
   const to = addDays(startOfDay(from), p.maxDaysAhead + 2);
   const data = await fetchRange({ type: "user", uid: p.ownerUid }, from, to);
   const blocks = expandItems(data.items, data.exceptions, from, to)
-    .filter((i) => i.item.kind === "event" && i.item.showAs !== "free" && !i.item.completed)
+    .filter((i) => i.item.showAs !== "free" && !i.item.completed)
     .map((i) => ({ s: i.start, e: i.end }));
   const merged = mergeBlocks(blocks).slice(0, 700);
   await setDoc(

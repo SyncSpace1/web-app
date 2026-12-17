@@ -1,6 +1,7 @@
 // users/{uid}/eventTypes/{name}: the doc id is the type's name, and events point at
 // it through `eventType` (plus a copy of its colour in `color`), as on the phone.
-import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, where, writeBatch, type Unsubscribe } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, query, setDoc, where, writeBatch, type Unsubscribe } from "firebase/firestore";
+import { typeCheckbox } from "../completion";
 import { db } from "../firebase";
 import type { EventType } from "../types";
 import { setTypeColors } from "./typeColors";
@@ -15,6 +16,7 @@ export function subscribeEventTypes(uid: string, cb: (types: EventType[]) => voi
       color: normalizeColor(d.data().color),
       order: typeof d.data().order === "number" ? d.data().order : 1000 + i,
       countsAsBusy: d.data().countsAsBusy !== false, // default on (SPEC §3.2)
+      checkbox: typeCheckbox(d.data()),
     }));
     types.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
     setTypeColors(types);
@@ -45,9 +47,10 @@ export async function createEventType(uid: string, name: string, color: string):
   return id;
 }
 
-/** Changes colour and/or "counts as busy". A new colour is copied onto the type's events. */
-export async function updateEventType(uid: string, id: string, patch: Partial<Pick<EventType, "color" | "countsAsBusy">>): Promise<void> {
-  await setDoc(doc(col(uid), id), patch, { merge: true });
+/** Changes colour, "counts as busy" and/or the checkbox new items start with (undefined = my default). A new colour is copied onto the type's events. */
+export async function updateEventType(uid: string, id: string, patch: Partial<Pick<EventType, "color" | "countsAsBusy" | "checkbox">>): Promise<void> {
+  const box = "checkbox" in patch ? { checkbox: patch.checkbox ?? deleteField(), autoComplete: deleteField() } : {};
+  await setDoc(doc(col(uid), id), { ...patch, ...box }, { merge: true });
   if (patch.color) await rewriteEvents(uid, id, { color: patch.color });
 }
 
@@ -56,7 +59,7 @@ export async function renameEventType(uid: string, type: EventType, newName: str
   const id = cleanTypeName(newName);
   if (!id || id === type.id) return type.id;
   if ((await getDoc(doc(col(uid), id))).exists()) throw new Error(`You already have a type called "${id}".`);
-  await setDoc(doc(col(uid), id), { name: id, color: type.color, countsAsBusy: type.countsAsBusy });
+  await setDoc(doc(col(uid), id), { name: id, color: type.color, countsAsBusy: type.countsAsBusy, ...(type.checkbox ? { checkbox: type.checkbox } : {}) });
   await rewriteEvents(uid, type.id, { eventType: id });
   await deleteDoc(doc(col(uid), type.id));
   return id;

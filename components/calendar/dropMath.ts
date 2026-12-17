@@ -1,5 +1,6 @@
 // Shared by the drag preview and the drop handler, so what you see is what you get.
 import { addDays, atMinutes, snapMinutes, startOfDay, minutesOfDay } from "@/lib/dates";
+import { lengthMin } from "@/lib/completion";
 import type { DragPayload, Hover } from "@/components/providers/DragProvider";
 
 export interface DropRange {
@@ -35,7 +36,7 @@ export function dropRange(p: DragPayload, h: Hover): DropRange | null {
   }
   // Timed slot.
   if (p.type === "task") {
-    const dur = p.task.durationMin ?? 30;
+    const dur = lengthMin(p.task);
     const s = atMinutes(h.day, Math.min(snapMinutes(h.minutes - 7), 1440 - 15));
     return { start: s, end: new Date(s.getTime() + dur * 60_000), allDay: false };
   }

@@ -1,5 +1,5 @@
 "use client";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useData } from "@/components/providers/DataProvider";
@@ -7,12 +7,15 @@ import { useCalendar, type Draft } from "@/components/providers/CalendarProvider
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { createEventType, DEFAULT_TYPE_COLOR, TYPE_PALETTE } from "@/lib/firestore/eventTypes";
 import { ColorPicker } from "@/components/ui/ColorPicker";
-import { addDays, fromDateInput, fromLocalInput, instantFromWall, localTimeZone, startOfDay, timeZoneList, toDateInput, toLocalInput, tzShortName, wallInZone } from "@/lib/dates";
+import { addDays, atMinutes, minutesOfDay, fromDateInput, fmtDate, fmtTime, instantFromWall, localTimeZone, startOfDay, timeZoneList, toDateInput, tzShortName, wallInZone } from "@/lib/dates";
 import { describeRRule, firstOnOrAfter, formCanShow, MONTH_NAMES, ordinalName, recurrencePresets, rruleToSpec, sameRule, specToRRule, WEEKDAY_NAMES, WEEKDAYS, type NthWhat, type RecurrenceSpec, type WeekdayCode } from "@/lib/recurrence";
 import { Avatar, Button, Field, PanelHeader, Segmented, Toggle, useUsers } from "@/components/ui/ui";
 import { Select } from "@/components/ui/Select";
+import { PRIORITY_LABELS } from "@/components/ui/Priority";
 import { RichTextEditor } from "@/components/ui/RichText";
-import type { Item, Occurrence, ShowAs } from "@/lib/types";
+import { TimeInput } from "@/components/ui/TimeInput";
+import { CHECKBOX_HINTS, CHECKBOX_LABELS, CHECKBOXES, checkboxFields, checkboxOf } from "@/lib/completion";
+import type { Checkbox, Item, Occurrence, ShowAs } from "@/lib/types";
 import type { Scope } from "@/lib/firestore/items";
 
 const REMINDER_OPTIONS: { value: string; label: string }[] = [
@@ -31,7 +34,7 @@ const REMINDER_OPTIONS: { value: string; label: string }[] = [
 type ShowAsChoice = "" | ShowAs;
 
 interface Props {
-  /** Editing an existing occurrence (or an unscheduled task); null when creating. */
+  /** Editing an existing occurrence (or an item with no time); null when creating. */
   occ: Occurrence | null;
   draft?: Draft;
   onDone: (savedOcc?: Occurrence | null) => void;
@@ -60,16 +63,17 @@ export function EventEditor({ occ, draft, onDone }: Props) {
 
   const initialStart = occ ? occ.start : draft!.start;
   const initialEnd = occ ? occ.end : draft!.end;
-  const unscheduledTask = !!item && item.kind === "task" && !item.start;
+  const unscheduledTask = !!item && !item.start;
   const local = localTimeZone();
   const initialTz = seed?.timeZone && !(seed.allDay ?? draft?.allDay) ? seed.timeZone : local;
 
-  const [kind, setKind] = useState<"event" | "task">(seed?.kind ?? draft?.kind ?? "event");
+  /** The checkbox picked by hand or already saved; null follows the type's setting, then mine. */
+  const [boxPick, setBoxPick] = useState<Checkbox | null>(seed ? checkboxOf(seed) : null);
   const [title, setTitle] = useState(seed?.title ?? "");
   const [description, setDescription] = useState(seed?.description ?? "");
   const [location, setLocation] = useState(seed?.location ?? "");
   const [allDay, setAllDay] = useState(seed?.allDay ?? draft?.allDay ?? false);
-  const [scheduled, setScheduled] = useState(!unscheduledTask);
+  const [onCalendar, setOnCalendar] = useState(!unscheduledTask && !(isNew && draft?.unscheduled));
   // Date fields hold the wall clock of `tz` (the zone the event happens in).
   const [tz, setTz] = useState(initialTz);
   const [start, setStart] = useState<Date>(unscheduledTask ? nextHalfHour() : wallInZone(initialStart, initialTz));
@@ -95,21 +99,36 @@ export function EventEditor({ occ, draft, onDone }: Props) {
     titleRef.current?.focus();
   }, []);
 
+  const isGroup = target !== "me";
+  // Group and shared events always have a time, and one day of a repeating item can't lose its own.
+  const mustSchedule = isGroup || wasShared || !!occ?.series.rrule;
+  const scheduled = mustSchedule || onCalendar;
+  const canShare = !isGroup && scheduled && friends.length > 0 && iOwnIt;
+  const sharing = !isGroup && scheduled && (canShare ? sharedWith.length > 0 : wasShared);
+  // Without a time nothing can pass, so it waits for a tick. With other people in it, a tick
+  // would count for everyone, so it has no checkbox to choose.
+  const othersInIt = isGroup || sharing;
+  const typeBox = eventTypes.find((t) => t.id === typeId)?.checkbox;
+  const checkbox: Checkbox = othersInIt ? "auto" : !scheduled ? "self" : (boxPick ?? typeBox ?? profile.defaultCheckbox ?? "auto");
+  const { kind } = checkboxFields(checkbox);
+
   // Keep the highlighted range on the calendar in step with the form.
   useEffect(() => {
-    if (isNew && scheduled) setDraft({ start: allDay ? start : instantFromWall(start, tz), end: allDay ? end : instantFromWall(end, tz), allDay, groupId: target === "me" ? null : target, kind });
+    if (!isNew) return;
+    if (!scheduled) setDraft(null);
+    else setDraft({ start: allDay ? start : instantFromWall(start, tz), end: allDay ? end : instantFromWall(end, tz), allDay, groupId: target === "me" ? null : target, kind });
   }, [isNew, scheduled, start, end, allDay, tz, target, kind, setDraft]);
-
-  const isGroup = target !== "me";
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- groups only hold events
-    if (isGroup && kind === "task") setKind("event");
-  }, [isGroup, kind]);
 
   const allDayEndInclusive = useMemo(() => addDays(end, -1), [end]);
   const invalid = scheduled && end <= start;
-  const canShare = !isGroup && kind === "event" && scheduled && friends.length > 0 && iOwnIt;
-  const sharing = !isGroup && kind === "event" && scheduled && (canShare ? sharedWith.length > 0 : wasShared);
+
+  /** Moves the start (keeping the length) or the end to another day or time of day. */
+  const setWhen = (which: "start" | "end", day: Date, min: number) => {
+    const d = atMinutes(day, min);
+    if (which === "end") return setEnd(d);
+    setStart(d);
+    setEnd(new Date(d.getTime() + (end.getTime() - start.getTime())));
+  };
 
   const save = async () => {
     if (!title.trim() || invalid) return;
@@ -126,7 +145,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       from = first;
     }
     const data: Partial<Item> = {
-      kind,
+      ...checkboxFields(checkbox),
       title: title.trim(),
       description: description.trim() || undefined,
       location: location.trim() || undefined,
@@ -138,17 +157,19 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       rrule: repeat,
       reminders: reminder === "default" ? undefined : reminder === "none" ? [] : [Number(reminder)],
       showAs: showAs || undefined,
+      priority,
       // Non-owners can't change who is in a shared event, so leave the list alone for them.
       ...(canShare || !wasShared ? { sharedWith: canShare ? sharedWith.filter((u) => friends.some((f) => f.uid === u)) : [] } : {}),
     };
-    if (kind === "task") {
+    if (checkbox === "self") {
       data.durationMin = scheduled ? Math.max(5, Math.round((end.getTime() - start.getTime()) / 60_000)) : durationMin;
       if (allDay && scheduled) data.durationMin = durationMin;
       data.dueDate = dueDate;
-      data.priority = priority;
-      if (isNew) data.completed = false;
     }
-    if (isNew) data.exdates = [];
+    if (isNew) {
+      data.completed = false;
+      data.exdates = [];
+    }
     const scope: Scope = isGroup ? { type: "group", gid: target } : sharing ? { type: "shared", uid: user.uid } : { type: "user", uid: user.uid };
     const ok = await actions.save(occ, data, scope);
     setSaving(false);
@@ -161,8 +182,6 @@ export function EventEditor({ occ, draft, onDone }: Props) {
     setTypeId(id);
     setNewType(null);
   };
-
-  const heading = isNew ? (kind === "task" ? "New task" : "New event") : `Edit ${kind}`;
 
   return (
     <form
@@ -183,38 +202,45 @@ export function EventEditor({ occ, draft, onDone }: Props) {
         }
       }}
     >
-      <PanelHeader title={heading} subtitle={!isNew ? item?.title : undefined} onClose={() => onDone(occ)} />
+      <PanelHeader title={isNew ? "New item" : "Edit item"} subtitle={!isNew ? item?.title : undefined} onClose={() => onDone(occ)} />
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
         <Group>
-          {!isGroup && (
-            <Segmented
-              value={kind}
-              onChange={setKind}
-              options={[
-                { value: "event", label: "Event" },
-                { value: "task", label: "Task" },
-              ]}
-            />
-          )}
           <input
             ref={titleRef}
             className="ss-input !py-2.5 !text-lg !font-extrabold"
-            placeholder={kind === "task" ? "What needs doing?" : "What's happening?"}
+            placeholder="What's happening, or what needs doing?"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             aria-label="Title"
             required
           />
+          <div className="flex flex-wrap gap-1.5">
+            {scheduled ? (
+              <FormChip icon="clock" on label={whenLabel(start, end, allDay)} onRemove={mustSchedule ? undefined : () => setOnCalendar(false)} removeLabel="Remove the time" />
+            ) : (
+              <FormChip icon="clock" label="Add time" title="Put it on the calendar" onClick={() => setOnCalendar(true)} />
+            )}
+            {checkbox === "self" &&
+              (dueDate ? (
+                <FormChip icon="flag" on label={`Due ${fmtDate(dueDate, { weekday: "short", month: "short", day: "numeric" })}`} onRemove={() => setDueDate(null)} removeLabel="Remove the due date" />
+              ) : (
+                <FormChip icon="flag" label="Due date" title="Set the day it must be done by" onClick={() => setDueDate(startOfDay(new Date()))} />
+              ))}
+            {!othersInIt && (
+              <FormChip
+                icon={checkbox === "none" ? "minus" : checkbox === "self" ? "check" : "repeat"}
+                label={CHECKBOX_LABELS[checkbox]}
+                title={scheduled ? "Click to change how it gets ticked off" : "With no time, it waits for you to tick it"}
+                onClick={scheduled ? () => setBoxPick(CHECKBOXES[(CHECKBOXES.indexOf(checkbox) + 1) % CHECKBOXES.length]) : undefined}
+              />
+            )}
+          </div>
+          <p className="text-[11px] text-muted" aria-live="polite">
+            {othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
+          </p>
         </Group>
 
-        <Group title="When">
-          {kind === "task" && (
-            <div className="flex items-center justify-between rounded-[8px] bg-bg px-3 py-2">
-              <span className="text-sm font-bold">On the calendar</span>
-              <Toggle checked={scheduled} onChange={setScheduled} label="Schedule this task" />
-            </div>
-          )}
-
+        <Group>
           {scheduled ? (
             <div className="space-y-3 rounded-[8px] bg-bg p-3">
               <div className="flex items-center justify-between">
@@ -268,31 +294,34 @@ export function EventEditor({ occ, draft, onDone }: Props) {
               ) : (
                 <div className="grid grid-cols-1 gap-2">
                   <Field label="Starts">
-                    <input
-                      type="datetime-local"
-                      className="ss-input"
-                      step={300}
-                      value={toLocalInput(start)}
-                      onChange={(e) => {
-                        const d = fromLocalInput(e.target.value);
-                        if (!d) return;
-                        const len = end.getTime() - start.getTime();
-                        setStart(d);
-                        setEnd(new Date(d.getTime() + len));
-                      }}
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="date"
+                        className="ss-input min-w-0 flex-1"
+                        aria-label="Start day"
+                        value={toDateInput(start)}
+                        onChange={(e) => {
+                          const d = fromDateInput(e.target.value);
+                          if (d) setWhen("start", d, minutesOfDay(start));
+                        }}
+                      />
+                      <TimeInput className="w-28" label="Start time" value={minutesOfDay(start)} onChange={(m) => setWhen("start", startOfDay(start), m)} />
+                    </div>
                   </Field>
                   <Field label="Ends">
-                    <input
-                      type="datetime-local"
-                      className={`ss-input ${invalid ? "!border-danger" : ""}`}
-                      step={300}
-                      value={toLocalInput(end)}
-                      onChange={(e) => {
-                        const d = fromLocalInput(e.target.value);
-                        if (d) setEnd(d);
-                      }}
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="date"
+                        className={`ss-input min-w-0 flex-1 ${invalid ? "!border-danger" : ""}`}
+                        aria-label="End day"
+                        value={toDateInput(end)}
+                        onChange={(e) => {
+                          const d = fromDateInput(e.target.value);
+                          if (d) setWhen("end", d, minutesOfDay(end));
+                        }}
+                      />
+                      <TimeInput className="w-28" label="End time" invalid={invalid} value={minutesOfDay(end)} onChange={(m) => setWhen("end", startOfDay(end), m)} />
+                    </div>
                   </Field>
                   {invalid && <p className="text-xs font-bold text-danger">The end needs to be after the start.</p>}
                   <Field label="Time zone">
@@ -325,21 +354,22 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             </Field>
           )}
 
-          {kind === "task" && (
-            <div className="grid grid-cols-2 gap-2">
+          <div className={checkbox === "self" && dueDate ? "grid grid-cols-2 gap-2" : ""}>
+            {checkbox === "self" && dueDate && (
               <Field label="Due">
-                <input type="date" className="ss-input" value={dueDate ? toDateInput(dueDate) : ""} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
+                <input type="date" className="ss-input" value={toDateInput(dueDate)} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
               </Field>
-              <Field label="Priority">
-                <select className="ss-input" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
-                  <option value={0}>None</option>
-                  <option value={1}>Low</option>
-                  <option value={2}>Medium</option>
-                  <option value={3}>High</option>
-                </select>
-              </Field>
-            </div>
-          )}
+            )}
+            <Field label="Priority">
+              <select className="ss-input" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
+                {PRIORITY_LABELS.map((label, i) => (
+                  <option key={label} value={i}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
         </Group>
 
         <Group title="Details">
@@ -472,14 +502,48 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   );
 }
 
-function fmtLocal(d: Date) {
-  return new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(d);
+const fmtLocal = (d: Date) => `${fmtDate(d, { weekday: "short" })} ${fmtTime(d)}`;
+
+/** "Fri, Dec 18, 3:00 PM – 4:00 PM", as short as it can be. */
+function whenLabel(start: Date, end: Date, allDay: boolean) {
+  const day = (d: Date) => fmtDate(d, { weekday: "short", month: "short", day: "numeric" });
+  const last = allDay ? addDays(end, -1) : end;
+  const oneDay = toDateInput(start) === toDateInput(last);
+  if (allDay) return oneDay ? day(start) : `${day(start)} – ${day(last)}`;
+  return `${day(start)}, ${fmtTime(start)} – ${oneDay ? "" : `${day(end)}, `}${fmtTime(end)}`;
 }
 
 function nextHalfHour() {
   const d = new Date();
   d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0);
   return d;
+}
+
+/** One choice under the title. With `onRemove` it shows a set value and a ✕; without `onClick` it is fixed. */
+function FormChip({ icon, label, title, on = false, onClick, onRemove, removeLabel }: { icon: IconName; label: string; title?: string; on?: boolean; onClick?: () => void; onRemove?: () => void; removeLabel?: string }) {
+  const look = `inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ring-1 ${on ? "bg-accent/15 text-accent ring-accent" : "ring-line"}`;
+  const body = (
+    <>
+      <Icon name={icon} size={13} className="shrink-0" />
+      {label}
+    </>
+  );
+  if (onClick)
+    return (
+      <button type="button" title={title} onClick={onClick} className={`${look} transition hover:ring-accent`}>
+        {body}
+      </button>
+    );
+  return (
+    <span title={title} className={look}>
+      {body}
+      {onRemove && (
+        <button type="button" aria-label={removeLabel} title={removeLabel} onClick={onRemove} className="-mr-1.5 rounded-full p-1 hover:bg-accent/20">
+          <Icon name="close" size={11} strokeWidth={3} />
+        </button>
+      )}
+    </span>
+  );
 }
 
 function TypeChip({ active, color, label, onClick }: { active: boolean; color: string; label: string; onClick: () => void }) {

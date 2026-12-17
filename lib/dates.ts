@@ -83,21 +83,44 @@ export function localTimeZone(): string {
   }
 }
 
-const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const hourFmt = new Intl.DateTimeFormat(undefined, { hour: "numeric" });
+const locale12 = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 ?? false;
+let hour12 = locale12;
+const timeFmts = [false, true].map((h12) => new Intl.DateTimeFormat(undefined, h12 ? { hour: "numeric", minute: "2-digit", hour12: true } : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
+const hourFmt12 = new Intl.DateTimeFormat(undefined, { hour: "numeric", hour12: true });
 
+/** The time format picked in Settings; unset follows the browser. Set by AuthProvider before anything renders. */
+export function setTimeFormat(f: "12" | "24" | undefined): void {
+  hour12 = f ? f === "12" : locale12;
+}
+
+/** "3:05 PM" or "15:05". */
 export function fmtTime(d: Date): string {
-  return timeFmt.format(d);
+  return timeFmts[hour12 ? 1 : 0].format(d);
 }
 
-/** 24-hour "HH:mm", used on event tiles like the phone. */
-export function fmtHm(d: Date): string {
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
+/** An hour on the calendar's side: "3 PM" or "15:00". */
 export function fmtHour(h: number): string {
-  return hourFmt.format(new Date(2000, 0, 1, h));
+  return hour12 ? hourFmt12.format(new Date(2000, 0, 1, h)) : `${String(h).padStart(2, "0")}:00`;
 }
+
+/**
+ * A typed time as minutes since midnight, or null if it isn't one: "9", "9:05", "905", "9.30 pm",
+ * "21:30". With no am/pm on the 12-hour clock, it stays in the half of the day `near` is in.
+ */
+export function parseTimeText(text: string, near: number): number | null {
+  const m = /^\s*(\d{1,2})(?:\s*[:.h]?\s*(\d{2}))?\s*([ap])?\.?\s*(?:m\.?)?\s*$/i.exec(text);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? 0);
+  const half = m[3]?.toLowerCase();
+  if (h > 23 || min > 59 || (half && (h < 1 || h > 12))) return null;
+  if (half) h = (h % 12) + (half === "p" ? 12 : 0);
+  else if (hour12 && h >= 1 && h <= 12) h = (h % 12) + (near >= 720 ? 12 : 0);
+  return h * 60 + min;
+}
+
+/** Minutes since midnight as a time, for pickers. */
+export const fmtMinutes = (min: number): string => fmtTime(new Date(2000, 0, 1, 0, min));
 
 export function fmtRange(s: Date, e: Date, allDay = false): string {
   if (allDay) {

@@ -1,17 +1,20 @@
 "use client";
-// Infinite, horizontally scrolling time grid for the day / 3-day / week views.
+// Infinite, horizontally scrolling time grid for the N days view.
 // Every day is an integer index from `base`, so there's no list to grow: only the visible
 // days plus a buffer are rendered, columns are viewport width ÷ day count, and scrolling
 // snaps to day boundaries. The first visible day is reported back as the calendar anchor.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { addDays, atMinutes, DAY, dayKey, fmtDate, fmtHm, fmtHour, fmtTime, minutesOfDay, parseDayKey, sameDay, snapMinutes, startOfDay } from "@/lib/dates";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { addDays, atMinutes, DAY, dayKey, fmtDate, fmtHour, fmtTime, minutesOfDay, parseDayKey, sameDay, snapMinutes, startOfDay } from "@/lib/dates";
 import type { Occurrence } from "@/lib/types";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDrag } from "@/components/providers/DragProvider";
 import { dropRange } from "./dropMath";
+import { canTick, isDone } from "@/lib/completion";
 import { layoutDay } from "./layout";
+import { usePeek } from "./Peek";
 import { heatSlotsFor, HEAT_SLOT_MIN, type MemberBusy } from "./useHeatmap";
 import { Icon } from "@/components/ui/Icon";
+import { PriorityBadge } from "@/components/ui/Priority";
 import { SharedFaces } from "@/components/ui/ui";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useItemActions } from "./useItemActions";
@@ -19,7 +22,7 @@ import { useItemActions } from "./useItemActions";
 export const HOUR_PX = 60; // same as the phone
 const DAY_PX = HOUR_PX * 24;
 const minToPx = (m: number) => (m / 60) * HOUR_PX;
-const GUTTER = 56;
+const GUTTER = 66;
 const HEADER_H = 60;
 /** Virtual strip length in days (~±5.5 years around `base`); re-centred when you get near an end. */
 const TOTAL = 4000;
@@ -51,7 +54,7 @@ const indexOf = (base: Date, d: Date) => Math.round((startOfDay(d).getTime() - b
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onOpen, loading }: Props) {
-  const { draft, setPanel, heatGroupId, setAnchor, setView, panel } = useCalendar();
+  const { draft, setPanel, heatGroupId, openDay, panel } = useCalendar();
   const { drag, refresh } = useDrag();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -69,7 +72,8 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
   const didInitY = useRef(false);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000);
+    // Often enough that the time shown turns over soon after the minute does.
+    const t = setInterval(() => setNow((prev) => (fmtTime(prev) === fmtTime(new Date()) ? prev : new Date())), 5_000);
     return () => clearInterval(t);
   }, []);
 
@@ -295,14 +299,6 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
     if (Math.abs(el.scrollLeft - idx * colW) > 1) el.scrollTo({ left: idx * colW, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [dragging, colW]);
 
-  const openDay = useCallback(
-    (d: Date) => {
-      setAnchor(d);
-      setView("day");
-    },
-    [setAnchor, setView],
-  );
-
   const preview = drag && drag.hover?.type === "slot" ? dropRange(drag.payload, drag.hover) : null;
   const draggingKey = drag && drag.payload.type !== "task" ? drag.payload.occ.key : null;
   /** The event open in the side panel: ringed and lifted, the rest dimmed. */
@@ -334,7 +330,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     style={colStyle(i)}
                     onClick={() => openDay(d)}
                     className="group flex flex-col items-center justify-center hover:bg-raised/50"
-                    title="Open day view"
+                    title="Start on this day"
                   >
                     <span className={`text-[11px] font-bold uppercase tracking-wider ${isToday ? "text-accent" : "text-muted"}`}>
                       {fmtDate(d, { weekday: "short" })}
@@ -388,11 +384,18 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
           <div className="flex">
             <div className="sticky left-0 z-30 shrink-0 bg-bg" style={{ width: GUTTER, height: DAY_PX }}>
               <div className="relative h-full">
-                {Array.from({ length: 23 }, (_, h) => (
-                  <div key={h} className="absolute right-2 -translate-y-1/2 text-[11px] font-semibold text-muted" style={{ top: minToPx((h + 1) * 60) }}>
-                    {fmtHour(h + 1)}
+                {Array.from({ length: 23 }, (_, h) => h + 1).map((h) => (
+                  <div key={h} className="absolute right-2 -translate-y-1/2 text-[11px] font-semibold text-muted" style={{ top: minToPx(h * 60) }}>
+                    {fmtHour(h)}
                   </div>
                 ))}
+                {/* A solid pill over the hour labels, as on the phone. */}
+                <div
+                  className="absolute inset-x-0.5 flex h-5 -translate-y-1/2 items-center justify-center whitespace-nowrap rounded-full bg-now text-[11px] font-extrabold tabular-nums"
+                  style={{ top: minToPx(minutesOfDay(now)), color: "var(--on-now)" }}
+                >
+                  {fmtTime(now)}
+                </div>
               </div>
             </div>
             <div className="relative" style={{ width: stripW, height: DAY_PX }}>
@@ -526,13 +529,14 @@ function textColorFor(hex: string): string {
 }
 
 function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<typeof layoutDay>[number]; onOpen: (o: Occurrence) => void; dragging: boolean; selected: boolean; dimmed: boolean }) {
-  const { arm } = useDrag();
+  const { arm, drag } = useDrag();
   const o = p.occ;
+  const peek = usePeek(o, p.behind && !drag);
   const short = p.height < 40;
-  const isTask = o.item.kind === "task";
   const friend = o.owner === "friend";
-  // Overlapping events cascade: each later lane is indented a little and drawn on top, and
-  // hovering one lifts it to the front (see .ss-event in globals.css). Tiles stop short of the
+  // Overlapping events cascade: each later lane is indented a little and drawn on top. Hovering
+  // never reorders them; one that is partly covered shows its details beside the day (Peek.tsx).
+  // Tiles stop short of the
   // column's right edge when the pointer nears it beside them (.ss-event-edge), leaving a strip to drag out a new event.
   const step = p.cols > 1 ? Math.min(24, 60 / (p.cols - 1)) : 0;
   const stacked = p.cols > 1;
@@ -545,8 +549,11 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
         if (e.key === "Enter") onOpen(o);
       }}
       onClick={() => o.readOnly && onOpen(o)}
+      onPointerEnter={peek.onPointerEnter}
+      onPointerLeave={peek.onPointerLeave}
       onPointerDown={(e) => {
         e.stopPropagation();
+        peek.hide();
         if (o.readOnly) return;
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
         const grabOffsetMin = ((e.clientY - rect.top) / HOUR_PX) * 60;
@@ -555,28 +562,29 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
       aria-current={selected || undefined}
       className={`ss-event group absolute overflow-hidden rounded-[6px] text-left ${stacked ? "ss-event-stacked" : ""} ${selected ? "ss-event-selected" : ""} ${dimmed ? "ss-event-dim" : ""} ${
         o.readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
-      } ${dragging ? "opacity-30" : ""} ${o.item.completed ? "opacity-60" : ""}`}
+      } ${dragging ? "opacity-30" : ""} ${doneLook(o)}`}
       style={{
         top: minToPx(p.top) + 1,
         height: Math.max(minToPx(p.height) - 2, 16),
         left: `calc(${p.col} * min(${step}%, 44px) + 2px)`,
-        // Shorter events above longer ones; kept under the now line (z-20).
+        // Later starts above earlier ones; kept under the now line (z-20).
         ["--z" as string]: 10 + Math.min(p.layer, 9),
         ...tileStyle(o),
       }}
     >
       <div className={`flex h-full ${short ? "items-center gap-1 px-1.5" : "flex-col px-1.5 py-1"}`}>
         <div className="flex min-w-0 items-center gap-1">
-          {isTask && <TaskDot occ={o} />}
+          {canTick(o) && <TaskDot occ={o} />}
           {o.readOnly && !friend && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
           {o.series.rrule && <Icon name="repeat" size={10} className="shrink-0 opacity-70" />}
           <span className={`min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
           {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
+          <PriorityBadge priority={o.item.priority} size={10} />
           <OthersFaces occ={o} size={15} />
         </div>
         <span className={`truncate text-[11px] opacity-75 ${short ? "shrink-0" : "mt-0.5"}`}>
-          {fmtHm(o.start)}
-          {!short && ` – ${fmtHm(o.end)}`}
+          {fmtTime(o.start)}
+          {!short && ` – ${fmtTime(o.end)}`}
           {!short && o.item.location ? ` · ${o.item.location}` : ""}
         </span>
       </div>
@@ -585,21 +593,25 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
           className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100"
           onPointerDown={(e) => {
             e.stopPropagation();
-            arm({ type: "resize", occ: o }, e);
+            arm({ type: "resize", occ: o }, e, () => onOpen(o));
           }}
         >
           <div className="mx-auto mt-0.5 h-1 w-6 rounded-full bg-black/30" />
         </div>
       )}
+      {peek.card}
     </div>
   );
 }
 
-/** Checkbox on a task tile: click it to mark the task done (or not done) without opening it. */
+/** Faded once done; less so for one that ticked itself off, which is most of the past. */
+export const doneLook = (o: Occurrence) => (o.item.completed ? "opacity-60" : canTick(o) && isDone(o) ? "opacity-75" : "");
+
+/** Checkbox on a tile: click it to mark the item done (or not done) without opening it. */
 export function TaskDot({ occ }: { occ: Occurrence }) {
   const actions = useItemActions();
-  const done = occ.item.completed;
-  const canToggle = !occ.readOnly && occ.owner === "me";
+  const done = isDone(occ);
+  const canToggle = canTick(occ);
   return (
     <span
       role={canToggle ? "checkbox" : undefined}
@@ -645,12 +657,13 @@ function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence;
         arm({ type: "month-move", occ, grabDayOffset }, e, () => onOpen(occ));
       }}
       onClick={() => occ.readOnly && onOpen(occ)}
-      className={`flex cursor-pointer items-center gap-1 truncate rounded-[6px] px-1.5 py-0.5 text-[11px] font-extrabold transition-[box-shadow,opacity] duration-200 ease-out ${selected ? "ring-2 ring-text ring-offset-1 ring-offset-bg" : ""} ${dragging ? "opacity-30" : ""} ${occ.item.completed ? "line-through opacity-60" : ""}`}
+      className={`flex cursor-pointer items-center gap-1 truncate rounded-[6px] px-1.5 py-0.5 text-[11px] font-extrabold transition-[box-shadow,opacity] duration-200 ease-out ${selected ? "ring-2 ring-text ring-offset-1 ring-offset-bg" : ""} ${dragging ? "opacity-30" : ""} ${doneLook(occ)} ${occ.item.completed ? "line-through" : ""}`}
       style={tileStyle(occ)}
     >
-      {occ.item.kind === "task" && <TaskDot occ={occ} />}
+      {canTick(occ) && <TaskDot occ={occ} />}
       {continues && "← "}
       <span className="truncate">{occ.item.title}</span>
+      <PriorityBadge priority={occ.item.priority} size={9} />
       <OthersFaces occ={occ} size={13} />
     </div>
   );

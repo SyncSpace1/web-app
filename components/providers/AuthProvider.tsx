@@ -1,5 +1,6 @@
 "use client";
 // Typed auth context (replaces the untyped UserProvider).
+import { setTimeFormat } from "@/lib/dates";
 import { createContext, useContext, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase";
@@ -32,7 +33,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         console.warn("[SyncSpace] could not create user doc", e);
       }
-      unsubProfile = subscribeProfile(user.uid, (profile) => setState({ user, profile, loading: false }));
+      unsubProfile = subscribeProfile(user.uid, (profile) => {
+        setTimeFormat(profile.timeFormat);
+        setState({ user, profile, loading: false });
+      });
     });
     return () => {
       unsub();

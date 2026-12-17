@@ -16,6 +16,7 @@ import { useMe } from "@/components/providers/AuthProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { addDays, startOfDay } from "@/lib/dates";
+import { autoCompletes, checkboxOf, isDone, lengthMin } from "@/lib/completion";
 import { sameRule } from "@/lib/recurrence";
 import type { Item, Occurrence } from "@/lib/types";
 
@@ -32,7 +33,8 @@ const current = (occ: Occurrence) => ({
   title: occ.item.title,
   description: occ.item.description,
   location: occ.item.location,
-  completed: occ.item.completed || undefined,
+  completed: occ.item.completed || (occ.item.keptOpen ? false : undefined),
+  priority: occ.item.priority,
 });
 
 export function useItemActions() {
@@ -101,13 +103,13 @@ export function useItemActions() {
 
   const scheduleTask = useCallback(
     async (task: Item, start: Date, allDay: boolean) => {
-      const end = allDay ? addDays(startOfDay(start), 1) : new Date(start.getTime() + (task.durationMin ?? 30) * 60_000);
+      const end = allDay ? addDays(startOfDay(start), 1) : new Date(start.getTime() + lengthMin(task) * 60_000);
       const s = allDay ? startOfDay(start) : start;
       const ok = await guard(() => updateItem({ type: "user", uid: user.uid }, task, { start: s, end, allDay }));
       if (ok)
         toast("Scheduled", {
           body: task.title,
-          action: { label: "Undo", run: () => guard(() => updateItem({ type: "user", uid: user.uid }, { ...task, start: s, end }, { start: null, end: null, allDay: false })) },
+          action: { label: "Undo", run: () => guard(() => updateItem({ type: "user", uid: user.uid }, { ...task, start: s, end }, { start: task.start, end: task.end, allDay: task.allDay })) },
         });
     },
     [guard, toast, user.uid],
@@ -117,7 +119,7 @@ export function useItemActions() {
     async (occ: Occurrence) => {
       // Any event of mine can go to the to-do list (it becomes a to-do), the same as on the phone.
       if (occ.owner !== "me" || occ.readOnly) {
-        toast("Only your own events and tasks can go to the task list.");
+        toast("Only your own items can go to the to-do list.");
         return;
       }
       if (occ.series.rrule) {
@@ -128,7 +130,7 @@ export function useItemActions() {
       const durationMin = Math.max(15, Math.round((occ.end.getTime() - occ.start.getTime()) / 60_000));
       const ok = await guard(() => updateItem({ type: "user", uid: user.uid }, series, { kind: "task", start: null, end: null, allDay: false, durationMin: occ.item.allDay ? series.durationMin ?? 30 : durationMin }));
       if (ok)
-        toast("Back on your task list", {
+        toast("Back on your to-do list", {
           body: occ.item.title,
           action: { label: "Undo", run: () => guard(() => updateItem({ type: "user", uid: user.uid }, { ...series, kind: "task", start: null, end: null }, { kind: series.kind, start: series.start, end: series.end, allDay: series.allDay })) },
         });
@@ -144,16 +146,48 @@ export function useItemActions() {
         if (occ.occurrenceKey && occ.series.rrule) {
           return guard(() => updateOccurrence(scope, occ.series, occ.occurrenceKey!, occ.originalStart!, { completed }, current(occ)));
         }
+        // It ticked itself off: leaving it open means it now waits for a tick.
+        if (!completed && !occ.item.completed && autoCompletes(occ.item) && isDone(occ)) {
+          const ok = await guard(() => updateItem(scope, occ.series, { kind: "task" }));
+          if (ok)
+            toast("Marked as not done", {
+              body: "It stays open until you tick it now.",
+              action: { label: "Undo", run: () => guard(() => updateItem(scope, { ...occ.series, kind: "task" }, { kind: "event" })) },
+            });
+          return ok;
+        }
         return guard(() => updateItem(scope, occ.series, { completed, completedAt: completed ? new Date() : null }));
       }
       const task = occOrTask;
       const ok = await guard(() => updateItem({ type: "user", uid: user.uid }, task, { completed, completedAt: completed ? new Date() : null }));
       if (ok && completed)
-        toast("Nice! Task done 🎉", {
+        toast("Nice! Done 🎉", {
           body: task.title,
           action: { label: "Undo", run: () => guard(() => updateItem({ type: "user", uid: user.uid }, { ...task, completed: true }, { completed: false, completedAt: null })) },
         });
       return ok;
+    },
+    [guard, toast, user.uid],
+  );
+
+  /** Moves an overdue item to a new time, or a new due day if it has no time. Keeps its length. */
+  const reschedule = useCallback(
+    async (occ: Occurrence, start: Date) => {
+      const scope = scopeOf(occ, user.uid);
+      const series = occ.series;
+      const done = (undo: () => Promise<unknown>) => toast("Rescheduled", { body: occ.item.title, action: { label: "Undo", run: () => guard(undo) } });
+      if (!series.start) {
+        const dueDate = startOfDay(start);
+        if (await guard(() => updateItem(scope, series, { dueDate }))) done(() => updateItem(scope, { ...series, dueDate }, { dueDate: series.dueDate }));
+        return;
+      }
+      const end = occ.item.allDay ? addDays(start, Math.max(1, Math.round((occ.end.getTime() - occ.start.getTime()) / 86_400_000))) : new Date(start.getTime() + occ.end.getTime() - occ.start.getTime());
+      if (occ.occurrenceKey && series.rrule) {
+        const move = (s: Date, e: Date) => updateOccurrence(scope, series, occ.occurrenceKey!, occ.originalStart!, { start: s, end: e }, current(occ));
+        if (await guard(() => move(start, end))) done(() => move(occ.start, occ.end));
+        return;
+      }
+      if (await guard(() => updateItem(scope, series, { start, end }))) done(() => updateItem(scope, { ...series, start, end }, { start: series.start, end: series.end }));
     },
     [guard, toast, user.uid],
   );
@@ -176,7 +210,7 @@ export function useItemActions() {
 
   const removeTask = useCallback(
     async (task: Item) => {
-      if (!(await confirm(`Delete task “${task.title}”?`, { confirmLabel: "Delete", danger: true }))) return false;
+      if (!(await confirm(`Delete “${task.title}”?`, { confirmLabel: "Delete", danger: true }))) return false;
       return guard(() => deleteItem({ type: "user", uid: user.uid }, task));
     },
     [confirm, guard, user.uid],
@@ -202,7 +236,8 @@ export function useItemActions() {
       }
       if (!occ.occurrenceKey || !series.rrule) return guard(() => updateItem(scope, series, data));
       const rruleChanged = !sameRule(data.rrule, series.rrule);
-      const which = rruleChanged ? (await choose<EditScope>("Change the repeat for…", [
+      // The repeat and the checkbox belong to the series, so they can't change for one day only.
+      const which = rruleChanged || (data.kind && checkboxOf({ kind: data.kind, noCheckbox: data.noCheckbox }) !== checkboxOf(series)) ? (await choose<EditScope>(rruleChanged ? "Change the repeat for…" : "Change the checkbox for…", [
         { value: "following", label: "This and following events" },
         { value: "all", label: "All events" },
       ])) : await askScope("Edit");
@@ -215,6 +250,7 @@ export function useItemActions() {
             location: data.location ?? "",
             start: data.start ?? undefined,
             end: data.end ?? undefined,
+            priority: data.priority,
           }, current(occ)),
         );
       }
@@ -238,11 +274,11 @@ export function useItemActions() {
       if (occ.owner === "friend") return false;
       const scope = scopeOf(occ, user.uid);
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { id, createdAt, updatedAt, exdates, overrides, completed, completedAt, source, sharedWith, participants, owner, ownerName, rrule, recurrenceEnd, ...copy } = occ.item as Item & Record<string, unknown>;
+      const { id, createdAt, updatedAt, exdates, overrides, completed, completedAt, keptOpen, source, sharedWith, participants, owner, ownerName, rrule, recurrenceEnd, ...copy } = occ.item as Item & Record<string, unknown>;
       const data: Partial<Item> = {
         ...(copy as Partial<Item>),
-        start: occ.item.kind === "task" && !occ.item.start ? null : occ.start,
-        end: occ.item.kind === "task" && !occ.item.start ? null : occ.end,
+        start: occ.item.start ? occ.start : null,
+        end: occ.item.start ? occ.end : null,
         rrule: occ.occurrenceKey ? null : occ.series.rrule,
         createdBy: user.uid,
       };
@@ -254,7 +290,7 @@ export function useItemActions() {
     [guard, toast, user.uid],
   );
 
-  return { moveOccurrence, scheduleTask, unschedule, toggleComplete, remove, removeTask, save, duplicate, guard };
+  return { moveOccurrence, scheduleTask, unschedule, toggleComplete, reschedule, remove, removeTask, save, duplicate, guard };
 }
 
 const scopeKeyOf = scopeKey;

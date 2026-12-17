@@ -30,6 +30,7 @@ export function itemFromDoc(id: string, d: DocumentData): Item {
   return {
     id,
     kind: d.kind === "task" ? "task" : "event",
+    noCheckbox: d.noCheckbox === true || undefined,
     title: d.title ?? "(untitled)",
     description: d.description ?? undefined,
     location: d.location ?? undefined,
@@ -73,6 +74,7 @@ export function itemToDoc(item: Partial<Item>, mode: "create" | "update" = "upda
     if (v !== undefined) out[k] = v;
   };
   put("kind", item.kind);
+  if ("noCheckbox" in item && (item.noCheckbox || mode === "update")) out.noCheckbox = item.noCheckbox || deleteField();
   put("title", item.title);
   if ("description" in item) out.description = item.description || (mode === "update" ? deleteField() : undefined);
   if ("location" in item) out.location = item.location || (mode === "update" ? deleteField() : undefined);
@@ -137,5 +139,6 @@ export function exceptionFromDoc(key: string, d: DocumentData): ItemException {
     description: d.description ?? undefined,
     location: d.location ?? undefined,
     completed: typeof d.completed === "boolean" ? d.completed : undefined,
+    priority: typeof d.priority === "number" ? d.priority : undefined,
   };
 }

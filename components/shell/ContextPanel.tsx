@@ -11,9 +11,12 @@ import { BookingsPanel } from "@/components/panel/BookingsPanel";
 import { SettingsPanel } from "@/components/panel/SettingsPanel";
 import { HabitsPanel } from "@/components/panel/HabitsPanel";
 
+import { PANEL_MAX, PANEL_MIN, usePanelWidth } from "./usePanelWidth";
+
 export function ContextPanel() {
   const { panel, setPanel, panelOpen } = useCalendar();
   const { drag } = useDrag();
+  const { width, dragging, handle } = usePanelWidth();
   // While dragging one of my events or scheduled tasks, the whole panel becomes a drop target to unschedule it.
   const taskDrag = drag && drag.payload.type !== "task" && drag.payload.occ.owner === "me" && !drag.payload.occ.series.rrule;
   if (!panelOpen) return null;
@@ -24,7 +27,7 @@ export function ContextPanel() {
       body = <TaskPanel />;
       break;
     case "new":
-      body = <EventEditor key={`${panel.draft.start.getTime()}-${panel.draft.allDay}`} occ={null} draft={panel.draft} onDone={() => setPanel({ mode: "tasks" })} />;
+      body = <EventEditor key={`${panel.draft.start.getTime()}-${panel.draft.allDay}-${panel.draft.kind ?? "event"}`} occ={null} draft={panel.draft} onDone={() => setPanel({ mode: "tasks" })} />;
       break;
     case "details":
       body = <EventDetails key={`${panel.occ.key}-${panel.editing}`} occ={panel.occ} editing={panel.editing} />;
@@ -50,7 +53,22 @@ export function ContextPanel() {
   }
 
   return (
-    <aside aria-label="Context panel" className="ss-slide-in relative flex w-[340px] shrink-0 flex-col border-l border-line bg-rail max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:shadow-2xl">
+    <aside aria-label="Context panel" style={{ ["--panel-w" as string]: `${width}px` }} className="ss-slide-in relative flex w-[var(--panel-w)] shrink-0 flex-col border-l border-line bg-rail max-md:absolute max-md:w-[340px] max-md:max-w-full max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:shadow-2xl">
+      {/* Drag to resize, double-click for the original width. */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize side panel"
+        aria-valuemin={PANEL_MIN}
+        aria-valuemax={PANEL_MAX}
+        aria-valuenow={width}
+        tabIndex={0}
+        title="Drag to resize, double-click to reset"
+        {...handle}
+        className="group absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize touch-none outline-none max-md:hidden"
+      >
+        <span className={`absolute inset-y-0 left-[3px] w-[2px] transition-colors group-hover:bg-accent group-focus-visible:bg-accent ${dragging ? "bg-accent" : ""}`} />
+      </div>
       {body}
       {taskDrag && panel.mode !== "tasks" && (
         <div

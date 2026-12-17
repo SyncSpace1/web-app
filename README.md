@@ -32,7 +32,7 @@ Cursor and others can read and edit a user's calendar. The user connects by sign
 - **Same data shapes as the apps**, and writes rebuild `users/{uid}/shared/*` so friends see changes.
   Times are handled in the time zone of the browser that approved the connection.
 - Tools: `get_context`, `list_events`, `search_events`, `get_event`, `create_event`, `update_event`,
-  `delete_event`, `list_tasks`, `create_task`, `complete_task`, `find_free_time`, `list_friends`,
+  `delete_event`, `list_tasks`, `complete_task`, `find_free_time`, `list_friends`,
   `get_friend_calendar`. Group events are read-only here; editing one occurrence of a repeating event
   isn't supported yet (deleting one is).
 
@@ -60,7 +60,7 @@ lib/
   notifications.ts        FCM token registration (users/{uid}/devices)
 components/
   providers/              Theme, Auth, Toast, Dialog, Data, Calendar (UI state), Drag
-  calendar/               TimeGrid (day/3-day/week), MonthGrid, heatmap, item actions
+  calendar/               TimeGrid (N days), MonthGrid, heatmap, item actions
   panel/                  Tasks, event editor/details, Friends, Groups, Group, Settings
   shell/                  NavRail, ContextPanel, keyboard shortcuts, background services
 ```
@@ -71,10 +71,11 @@ truth. `lib/firestore/*` translates between those documents and the web's intern
 (`lib/types.ts`):
 
 - `users/{uid}/events/{id}`: events and to-dos (`kind`: `event` | `task`; to-dos without a time have
-  `start`/`end` null). `eventType` is the type's name and `color` is copied from it. `recurrence` is
+  `start`/`end` null; `noCheckbox: true` on an `event` means a plain block that is never ticked). `eventType` is the type's name and `color` is copied from it. `recurrence` is
   `"RRULE:…"`, `exdates` are skipped occurrences, and `overrides` is a map of changed occurrences
   keyed by the occurrence's original start (UTC ISO string). `reminderMin` is `-1` for none.
-- `users/{uid}/eventTypes/{name}`: the doc id is the type's name; `color`, `countsAsBusy`.
+- `users/{uid}/eventTypes/{name}`: the doc id is the type's name; `color`, `countsAsBusy`, `checkbox`
+  (`none` | `self` | `auto`; unset follows `users/{uid}.defaultCheckbox`).
 - Friends: `users/{uid}.friends[]` and `users/{uid}/friends/{friendUid}`; requests in
   `users/{uid}/friendRequests/incoming|outgoing/requests/{otherUid}`.
 - `groups/{gid}`: `members`, `admins`, `createdBy`, `invitedEmails` (an invite is the person's email

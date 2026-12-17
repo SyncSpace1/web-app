@@ -1,4 +1,6 @@
 "use client";
+import { CHECKBOX_HINTS, CHECKBOX_LABELS, CHECKBOXES } from "@/lib/completion";
+import { Select } from "@/components/ui/Select";
 import { useState } from "react";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useData } from "@/components/providers/DataProvider";
@@ -17,6 +19,7 @@ import { Avatar, Button, PanelHeader, Section, Segmented, Toggle, useUsers } fro
 import { Icon } from "@/components/ui/Icon";
 import { GoogleImportDialog } from "./GoogleImportDialog";
 import { APK_URL } from "@/components/mobile/MobileDownload";
+import { DayStepper } from "@/components/calendar/DayStepper";
 import { SHORTCUTS } from "@/components/shell/Shortcuts";
 import { VISIBILITY_LABELS, VISIBILITY_LEVELS, type NotificationPrefs, type Visibility } from "@/lib/types";
 
@@ -25,6 +28,7 @@ const NOTIF_LABELS: Record<keyof NotificationPrefs, string> = {
   reminders: "Event reminders",
   friendRequests: "Friend requests",
   groupInvites: "Group invites",
+  sharedEvents: "Events friends share with you",
   groupEvents: "New or changed group events",
 };
 
@@ -39,7 +43,7 @@ const TAB_OPTIONS: { value: SettingsTab; label: string }[] = [
 export function SettingsPanel() {
   const { user, profile } = useMe();
   const { eventTypes, groups, groupLevels, friends } = useData();
-  const { setPanelOpen, preview, setPreview } = useCalendar();
+  const { setPanelOpen, preview, setPreview, dayCount, setDayCount } = useCalendar();
   const friendNames = useUsers(friends.map((f) => f.uid));
   const { theme, setTheme } = useTheme();
   const { confirm } = useDialog();
@@ -216,7 +220,58 @@ export function SettingsPanel() {
         )}
 
         {tab === "calendar" && (
+        <Section title="Calendar view">
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="font-bold">Days shown</span>
+              <span className="block text-xs text-muted">For the “{dayCount} days” view, which starts on today.</span>
+            </span>
+            <DayStepper value={dayCount} onChange={setDayCount} />
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="font-bold">Time format</span>
+              <span className="block text-xs text-muted">Also used on your phone.</span>
+            </span>
+            <Segmented
+              size="sm"
+              value={profile.timeFormat ?? "auto"}
+              onChange={(v) => save({ timeFormat: v === "auto" ? undefined : v })}
+              options={[
+                { value: "auto", label: "Auto", title: "As this device shows it" },
+                { value: "12", label: "12h", title: "3:00 PM" },
+                { value: "24", label: "24h", title: "15:00" },
+              ]}
+            />
+          </div>
+        </Section>
+        )}
+
+        {tab === "calendar" && (
+        <Section title="Checkbox">
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="font-bold">New items with a time</span>
+              <span className="block text-xs text-muted">{CHECKBOX_HINTS[profile.defaultCheckbox ?? "auto"]}</span>
+            </span>
+            <Select
+              className="w-36 shrink-0"
+              label="Checkbox for new items with a time"
+              value={profile.defaultCheckbox ?? "auto"}
+              onChange={(v) => save({ defaultCheckbox: v })}
+              options={CHECKBOXES.map((c) => ({ value: c, label: CHECKBOX_LABELS[c] }))}
+            />
+          </div>
+          <p className="mt-2 text-[11px] text-muted">An event type can have its own choice below, and you can change it on each item. To-dos with no time always wait for you to tick them.</p>
+        </Section>
+        )}
+
+        {tab === "calendar" && (
         <Section title="Event types">
+          <div className="mb-1 flex justify-end gap-2 pr-8 text-[10px] font-extrabold uppercase tracking-wider text-muted" aria-hidden>
+            <span className="w-10 text-center">Busy</span>
+            <span className="w-[84px] text-center">Checkbox</span>
+          </div>
           <ul className="space-y-1">
             {eventTypes.map((t) => (
               <li key={t.id} className="flex items-center gap-2">
@@ -232,10 +287,19 @@ export function SettingsPanel() {
                   onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== t.name && renameEventType(user.uid, t, e.target.value).catch((err) => toast("Couldn't rename", { body: errorMessage(err), tone: "error" }))}
                   aria-label="Type name"
                 />
-                <Toggle
-                  checked={t.countsAsBusy}
-                  onChange={(v) => updateEventType(user.uid, t.id, { countsAsBusy: v })}
-                  label={`${t.name} counts as busy`}
+                <span className="flex w-10 shrink-0 justify-center">
+                  <Toggle
+                    checked={t.countsAsBusy}
+                    onChange={(v) => updateEventType(user.uid, t.id, { countsAsBusy: v })}
+                    label={`${t.name} counts as busy`}
+                  />
+                </span>
+                <Select
+                  className="w-[84px] shrink-0 [&>button]:!px-2 [&>button]:!py-1.5 [&>button]:!text-xs"
+                  label={`Checkbox for new ${t.name} items`}
+                  value={t.checkbox ?? "default"}
+                  onChange={(v) => updateEventType(user.uid, t.id, { checkbox: v === "default" ? undefined : v })}
+                  options={[{ value: "default" as const, label: "Default" }, { value: "none", label: "None" }, { value: "self", label: "Manual" }, { value: "auto", label: "Auto" }]}
                 />
                 <button
                   aria-label={`Delete ${t.name}`}
@@ -250,7 +314,7 @@ export function SettingsPanel() {
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-[11px] text-muted">The switch is “Counts as busy”: when off, these events never block time in your busy view or group heatmaps.</p>
+          <p className="mt-1 text-[11px] text-muted"><b>Busy</b>: when off, these events never block time in your busy view or group heatmaps. <b>Checkbox</b>: what new items of this type start with: no checkbox, one you tick (Manual), or one that ticks itself (Auto).</p>
           <form
             className="mt-2 flex gap-2"
             onSubmit={async (e) => {

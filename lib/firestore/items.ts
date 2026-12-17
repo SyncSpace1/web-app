@@ -18,7 +18,7 @@ import {
   type DocumentData,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "../firebase";
+import { auth, db } from "../firebase";
 import type { Item, ItemException } from "../types";
 import { exceptionsFromDoc, itemFromDoc, itemToDoc } from "./convert";
 import { typeColor } from "./typeColors";
@@ -131,14 +131,21 @@ export async function fetchRange(scope: Scope, start: Date, end: Date): Promise<
 }
 
 /**
- * Every to-do (`kind == 'task'`), scheduled or not, done or not. The phone doesn't
- * write `completed` on new tasks, so "open" is filtered here, not in the query.
+ * Every item that waits for a tick (`kind == 'task'`: auto-complete off), scheduled or not,
+ * done or not. The phone doesn't write `completed` on new ones, so "open" is worked out
+ * from the result (bucketTasks), not in the query.
  */
-export function subscribeTasks(uid: string, cb: (tasks: Item[]) => void, onError?: (e: Error) => void): Unsubscribe {
-  const q = query(itemsCol({ type: "user", uid }), where("kind", "==", "task"));
+export function subscribeTasks(uid: string, cb: (tasks: RangeData) => void, onError?: (e: Error) => void): Unsubscribe {
+  const scope: Scope = { type: "user", uid };
+  const q = query(itemsCol(scope), where("kind", "==", "task"));
   return onSnapshot(
     q,
-    (snap) => cb(snap.docs.map((d) => itemFromDoc(d.id, d.data()))),
+    (snap) => {
+      const items = new Map<string, Item>();
+      const exceptions: RangeData["exceptions"] = new Map();
+      snap.forEach((d) => readDoc(scope, d.id, d.data(), items, exceptions));
+      cb({ items: [...items.values()], exceptions });
+    },
     (e) => onError?.(e),
   );
 }
@@ -169,6 +176,12 @@ function affectedMonths(item: Partial<Item> | null | undefined): string[] {
   return from < to ? monthsBetween(from, to) : [];
 }
 
+/** Who made this change, on events other people are in: the push functions name them and don't notify them. */
+function editedBy(scope: Scope): { updatedBy?: string } {
+  const uid = auth().currentUser?.uid;
+  return scope.type !== "user" && uid ? { updatedBy: uid } : {};
+}
+
 function touchBusy(scope: Scope, ...items: (Partial<Item> | null | undefined)[]) {
   if (scope.type === "group") return; // group events are folded in by each member's own rebuild
   const months = new Set(items.flatMap(affectedMonths));
@@ -183,7 +196,7 @@ async function sharedFields(ownerUid: string, friends: string[]) {
   return { owner: ownerUid, ownerName: owner.displayName, participants: [ownerUid, ...friends.filter((u) => u !== ownerUid)] };
 }
 
-export async function createItem(scope: Scope, item: Partial<Item>): Promise<string> {
+export async function createItem(scope: Scope, item: Partial<Item>, extra: DocumentData = {}): Promise<string> {
   const data: Partial<Item> = { completed: false, allDay: false, ...item };
   // Tasks always carry explicit nulls so `where('start', '==', null)` finds them (as on the phone).
   if (!("start" in data)) data.start = null;
@@ -194,6 +207,7 @@ export async function createItem(scope: Scope, item: Partial<Item>): Promise<str
   const ref = await addDoc(itemsCol(scope), {
     ...itemToDoc(data, "create", colorFor(scope, data.typeId)),
     ...shared,
+    ...extra,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -207,6 +221,7 @@ export async function updateItem(scope: Scope, prev: Item, patch: Partial<Item>)
     ...itemToDoc(patch, "update", "typeId" in patch ? colorFor(scope, patch.typeId) : undefined),
     // Only the owner changes who is in a shared event (the rules enforce it).
     ...(scope.type === "shared" && patch.sharedWith && prev.sharedOwner === scope.uid ? { participants: [scope.uid, ...patch.sharedWith.filter((u) => u !== scope.uid)] } : {}),
+    ...editedBy(scope),
     updatedAt: serverTimestamp(),
   });
   touchBusy(scope, prev, merged);
@@ -253,8 +268,10 @@ export async function updateOccurrence(
   if (description) data.description = description;
   if (location) data.location = location;
   if (series.showAs) data.showAs = series.showAs;
+  const priority = patch.priority ?? current?.priority ?? series.priority;
+  if (typeof priority === "number") data.priority = priority;
   if (typeof completed === "boolean") data.completed = completed;
-  await updateDoc(doc(itemsCol(scope), series.id), new FieldPath("overrides", originalStart.toISOString()), data, "updatedAt", serverTimestamp());
+  await updateDoc(doc(itemsCol(scope), series.id), new FieldPath("overrides", originalStart.toISOString()), data, "updatedAt", serverTimestamp(), ...Object.entries(editedBy(scope)).flat());
   touchBusy(scope, { start: originalStart, end: addDays(originalStart, 1) }, { start, end });
 }
 
@@ -290,7 +307,8 @@ export async function splitSeries(scope: Scope, series: Item, originalStart: Dat
     // Unchanged rule: carry on with what is left of a fixed number of occurrences.
     rrule: patch.rrule === undefined ? remainderFrom(series.rrule, series.start, originalStart) : patch.rrule,
     exdates: series.exdates.filter((d) => d >= originalStart),
-  });
+    // `updatedBy` on a new doc marks the rest of a split series, so nobody is told about a "new" event.
+  }, editedBy(scope));
 }
 
 /** Ends the series before `originalStart` (delete "this and following"). */

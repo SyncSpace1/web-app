@@ -56,11 +56,11 @@ export async function disablePush(uid: string): Promise<void> {
   localStorage.removeItem(TOKEN_KEY);
 }
 
-export async function onForegroundMessage(cb: (title: string, body: string) => void): Promise<() => void> {
+export async function onForegroundMessage(cb: (title: string, body: string, link?: string) => void): Promise<() => void> {
   if (!notificationsSupported() || !VAPID_KEY) return () => {};
   const { getMessaging, onMessage, isSupported } = await import("firebase/messaging");
   if (!(await isSupported())) return () => {};
-  return onMessage(getMessaging(app()), (p) => cb(p.notification?.title ?? "SyncSpace", p.notification?.body ?? ""));
+  return onMessage(getMessaging(app()), (p) => cb(p.notification?.title ?? "SyncSpace", p.notification?.body ?? "", p.data?.link));
 }
 
 /** System notification for local reminders while the tab is open but hidden. */

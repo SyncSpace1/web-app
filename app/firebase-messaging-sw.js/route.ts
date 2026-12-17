@@ -15,6 +15,23 @@ export function GET() {
   };
   const v = firebasePkg.version;
   const js = `
+// Must be added before Firebase loads: its own click handler swallows the event for the
+// notifications it shows, and only knows web links, not the syncspace:// ones the phone uses.
+self.addEventListener("notificationclick", (event) => {
+  event.stopImmediatePropagation();
+  event.notification.close();
+  const d = event.notification.data || {};
+  const link = (d.FCM_MSG && d.FCM_MSG.data && d.FCM_MSG.data.link) || d.link || "";
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
+      // An open calendar tab shows it in place, so nothing being typed there is lost.
+      const tab = list.find((c) => new URL(c.url).pathname === "/");
+      if (!tab) return clients.openWindow(link ? "/?open=" + encodeURIComponent(link) : "/");
+      if (link) tab.postMessage({ type: "syncspace-open", link });
+      return tab.focus();
+    })
+  );
+});
 importScripts("https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/${v}/firebase-messaging-compat.js");
 firebase.initializeApp(${JSON.stringify(config)});
@@ -23,16 +40,6 @@ messaging.onBackgroundMessage((payload) => {
   if (payload.notification) return; // FCM shows notification payloads itself
   const d = payload.data || {};
   self.registration.showNotification(d.title || "SyncSpace", { body: d.body || "", icon: "/icon.svg", data: d });
-});
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/";
-  event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-      for (const c of list) { if ("focus" in c) { c.navigate(url); return c.focus(); } }
-      return clients.openWindow(url);
-    })
-  );
 });
 `;
   return new Response(js, {
