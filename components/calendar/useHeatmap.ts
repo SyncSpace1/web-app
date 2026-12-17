@@ -18,7 +18,7 @@ export interface MemberBusy {
 
 export const HEAT_SLOT_MIN = 30;
 
-export function useMemberBusy(group: Group | null, start: Date, end: Date): Record<string, MemberBusy> {
+export function useMemberBusy(group: Pick<Group, "memberIds"> | null, start: Date, end: Date): Record<string, MemberBusy> {
   const { user } = useMe();
   const [state, setState] = useState<Record<string, MemberBusy>>({});
   const members = group?.memberIds.join(",") ?? "";

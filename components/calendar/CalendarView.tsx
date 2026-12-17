@@ -55,11 +55,25 @@ export function CalendarView() {
 
   const group = heatGroupId ? groupMap.get(heatGroupId) ?? null : null;
   const heatGroup = group;
-  const busy = useMemberBusy(view === "month" ? null : heatGroup, win.start, win.end);
+  // One friend picked in the bar: theirs alone, or with mine and shading for when they're free.
+  const friendId = !preview && !group && overlayIds.length === 1 ? overlayIds[0] : null;
+  const friendView = friendId ? cal.friendView : null;
+  const heatPeople = useMemo(() => (friendId ? { memberIds: [friendId] } : view === "month" ? null : heatGroup), [friendId, view, heatGroup]);
+  const busy = useMemberBusy(heatPeople, win.start, win.end);
+  const friendBusy = friendId ? busy[friendId] : undefined;
   const friendNames = useUsers(friends.map((f) => f.uid));
+  const friendName = (friendId && friendNames[friendId]?.displayName) || "Your friend";
+  // Events the two of us share are on their calendar too; their published copy may leave them out.
+  const together = useMemo(() => (friendId ? occurrences.filter((o) => o.owner === "shared" && o.participants?.includes(friendId)) : []), [occurrences, friendId]);
   const names = useUsers(heatGroup?.memberIds ?? []);
   const heat: HeatProps | null = useMemo(() => {
-    if (!heatGroup || view === "month") return null;
+    if (view === "month") return null;
+    if (friendId) {
+      if (friendView !== "both" || !friendBusy?.loaded || friendBusy.denied) return null;
+      const blocks = [...friendBusy.blocks, ...together.filter((o) => !o.free).map((o) => ({ s: o.start, e: o.end }))];
+      return { busy: { [friendId]: { ...friendBusy, blocks } }, included: [friendId], names: { [friendId]: friendName } };
+    }
+    if (!heatGroup) return null;
     // Wait for every member's calendar, so the shading appears once instead of one member at a time
     // (a member who hasn't loaded yet would count as free).
     if (heatGroup.memberIds.some((m) => !busy[m]?.loaded)) return null;
@@ -69,20 +83,19 @@ export function CalendarView() {
       included: heatGroup.memberIds.filter((m) => !excludedMembers.has(m) && !busy[m]?.denied),
       names: Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.displayName])),
     };
-  }, [heatGroup, busy, excludedMembers, names, view]);
+  }, [heatGroup, busy, excludedMembers, names, view, friendId, friendView, friendBusy, friendName, together]);
 
   const open = (occ: Occurrence) => cal.setPanel({ mode: "details", occ });
 
   // In group mode, show the group's events plus mine; hide other groups' events to reduce noise.
-  const shown = useMemo(
-    () =>
-      previewLevel
-        ? previewOccurrences(occurrences, previewLevel)
-        : group
-          ? occurrences.filter((o) => o.owner !== "group" || o.ownerId === group.id)
-          : occurrences,
-    [occurrences, group, previewLevel],
-  );
+  const shown = useMemo(() => {
+    if (previewLevel) return previewOccurrences(occurrences, previewLevel);
+    if (group) return occurrences.filter((o) => o.owner !== "group" || o.ownerId === group.id);
+    if (!friendId) return occurrences;
+    const same = (a: Occurrence, b: Occurrence) => a.item.title === b.item.title && +a.start === +b.start && +a.end === +b.end;
+    const list = friendView === "only" ? occurrences.filter((o) => o.owner === "friend" || together.includes(o)) : occurrences;
+    return list.filter((o) => o.owner !== "friend" || !together.some((t) => same(t, o)));
+  }, [occurrences, group, previewLevel, friendId, friendView, together]);
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col" aria-label="Calendar">
@@ -116,21 +129,25 @@ export function CalendarView() {
           <Icon name="panel" />
         </IconButton>
       </header>
-      {/* Friends and Groups: pick a friend to see their calendar over yours, or a group for its heatmap, as on the phone. */}
+      {/* Friends and Groups: pick a friend to see their calendar alone, again to add yours, again to go back; or a group for its heatmap, as on the phone. */}
       {!preview && (friends.length > 0 || groups.length > 0) && (
         <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-appbar px-3 pb-2.5 text-on-appbar" role="toolbar" aria-label="Friends and groups">
           {friends.length > 0 && <span className="shrink-0 text-sm font-bold">Friends</span>}
           {friends.map((f) => {
-            const on = overlayIds.length === 1 && overlayIds[0] === f.uid;
+            const mode = friendId === f.uid ? friendView : null;
             return (
               <button
                 key={f.uid}
-                aria-pressed={on}
-                onClick={() => cal.selectFriend(on ? null : f.uid)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border py-1.5 pl-1.5 pr-3 text-sm font-bold transition ${on ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"}`}
+                aria-pressed={!!mode}
+                title={mode === "only" ? "Add my calendar and show when they're free" : mode === "both" ? "Back to just my calendar" : "Show only their calendar"}
+                onClick={() => cal.cycleFriend(f.uid)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border py-1.5 pl-1.5 pr-3 text-sm font-bold transition ${
+                  mode === "only" ? "border-accent bg-accent text-on-accent" : mode === "both" ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"
+                }`}
               >
                 <Avatar name={friendNames[f.uid]?.displayName ?? "?"} photoURL={friendNames[f.uid]?.photoURL} size={18} />
                 {friendNames[f.uid]?.displayName ?? "…"}
+                {mode === "both" && <Icon name="heat" size={13} />}
               </button>
             );
           })}
@@ -151,6 +168,22 @@ export function CalendarView() {
               </button>
             );
           })}
+        </div>
+      )}
+      {friendId && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-accent/15 px-3 py-1.5 text-xs">
+          {friendBusy?.loaded ? <Icon name={heat ? "heat" : "eye"} size={13} className="shrink-0 text-accent" /> : <span className="ss-spinner !h-3 !w-3 shrink-0" />}
+          <span className="min-w-0 flex-1 truncate">
+            {!friendBusy?.loaded
+              ? `Loading ${friendName}'s calendar…`
+              : friendBusy.denied
+                ? `${friendName} isn't sharing their calendar with you.`
+                : friendView === "only"
+                  ? `Only ${friendName}'s calendar. Yours is hidden.`
+                  : heat
+                    ? `Your calendar and ${friendName}'s. Shaded = ${friendName} is free.`
+                    : `Your calendar and ${friendName}'s.`}
+          </span>
         </div>
       )}
       {group && view !== "month" && (

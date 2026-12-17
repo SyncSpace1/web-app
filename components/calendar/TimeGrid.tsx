@@ -505,13 +505,17 @@ const HeatColumn = memo(function HeatColumn({ day, heat }: { day: Date; heat: He
         return (
           <div
             key={i}
-            title={`${fmtTime(s.start)} · ${s.free.length}/${s.total} free${s.free.length ? `: ${s.free.map((u) => heat.names[u] ?? "…").join(", ")}` : ""}`}
+            title={
+              s.total === 1
+                ? `${fmtTime(s.start)} · ${heat.names[heat.included[0]] ?? "…"} is ${s.free.length ? "free" : "busy"}`
+                : `${fmtTime(s.start)} · ${s.free.length}/${s.total} free${s.free.length ? `: ${s.free.map((u) => heat.names[u] ?? "…").join(", ")}` : ""}`
+            }
             className="absolute left-0 right-0"
             style={{
               top: minToPx(i * HEAT_SLOT_MIN),
               height: minToPx(HEAT_SLOT_MIN),
-              // Same curve as the phone: darker = more people free.
-              background: frac > 0 ? `rgb(var(--heat) / ${(0.05 + 0.4 * frac * frac).toFixed(3)})` : undefined,
+              // Same curve as the phone: darker = more people free. One friend is only ever free or not: a light tint.
+              background: frac > 0 ? `rgb(var(--heat) / ${s.total === 1 ? 0.19 : (0.05 + 0.4 * frac * frac).toFixed(3)})` : undefined,
             }}
           />
         );
