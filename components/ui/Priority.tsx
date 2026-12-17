@@ -8,7 +8,7 @@ export const PRIORITY_LABELS = ["None", "Low", "Medium", "High"];
 export function PriorityTag({ priority }: { priority?: number }) {
   if (!priority || !PRIORITY_LABELS[priority]) return null;
   return (
-    <span className="inline-flex items-center gap-0.5" style={{ color: PRIORITY_COLORS[priority] }}>
+    <span className="inline-flex items-center gap-0.5" style={{ color: `color-mix(in srgb, ${PRIORITY_COLORS[priority]} var(--vivid), var(--text))` }}>
       <Icon name="flag" size={10} />
       {PRIORITY_LABELS[priority]}
     </span>
