@@ -1,4 +1,5 @@
 "use client";
+import { TimeInput } from "@/components/ui/TimeInput";
 import { useEffect, useState } from "react";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useBooking } from "@/components/providers/BookingProvider";
@@ -221,9 +222,9 @@ export function BookingsPanel() {
                       <span className="w-12 font-bold">{DAY_LABELS[d].slice(0, 3)}</span>
                       {h.on ? (
                         <>
-                          <input type="time" className="ss-input !w-auto !py-1 !text-xs" value={h.start} onChange={(e) => set({ start: e.target.value })} aria-label={`${DAY_LABELS[d]} from`} />
+                          <TimeInput className="w-24" value={hmToMin(h.start)} onChange={(m) => set({ start: minToHm(m) })} label={`${DAY_LABELS[d]} from`} />
                           <span className="text-muted">to</span>
-                          <input type="time" className="ss-input !w-auto !py-1 !text-xs" value={h.end} onChange={(e) => set({ end: e.target.value })} aria-label={`${DAY_LABELS[d]} until`} />
+                          <TimeInput className="w-24" value={hmToMin(h.end)} onChange={(m) => set({ end: minToHm(m) })} label={`${DAY_LABELS[d]} until`} />
                         </>
                       ) : (
                         <span className="text-xs text-muted">Unavailable</span>
@@ -284,7 +285,7 @@ export function BookingsPanel() {
                 Save changes
               </Button>
               <button className="mt-3 w-full text-center text-xs text-muted underline" onClick={() => setPanel({ mode: "tasks" })}>
-                Back to tasks
+                Back to to-dos
               </button>
             </Section>
           </>
@@ -293,3 +294,6 @@ export function BookingsPanel() {
     </div>
   );
 }
+
+const hmToMin = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+const minToHm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;

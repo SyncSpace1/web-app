@@ -10,6 +10,7 @@ import { useOccurrences } from "@/components/calendar/useOccurrences";
 import { scheduleSharedRebuild } from "@/lib/firestore/shared";
 import { syncAccess } from "@/lib/firestore/sharing";
 import { addMonths, fmtTime, monthKey } from "@/lib/dates";
+import { useOpenLink } from "./OpenLink";
 import { onForegroundMessage, showLocalNotification, touchDevice } from "@/lib/notifications";
 
 const HORIZON_MS = 36 * 3600_000;
@@ -82,13 +83,38 @@ export function Background() {
     seenInv.current = ids;
   }, [invites, profile.notificationPrefs.groupInvites, toast, setPanel]);
 
+  const { open, waiting } = useOpenLink();
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
   // Push messages that arrive while the tab is focused.
   useEffect(() => {
     let off = () => {};
-    onForegroundMessage((title, body) => toast(title, { body })).then((u) => (off = u));
+    onForegroundMessage((title, body, link) =>
+      toast(title, { body, action: link ? { label: "Open", run: () => openRef.current(link) } : undefined }),
+    ).then((u) => (off = u));
     touchDevice(user.uid);
     return () => off();
   }, [user.uid, toast]);
+
+  // Tapped notifications: handed over by the service worker, or in the address of a new tab.
+  useEffect(() => {
+    const link = new URLSearchParams(location.search).get("open");
+    if (link) {
+      history.replaceState(null, "", location.pathname);
+      openRef.current(link);
+    }
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === "syncspace-open" && typeof e.data.link === "string") openRef.current(e.data.link);
+    };
+    sw.addEventListener("message", onMessage);
+    sw.startMessages();
+    return () => sw.removeEventListener("message", onMessage);
+  }, []);
 
   // Keep my shared copies fresh (picks up group events and imports made elsewhere).
   useEffect(() => {
@@ -127,5 +153,5 @@ export function Background() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- accessSig captures the inputs
   }, [accessSig, loaded.friends, loaded.groups, user.uid]);
 
-  return null;
+  return waiting;
 }

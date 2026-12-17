@@ -48,6 +48,7 @@ export function Field({ label, children, className = "" }: { label: string; chil
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
+      type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
@@ -66,6 +67,7 @@ export function Segmented<T extends string>({ value, options, onChange, size = "
       {options.map((o) => (
         <button
           key={o.value}
+          type="button"
           role="tab"
           aria-selected={value === o.value}
           title={o.title}

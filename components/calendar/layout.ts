@@ -8,8 +8,10 @@ export interface Placed {
   height: number; // minutes
   col: number;
   cols: number;
-  /** Stacking order within the overlap group: shorter events above longer ones (0 = bottom). */
+  /** Stacking order within the overlap group: later starts above earlier ones (0 = bottom). */
   layer: number;
+  /** Another event covers part of it. */
+  behind: boolean;
 }
 
 export function layoutDay(occs: Occurrence[], dayStart: Date): Placed[] {
@@ -27,10 +29,12 @@ export function layoutDay(occs: Occurrence[], dayStart: Date): Placed[] {
   let clusterEnd = -1;
   const flush = () => {
     const cols = Math.max(1, ...cluster.map((c) => c.col + 1));
-    // Longest at the bottom, shortest on top, so a small event is never buried under a big one
-    // (the big one still shows around it). Ties: later lane on top, as before.
-    const byLayer = [...cluster].sort((a, b) => b.e - b.s - (a.e - a.s) || a.col - b.col);
-    for (const c of cluster) out.push({ occ: c.occ, top: c.s, height: c.e - c.s, col: c.col, cols, layer: byLayer.indexOf(c) });
+    // In start order, the longer first on ties: each event covers only the lower part of the ones
+    // before it, so every title stays visible and a small event is never buried under a big one.
+    cluster.forEach((c, layer) => {
+      const behind = cluster.some((d, i) => i > layer && d.s < c.e);
+      out.push({ occ: c.occ, top: c.s, height: c.e - c.s, col: c.col, cols, layer, behind });
+    });
     cluster = [];
   };
   for (const it of items) {

@@ -7,7 +7,7 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { fetchAllItems } from "@/lib/firestore/items";
 import { normalizeColor } from "@/lib/firestore/eventTypes";
 import { itemDurationMs } from "@/lib/expand";
-import { fmtDate, fmtHm, startOfDay, startOfWeek } from "@/lib/dates";
+import { fmtDate, fmtTime, startOfDay } from "@/lib/dates";
 import { Icon } from "@/components/ui/Icon";
 import { Avatar, Segmented, useUsers } from "@/components/ui/ui";
 import { DEFAULT_EVENT_COLOR } from "./useOccurrences";
@@ -83,7 +83,7 @@ export function SearchDialog() {
       cal.setPanel({ mode: "details", occ, editing: true });
       return;
     }
-    cal.setAnchor(cal.view === "week" ? startOfWeek(i.start) : startOfDay(i.start));
+    cal.setAnchor(startOfDay(i.start));
     // A repeating event opens as the whole series (its first occurrence).
     cal.setPanel({ mode: "details", occ });
   };
@@ -175,7 +175,7 @@ export function SearchDialog() {
                 const color = colorOf(i);
                 const when = !i.start
                   ? "Unscheduled to-do"
-                  : `${fmtDate(i.start, { weekday: "short", day: "numeric", month: "short", year: i.start.getFullYear() === new Date().getFullYear() ? undefined : "numeric" })}${i.allDay ? "" : ` · ${fmtHm(i.start)}`}`;
+                  : `${fmtDate(i.start, { weekday: "short", day: "numeric", month: "short", year: i.start.getFullYear() === new Date().getFullYear() ? undefined : "numeric" })}${i.allDay ? "" : ` · ${fmtTime(i.start)}`}`;
                 return (
                   <li key={i.id}>
                     <button
@@ -184,7 +184,7 @@ export function SearchDialog() {
                       className={`ss-card flex w-full items-center gap-3 px-3 py-2 text-left transition ${n === cursor ? "ring-1 ring-accent" : ""}`}
                     >
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]" style={{ background: `${color}38`, color }}>
-                        <Icon name={i.kind === "task" ? "check" : "calendar"} size={17} />
+                        <Icon name={i.start ? "calendar" : "check"} size={17} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className={`block truncate text-sm font-bold ${i.completed ? "line-through opacity-60" : ""}`}>{i.title}</span>

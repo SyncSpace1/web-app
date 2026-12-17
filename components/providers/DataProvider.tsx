@@ -5,7 +5,7 @@ import { useMe } from "./AuthProvider";
 import { subscribeEventTypes } from "@/lib/firestore/eventTypes";
 import { subscribeFriends, subscribeRequests } from "@/lib/firestore/friends";
 import { subscribeMyGroups, subscribeMyInvites } from "@/lib/firestore/groups";
-import { subscribeTasks } from "@/lib/firestore/items";
+import { subscribeTasks, type RangeData } from "@/lib/firestore/items";
 import { subscribeGroupSharing } from "@/lib/firestore/sharing";
 import type { EventType, Friend, FriendRequest, Group, GroupInvite, Item, Visibility } from "@/lib/types";
 
@@ -20,7 +20,9 @@ interface Data {
   invites: GroupInvite[];
   /** My sharing level per group (users/{uid}/groupSharing); missing = default. */
   groupLevels: Record<string, Visibility>;
+  /** Items that wait for a tick (auto-complete off), and the changed days of the repeating ones. */
   tasks: Item[];
+  taskExceptions: RangeData["exceptions"];
   loaded: { tasks: boolean; groups: boolean; friends: boolean };
 }
 
@@ -37,6 +39,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [invites, setInvites] = useState<GroupInvite[]>([]);
   const [tasks, setTasks] = useState<Item[]>([]);
+  const [taskExceptions, setTaskExceptions] = useState<RangeData["exceptions"]>(new Map());
   const [groupLevels, setGroupLevels] = useState<Record<string, Visibility>>({});
   const [loaded, setLoaded] = useState({ tasks: false, groups: false, friends: false });
 
@@ -64,7 +67,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       subscribeTasks(
         uid,
         (t) => {
-          setTasks(t);
+          setTasks(t.items);
+          setTaskExceptions(t.exceptions);
           setLoaded((l) => ({ ...l, tasks: true }));
         },
         () => setLoaded((l) => ({ ...l, tasks: true })),
@@ -85,9 +89,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       invites,
       groupLevels,
       tasks,
+      taskExceptions,
       loaded,
     }),
-    [eventTypes, friends, incoming, outgoing, groups, invites, groupLevels, tasks, loaded],
+    [eventTypes, friends, incoming, outgoing, groups, invites, groupLevels, tasks, taskExceptions, loaded],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -2,10 +2,11 @@
 // shape the phone and web apps use (see lib/firestore/*), and after every change the user's
 // shared free/busy copies are rebuilt the same way the apps do it, so friends see the change.
 import "server-only";
-import type { Item, ItemException, Visibility } from "../types";
+import type { Checkbox, Item, ItemException, Visibility } from "../types";
 import { LEVEL_RANK } from "../types";
 import { asVisibility, exceptionsFromDoc, itemFromDoc } from "../firestore/convert";
 import { normalizeColor } from "../firestore/eventTypes";
+import { asCheckbox, autoCompletes, bucketTasks, checkboxFields, checkboxOf, isDone, typeCheckbox, waitsForTick } from "../completion";
 import { expandItems, type Instance } from "../expand";
 import { describeRRule, occurrenceKeyFor, parseOptions } from "../recurrence";
 import { addDays, addMonths, monthsBetween, startOfDay } from "../dates";
@@ -89,6 +90,8 @@ interface EventTypeInfo {
   name: string;
   color: string;
   countsAsBusy: boolean;
+  /** The checkbox new items of this type start with; unset = the user's default. */
+  checkbox?: Checkbox;
 }
 interface GroupInfo {
   id: string;
@@ -118,8 +121,15 @@ export interface EventInput {
   recurrence?: string | null;
   reminderMinutes?: number | null;
   showAs?: "busy" | "free" | "default";
-  completed?: boolean;
+  priority?: number;
+  checkbox?: Checkbox;
+  dueDate?: string | null;
+  durationMinutes?: number;
 }
+
+export type TaskStatus = "open" | "overdue" | "completed" | "all";
+
+const PRIORITY_NAMES = ["none", "low", "medium", "high"];
 
 const LOOKBACK_DAYS = 14; // as in lib/firestore/items.ts
 const DESC_MAX = 2000; // as in lib/firestore/shared.ts
@@ -162,12 +172,13 @@ export class Calendar {
 
   // ---------- reads ----------
 
-  async profile(): Promise<{ name: string; email: string; defaultVisibility: Visibility; friends: string[] }> {
+  async profile(): Promise<{ name: string; email: string; defaultVisibility: Visibility; defaultCheckbox?: Checkbox; friends: string[] }> {
     const d = (await this.fs.get(`users/${this.uid}`))?.data ?? {};
     return {
       name: (d.displayName as string) || (d.email as string)?.split("@")[0] || "Someone",
       email: (d.email as string) ?? "",
       defaultVisibility: asVisibility(d.defaultVisibility, "busy"),
+      defaultCheckbox: asCheckbox(d.defaultCheckbox),
       friends: Array.isArray(d.friends) ? d.friends.filter((x): x is string => typeof x === "string") : [],
     };
   }
@@ -175,9 +186,9 @@ export class Calendar {
   eventTypes(): Promise<EventTypeInfo[]> {
     this.typesCache ??= this.fs.list(`users/${this.uid}/eventTypes`).then((docs) =>
       docs
-        .map((d, i) => ({ name: d.id, color: normalizeColor(d.data.color), countsAsBusy: d.data.countsAsBusy !== false, order: typeof d.data.order === "number" ? d.data.order : 1000 + i }))
+        .map((d, i) => ({ name: d.id, color: normalizeColor(d.data.color), countsAsBusy: d.data.countsAsBusy !== false, checkbox: typeCheckbox(d.data), order: typeof d.data.order === "number" ? d.data.order : 1000 + i }))
         .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-        .map(({ name, color, countsAsBusy }) => ({ name, color, countsAsBusy })),
+        .map(({ name, color, countsAsBusy, checkbox }) => ({ name, color, countsAsBusy, checkbox })),
     );
     return this.typesCache;
   }
@@ -261,6 +272,16 @@ export class Calendar {
     });
   }
 
+  /** Whether one of the user's own items is done, and whether it's late. */
+  private completion(i: Pick<Instance, "item" | "start" | "end">): Record<string, unknown> {
+    const now = new Date();
+    const completed = isDone(i, now);
+    const late = !completed && waitsForTick(i.item) && (i.item.start ? i.end <= now : !!i.item.dueDate && i.item.dueDate < this.local(() => startOfDay(now)));
+    const checkbox = checkboxOf(i.item);
+    if (checkbox === "none") return { checkbox };
+    return { checkbox, completed, ...(late ? { overdue: true } : {}) };
+  }
+
   /** One occurrence as the AI sees it. */
   describeOccurrence(o: Occurrence, withDetails = true): Record<string, unknown> {
     const it = o.inst.item;
@@ -271,7 +292,8 @@ export class Calendar {
       start: this.fmt(o.inst.start, it.allDay),
       end: it.allDay ? this.fmt(addDaysTz(this, o.inst.end, -1), true) : this.fmt(o.inst.end),
       ...(it.allDay ? { allDay: true } : {}),
-      ...(it.kind === "task" ? { kind: "task", completed: it.completed } : {}),
+      ...(o.home.kind === "user" ? this.completion(o.inst) : {}),
+      ...(it.priority ? { priority: PRIORITY_NAMES[it.priority] } : {}),
       calendar: shared ? (it.sharedOwner === this.uid ? "Shared event (you own it)" : `Shared event (from ${it.sharedOwnerName ?? "a friend"})`) : o.label,
       ...(it.typeId ? { eventType: it.typeId } : {}),
       ...(it.location ? { location: it.location } : {}),
@@ -307,7 +329,6 @@ export class Calendar {
     const groupName = home.kind === "group" ? (await this.groups()).find((g) => g.id === home.gid)?.name : undefined;
     return {
       id,
-      kind: item.kind,
       title: item.title,
       ...(item.start ? { start: this.fmt(item.start, item.allDay) } : {}),
       ...(item.end ? { end: item.allDay ? this.fmt(addDaysTz(this, item.end, -1), true) : this.fmt(item.end) } : {}),
@@ -326,7 +347,11 @@ export class Calendar {
         : {}),
       reminderMinutes: item.reminders === undefined ? "default" : item.reminders.length ? item.reminders[0] : "none",
       showAs: item.showAs ?? "default (follows event type)",
-      ...(item.kind === "task" ? { completed: item.completed, priority: item.priority ?? 0, ...(item.dueDate ? { dueDate: this.fmt(item.dueDate, true) } : {}) } : {}),
+      priority: PRIORITY_NAMES[item.priority ?? 0] ?? "none",
+      // For a repeating item, list_events says which of its days are done.
+      ...(home.kind !== "user" ? {} : item.rrule ? { checkbox: checkboxOf(item) } : this.completion({ item, start: item.start ?? now, end: item.end ?? item.start ?? now })),
+      ...(item.dueDate ? { dueDate: this.fmt(item.dueDate, true) } : {}),
+      ...(!item.start ? { durationMinutes: item.durationMin ?? 30 } : {}),
       ...(participants ? { participants, owner: item.sharedOwnerName } : {}),
     };
   }
@@ -350,7 +375,8 @@ export class Calendar {
       return {
         id: makeId(home, item.id),
         title: item.title,
-        ...(item.kind === "task" ? { kind: "task", completed: item.completed } : {}),
+        ...(home.kind !== "user" ? {} : item.rrule ? { checkbox: checkboxOf(item) } : this.completion({ item, start: item.start ?? now, end: item.end ?? item.start ?? now })),
+        ...(item.priority ? { priority: PRIORITY_NAMES[item.priority] } : {}),
         ...(item.start ? { start: this.fmt(item.start, item.allDay) } : {}),
         ...(item.rrule ? { repeats: this.local(() => describeRRule(item.rrule, item.start)), ...(next ? { nextOccurrence: this.fmt(next.start, item.allDay) } : {}) } : {}),
         ...(item.location ? { location: item.location } : {}),
@@ -359,22 +385,28 @@ export class Calendar {
     });
   }
 
-  async tasks(includeCompleted: boolean): Promise<Record<string, unknown>[]> {
+  /** Items that wait for a tick (auto-complete off), overdue ones first. */
+  async tasks(status: TaskStatus): Promise<Record<string, unknown>[]> {
     const docs = await this.fs.query(`users/${this.uid}/events`, [{ field: "kind", op: "==", value: "task" }]);
-    const items = this.local(() => docs.map((d) => itemFromDoc(d.id, d.data)));
-    return items
-      .filter((t) => includeCompleted || !t.completed)
-      .sort((a, b) => (a.completed ? 1 : 0) - (b.completed ? 1 : 0) || (a.dueDate?.getTime() ?? a.start?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? b.start?.getTime() ?? Infinity) || (b.priority ?? 0) - (a.priority ?? 0))
-      .map((t) => ({
-        id: makeId({ kind: "user" }, t.id),
+    const { items, exceptions } = this.read(docs, { kind: "user" }, "My calendar");
+    const b = this.local(() => bucketTasks(items, exceptions));
+    const open = [...b.unscheduled.map((t): Instance => ({ item: t, series: t, start: new Date(), end: new Date() })), ...b.scheduled];
+    const pick = status === "overdue" ? b.overdue : status === "completed" ? b.done : status === "open" ? [...b.overdue, ...open] : [...b.overdue, ...open, ...b.done];
+    return pick.map((i) => {
+      const t = i.item;
+      return {
+        id: makeId({ kind: "user" }, i.series.id),
         title: t.title,
         completed: t.completed,
-        ...(t.priority ? { priority: ["none", "low", "medium", "high"][t.priority] } : {}),
+        ...(b.overdue.includes(i) ? { overdue: true } : {}),
+        ...(t.priority ? { priority: PRIORITY_NAMES[t.priority] } : {}),
         ...(t.dueDate ? { dueDate: this.fmt(t.dueDate, true) } : {}),
-        ...(t.start ? { scheduledStart: this.fmt(t.start, t.allDay), ...(t.end ? { scheduledEnd: this.fmt(t.end, t.allDay) } : {}) } : {}),
-        ...(t.durationMin ? { durationMinutes: t.durationMin } : {}),
+        ...(t.start ? { start: this.fmt(i.start, t.allDay), end: t.allDay ? this.fmt(addDaysTz(this, i.end, -1), true) : this.fmt(i.end) } : { durationMinutes: t.durationMin ?? 30 }),
+        ...(i.originalStart ? { recurring: true, occurrence: this.fmt(i.originalStart) } : {}),
+        ...(t.typeId ? { eventType: t.typeId } : {}),
         ...(t.description ? { description: truncate(t.description, 300) } : {}),
-      }));
+      };
+    });
   }
 
   // ---------- friends ----------
@@ -536,7 +568,7 @@ export class Calendar {
         start = s;
         end = this.local(() => addDays(lastDay < s ? s : lastDay, 1));
       } else {
-        end ??= new Date(start.getTime() + 60 * 60_000);
+        end ??= new Date(start.getTime() + (input.durationMinutes ?? base?.durationMin ?? 60) * 60_000);
         if (end <= start) throw new ToolError("The end must be after the start.");
       }
       f.start = start;
@@ -575,19 +607,29 @@ export class Calendar {
     }
     if (input.reminderMinutes !== undefined) f.reminderMin = input.reminderMinutes === null ? -1 : input.reminderMinutes;
     if (input.showAs !== undefined) f.showAs = input.showAs === "default" ? undefined : input.showAs;
-    if (input.completed !== undefined) {
-      f.completed = input.completed;
-      f.completedAt = input.completed ? new Date() : null;
+    if (input.priority !== undefined) f.priority = input.priority;
+    if (input.dueDate !== undefined) f.dueDate = input.dueDate ? this.local(() => startOfDay(this.parseTime(input.dueDate!, "dueDate"))) : null;
+    if (input.durationMinutes !== undefined) f.durationMin = input.durationMinutes;
+    if (input.checkbox !== undefined) {
+      if (home.kind !== "user") throw new ToolError("Events with other people in them have no checkbox to set, because a tick would count for everyone.");
+      if (input.checkbox !== "self" && !start) throw new ToolError('An item with no time always waits for a tick (checkbox "self"). Give it a start time, or leave checkbox out.');
+      const box = checkboxFields(input.checkbox);
+      f.kind = box.kind;
+      f.noCheckbox = box.noCheckbox || undefined;
     }
     return { fields: f, merged: { start, end, rrule, allDay } };
   }
 
-  async createEvent(input: EventInput & { start: string; title: string }, withFriends: string[]): Promise<Record<string, unknown>> {
+  async createEvent(input: EventInput & { title: string }, withFriends: string[]): Promise<Record<string, unknown>> {
     const home: Home = withFriends.length ? { kind: "shared" } : { kind: "user" };
+    if (!input.start && (withFriends.length || (input.recurrence && input.recurrence.toLowerCase() !== "none"))) throw new ToolError("A shared or repeating item needs a start time.");
     const { fields, merged } = await this.fieldsFrom(input, null, home);
     const now = new Date();
+    // Not said: the event type's own setting, else the user's default. Without a time it always waits for a tick.
+    const type = fields.eventType ? (await this.eventTypes()).find((t) => t.name === fields.eventType) : undefined;
     const data: Record<string, unknown> = {
-      kind: "event",
+      ...checkboxFields(home.kind !== "user" ? "auto" : !merged.start ? "self" : (type?.checkbox ?? (await this.profile()).defaultCheckbox ?? "auto")),
+      ...(merged.start ? {} : { start: null, end: null, allDay: false, durationMin: 30 }),
       completed: false,
       priority: 0,
       ...fields,
@@ -609,36 +651,30 @@ export class Calendar {
     return { created: await this.eventDetails(makeId(home, docId)), ...(warning ? { warning } : {}) };
   }
 
-  async createTask(input: { title: string; description?: string; dueDate?: string; priority?: number; durationMinutes?: number; start?: string; end?: string }): Promise<Record<string, unknown>> {
-    if (!input.title.trim()) throw new ToolError("The title can't be empty.");
+  /** Ticks or unticks an item; for a repeating one, one occurrence. */
+  async setCompleted(id: string, completed: boolean, occurrence?: string): Promise<Record<string, unknown>> {
+    const { home, path, doc, item } = await this.load(id);
+    if (home.kind !== "user") throw new ToolError("Only the user's own items can be ticked; events with other people in them complete by themselves when they end.");
+    if (checkboxOf(item) === "none") throw new ToolError(`"${item.title}" has no checkbox. Set its checkbox to "self" or "auto" first.`);
     const now = new Date();
-    const data: Record<string, unknown> = {
-      kind: "task",
-      title: input.title.trim(),
-      description: input.description || undefined,
-      start: null,
-      end: null,
-      allDay: false,
-      durationMin: input.durationMinutes ?? 30,
-      priority: input.priority ?? 0,
-      completed: false,
-      createdBy: this.uid,
-      createdAt: now,
-      updatedAt: now,
-    };
-    if (input.dueDate) data.dueDate = this.local(() => startOfDay(this.parseTime(input.dueDate!, "dueDate")));
-    let merged: Pick<Item, "start" | "end" | "rrule" | "allDay"> | null = null;
-    if (input.start) {
-      const s = this.parseTime(input.start, "start");
-      const e = input.end ? this.parseTime(input.end, "end") : new Date(s.getTime() + (input.durationMinutes ?? 30) * 60_000);
-      if (e <= s) throw new ToolError("The end must be after the start.");
-      data.start = s;
-      data.end = e;
-      merged = { start: s, end: e, rrule: null, allDay: false };
+    if (item.rrule) {
+      if (!occurrence) throw new ToolError(`"${item.title}" repeats: pass the \`occurrence\` value that list_events or list_tasks gives for the one to mark.`);
+      const at = this.parseTime(occurrence, "occurrence");
+      const { exceptions } = this.read([doc], home, "");
+      const inst = this.local(() => expandItems([item], exceptions, addDays(at, -366), addDays(at, 366))).find((i) => i.originalStart?.getTime() === at.getTime());
+      if (!inst) throw new ToolError(`"${item.title}" has no occurrence starting ${occurrence}. Use the \`occurrence\` value list_events gives.`);
+      // The same fields the apps store for a changed occurrence (updateOccurrence in lib/firestore/items.ts).
+      const overrides = (doc.data.overrides as Record<string, Record<string, unknown>> | undefined) ?? {};
+      const key = at.toISOString();
+      const it = inst.item;
+      const base = { title: it.title, start: inst.start, end: inst.end, eventType: item.typeId ?? null, color: item.color, description: it.description, location: it.location, showAs: item.showAs, priority: it.priority };
+      await this.fs.update(path, { overrides: { ...overrides, [key]: { ...base, ...overrides[key], completed } }, updatedAt: now });
+      return { [completed ? "completed" : "reopened"]: { id, title: it.title, occurrence: this.fmt(at, item.allDay) } };
     }
-    const docId = await this.fs.create(`users/${this.uid}/events`, data);
-    const warning = merged ? await this.afterChange([merged]) : null;
-    return { created: await this.eventDetails(makeId({ kind: "user" }, docId)), ...(warning ? { warning } : {}) };
+    // Reopening something that ticked itself off means it now waits for a tick.
+    const reopen = !completed && !item.completed && autoCompletes(item) && !!item.end && item.end <= now;
+    await this.fs.update(path, { ...(reopen ? { kind: "task" } : { completed, completedAt: completed ? now : null }), updatedAt: now });
+    return { updated: await this.eventDetails(id) };
   }
 
   async updateEvent(id: string, input: EventInput): Promise<Record<string, unknown>> {
@@ -646,7 +682,7 @@ export class Calendar {
     if (home.kind === "group") throw new ToolError("Group events can only be changed in the SyncSpace app.");
     const { fields, merged } = await this.fieldsFrom(input, item, home);
     if (!Object.keys(fields).length) throw new ToolError("Nothing to change: pass at least one field.");
-    await this.fs.update(path, { ...fields, updatedAt: new Date() });
+    await this.fs.update(path, { ...fields, ...(home.kind === "shared" ? { updatedBy: this.uid } : {}), updatedAt: new Date() });
     const warning = await this.afterChange([item, merged]);
     return { updated: await this.eventDetails(id), ...(warning ? { warning } : {}) };
   }
@@ -659,7 +695,7 @@ export class Calendar {
       const at = this.parseTime(occurrence, "occurrence");
       const valid = this.local(() => expandItems([item], new Map(), addDays(at, -1), addDays(at, 1))).some((i) => i.originalStart?.getTime() === at.getTime());
       if (!valid) throw new ToolError(`"${item.title}" has no occurrence starting ${occurrence}. Use the \`occurrence\` value list_events gives.`);
-      await this.fs.update(path, { exdates: [...item.exdates, at], updatedAt: new Date() });
+      await this.fs.update(path, { exdates: [...item.exdates, at], ...(home.kind === "shared" ? { updatedBy: this.uid } : {}), updatedAt: new Date() });
       const warning = await this.afterChange([{ start: at, end: new Date(at.getTime() + 86_400_000), rrule: null }]);
       return { skipped: { id, title: item.title, occurrence: this.fmt(at, item.allDay) }, ...(warning ? { warning } : {}) };
     }

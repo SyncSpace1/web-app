@@ -12,7 +12,7 @@ import { Avatar } from "@/components/ui/ui";
 
 type TabMode = "tasks" | "habits" | "insights" | "friends" | "groups" | "bookings" | "settings";
 const TABS: { mode: TabMode; icon: IconName; label: string; key: string }[] = [
-  { mode: "tasks", icon: "tasks", label: "Tasks", key: "K" },
+  { mode: "tasks", icon: "tasks", label: "To-dos", key: "K" },
   { mode: "habits", icon: "heat", label: "Habits", key: "H" },
   { mode: "insights", icon: "chart", label: "Insights", key: "I" },
   { mode: "friends", icon: "friends", label: "Friends", key: "F" },
@@ -44,7 +44,7 @@ export function NavRail() {
       {eventTab && (
         <Tab
           icon={cal.panel.mode === "new" ? "plus" : "calendar"}
-          label={cal.panel.mode === "new" ? "New" : "Event"}
+          label={cal.panel.mode === "new" ? "New" : "Details"}
           active={current === "event"}
           flush={cal.panelOpen}
           onClick={() => cal.setPanelOpen(!cal.panelOpen)}

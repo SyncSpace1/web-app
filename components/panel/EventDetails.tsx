@@ -2,10 +2,12 @@
 import { useData } from "@/components/providers/DataProvider";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useItemActions } from "@/components/calendar/useItemActions";
-import { fmtRange, localTimeZone, tzShortName, wallInZone } from "@/lib/dates";
+import { autoCompletes, canTick, CHECKBOX_HINTS, checkboxOf, isDone, waitsForTick } from "@/lib/completion";
+import { fmtDate, fmtRange, localTimeZone, startOfDay, tzShortName, wallInZone } from "@/lib/dates";
 import { describeRRule } from "@/lib/recurrence";
 import { Avatar, Button, PanelHeader, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
+import { PRIORITY_COLORS, PRIORITY_LABELS } from "@/components/ui/Priority";
 import { RichText } from "@/components/ui/RichText";
 import { useMe } from "@/components/providers/AuthProvider";
 import { EventEditor } from "./EventEditor";
@@ -31,17 +33,22 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
   const group = occ.owner === "group" ? groupMap.get(occ.ownerId) : undefined;
   const unscheduled = !it.start;
   const zone = it.timeZone && it.timeZone !== localTimeZone() && !it.allDay && !unscheduled ? it.timeZone : null;
+  const done = isDone(occ);
+  const late = !done && waitsForTick(it) && (unscheduled ? !!it.dueDate && it.dueDate < startOfDay(new Date()) : occ.end <= new Date());
   const toggleDone = async () => {
-    const next = !it.completed;
+    const next = !done;
     if (!(await actions.toggleComplete(occ, next))) return;
     // The panel holds a snapshot of the occurrence, so reflect the change in it right away.
-    const item = { ...occ.item, completed: next };
-    setPanel({ mode: "details", occ: { ...occ, item, series: occ.occurrenceKey && occ.series.rrule ? occ.series : { ...occ.series, completed: next } } });
+    const oneDay = !!occ.occurrenceKey && !!occ.series.rrule;
+    // Unticking something that ticked itself off turns its auto-complete off (see useItemActions).
+    const kind = !next && !oneDay && !it.completed ? ("task" as const) : it.kind;
+    const item = { ...occ.item, completed: next, kind, keptOpen: oneDay && !next };
+    setPanel({ mode: "details", occ: { ...occ, item, series: oneDay ? occ.series : { ...occ.series, completed: next, kind } } });
   };
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title={it.kind === "task" ? "Task" : "Event"} onClose={back} />
+      <PanelHeader title={late ? "Overdue" : "Details"} onClose={back} />
       <div className="ss-slide-in min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="flex items-start gap-3">
           <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-[4px]" style={{ background: occ.color }} />
@@ -61,9 +68,9 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           </div>
         </div>
 
-        {it.kind === "task" && occ.owner === "me" && (
-          <Button variant={it.completed ? "outline" : "primary"} className="w-full" onClick={toggleDone}>
-            <Icon name="check" size={16} /> {it.completed ? "Mark as not done" : "Mark as done"}
+        {canTick(occ) && (
+          <Button variant={done || !late && autoCompletes(it) ? "outline" : "primary"} className="w-full" onClick={toggleDone}>
+            <Icon name="check" size={16} /> {done ? "Mark as not done" : "Mark as done"}
           </Button>
         )}
 
@@ -83,6 +90,9 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
             />
           )}
           {group && it.createdBy && people[it.createdBy] && <Row icon="edit" label={`Added by ${people[it.createdBy].displayName}`} avatars={[{ name: people[it.createdBy].displayName, photoURL: people[it.createdBy].photoURL }]} />}
+          {!!it.priority && PRIORITY_LABELS[it.priority] && <Row icon="flag" label={`${PRIORITY_LABELS[it.priority]} priority`} swatch={PRIORITY_COLORS[it.priority]} />}
+          {it.dueDate && waitsForTick(it) && <Row icon="clock" label={`Due ${fmtDate(it.dueDate, { weekday: "short", month: "short", day: "numeric" })}`} />}
+          {canTick(occ) && !unscheduled && <Row icon="check" label={CHECKBOX_HINTS[checkboxOf(it)]} />}
           {it.location && <Row icon="pin" label={it.location} />}
           {occ.free && <Row icon="eye" label={occ.owner === "friend" ? "Marked as free" : "Shown as free: doesn't block your time"} />}
           {it.source?.provider === "google" && <Row icon="google" label="Imported from Google Calendar (read-only)" />}

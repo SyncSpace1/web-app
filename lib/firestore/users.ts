@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -15,6 +16,7 @@ import {
 import type { User } from "firebase/auth";
 import { db } from "../firebase";
 import { DEFAULT_NOTIFICATION_PREFS, type UserProfile } from "../types";
+import { asCheckbox } from "../completion";
 import { asVisibility, toDate } from "./convert";
 
 export function profileFromDoc(uid: string, d: Record<string, unknown> | undefined): UserProfile {
@@ -31,6 +33,9 @@ export function profileFromDoc(uid: string, d: Record<string, unknown> | undefin
     defaultVisibility: asVisibility(data.defaultVisibility, "busy"),
     defaultReminderMin: typeof data.defaultReminderMin === "number" ? data.defaultReminderMin : 10,
     notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS, ...((data.notificationPrefs as object) ?? {}) },
+    timeFormat: data.timeFormat === "12" || data.timeFormat === "24" ? data.timeFormat : undefined,
+    defaultCheckbox: asCheckbox(data.defaultCheckbox),
+    calendarDays: typeof data.calendarDays === "number" ? data.calendarDays : undefined,
     friendColors: data.friendColors && typeof data.friendColors === "object" ? (data.friendColors as Record<string, string>) : undefined,
   };
 }
@@ -81,6 +86,7 @@ export function subscribeProfile(uid: string, cb: (p: UserProfile) => void): Uns
 export async function updateProfile(uid: string, patch: Partial<UserProfile>): Promise<void> {
   const data: Record<string, unknown> = { ...patch };
   delete data.uid;
+  for (const k in data) if (data[k] === undefined) data[k] = deleteField(); // back to the default
   if (patch.displayName) data.displayNameLower = patch.displayName.toLowerCase();
   await updateDoc(doc(db(), "users", uid), data);
 }

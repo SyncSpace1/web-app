@@ -89,8 +89,8 @@ export function GroupPanel({ gid }: { gid: string }) {
           {viewIsMonth ? (
             <p className="text-sm text-muted">
               Switch to{" "}
-              <button className="font-bold text-accent" onClick={() => cal.setView("week")}>
-                week view
+              <button className="font-bold text-accent" onClick={() => cal.setView("days")}>
+                the days view
               </button>{" "}
               to see when everyone&apos;s free.
             </p>

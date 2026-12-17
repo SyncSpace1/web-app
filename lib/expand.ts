@@ -75,6 +75,8 @@ function applyException(item: Item, e: ItemException): Item {
     description: e.description ?? item.description,
     location: e.location ?? item.location,
     completed: e.completed ?? item.completed,
+    keptOpen: e.completed === false,
+    priority: e.priority ?? item.priority,
   };
 }
 

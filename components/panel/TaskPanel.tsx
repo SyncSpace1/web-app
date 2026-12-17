@@ -1,17 +1,20 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { useDrag } from "@/components/providers/DragProvider";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { createItem } from "@/lib/firestore/items";
 import { useItemActions } from "@/components/calendar/useItemActions";
-import { fmtDate, fmtDuration, localTimeZone, startOfDay } from "@/lib/dates";
+import { bucketTasks, doneAt } from "@/lib/completion";
+import type { Instance } from "@/lib/expand";
+import { addDays, fmtDate, fmtDuration, fmtTime, localTimeZone, startOfDay } from "@/lib/dates";
 import { focusQuick } from "@/lib/quick";
 import { Button, Empty, PanelHeader, Segmented } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
+import { PriorityTag } from "@/components/ui/Priority";
 import { DEFAULT_EVENT_COLOR } from "@/components/calendar/useOccurrences";
-import type { Item } from "@/lib/types";
+import type { Occurrence } from "@/lib/types";
 
 type DoneRange = "all" | "today" | "week" | "month";
 
@@ -22,7 +25,7 @@ const RANGE_LABELS: { value: DoneRange; label: string }[] = [
   { value: "month", label: "30 days" },
 ];
 
-/** A collapsible group of tasks. */
+/** A collapsible group of items. */
 function Fold({ title, count, open, onToggle, children }: { title: string; count: number; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
     <section className="px-3 py-1.5">
@@ -41,9 +44,6 @@ function Fold({ title, count, open, onToggle, children }: { title: string; count
   );
 }
 
-const PRIORITY_COLORS = ["transparent", "#4CC9F0", "#FFB703", "#FF6B6B"];
-const PRIORITY_LABELS = ["None", "Low", "Medium", "High"];
-
 /** Parses quick-add text like "Write essay 2h" or "Call mom 15m". */
 function parseQuick(text: string): { title: string; durationMin?: number } {
   const m = text.match(/\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?)$/i);
@@ -55,7 +55,7 @@ function parseQuick(text: string): { title: string; durationMin?: number } {
 
 export function TaskPanel() {
   const { user } = useMe();
-  const { tasks, loaded, typeMap } = useData();
+  const { tasks, taskExceptions, loaded, typeMap } = useData();
   const { arm, drag } = useDrag();
   const { setPanel, setPanelOpen } = useCalendar();
   const actions = useItemActions();
@@ -66,42 +66,21 @@ export function TaskPanel() {
   const [doneQuery, setDoneQuery] = useState("");
   const [completing, setCompleting] = useState<Set<string>>(new Set());
 
-  // Overdue: not done and past its due day, or scheduled for a time that has gone by.
-  // Done: completed tasks, newest first.
-  const { overdue, done } = useMemo(() => {
-    const today = startOfDay(new Date());
-    const now = new Date();
-    const lateAt = (t: Item) => (t.start ? t.start : t.dueDate && t.dueDate < today ? t.dueDate : null);
-    const over = tasks
-      .filter((t) => !t.completed && ((t.start && (t.end ?? t.start) < now) || (!t.start && t.dueDate && t.dueDate < today)))
-      .sort((a, b) => (lateAt(a)?.getTime() ?? 0) - (lateAt(b)?.getTime() ?? 0));
-    const finished = tasks
-      .filter((t) => t.completed)
-      .sort((a, b) => (b.completedAt ?? b.updatedAt ?? new Date(0)).getTime() - (a.completedAt ?? a.updatedAt ?? new Date(0)).getTime());
-    return { overdue: over, done: finished };
-  }, [tasks]);
+  // Items turn overdue as the clock passes their end.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const { unscheduled, overdue, scheduled, done } = useMemo(() => bucketTasks(tasks, taskExceptions, now), [tasks, taskExceptions, now]);
 
   const shownDone = useMemo(() => {
     const today = startOfDay(new Date());
     const days = range === "today" ? 0 : range === "week" ? 6 : range === "month" ? 29 : null;
     const since = days === null ? null : new Date(today.getFullYear(), today.getMonth(), today.getDate() - days);
     const q = doneQuery.trim().toLowerCase();
-    return done.filter((t) => (!since || (t.completedAt ?? t.updatedAt ?? new Date(0)) >= since) && (!q || t.title.toLowerCase().includes(q)));
+    return done.filter((i) => (!since || doneAt(i) >= since) && (!q || i.item.title.toLowerCase().includes(q)));
   }, [done, range, doneQuery]);
-
-  const { unscheduled, scheduled } = useMemo(() => {
-    const sort = (a: Item, b: Item) =>
-      (b.priority ?? 0) - (a.priority ?? 0) ||
-      (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity) ||
-      (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0);
-    // Late tasks are only listed under Overdue (the phone splits them the same way).
-    const today = startOfDay(new Date());
-    const now = new Date();
-    return {
-      unscheduled: tasks.filter((t) => !t.completed && !t.start && !(t.dueDate && t.dueDate < today)).sort(sort),
-      scheduled: tasks.filter((t) => !t.completed && t.start && (t.end ?? t.start) >= now).sort((a, b) => a.start!.getTime() - b.start!.getTime()),
-    };
-  }, [tasks]);
 
   const add = async () => {
     const q = parseQuick(text);
@@ -112,65 +91,108 @@ export function TaskPanel() {
     );
   };
 
-  const complete = async (t: Item) => {
-    setCompleting((s) => new Set(s).add(t.id));
+  /** The full form, not on the calendar until it's given a time. */
+  const openForm = () => {
+    const s = new Date();
+    s.setMinutes(s.getMinutes() < 30 ? 30 : 60, 0, 0);
+    setPanel({ mode: "new", draft: { start: s, end: new Date(s.getTime() + 30 * 60_000), allDay: false, kind: "task", unscheduled: true } });
+  };
+
+  const occOf = (i: Instance): Occurrence => toOcc(i, user.uid, (i.item.typeId && typeMap.get(i.item.typeId)?.color) || DEFAULT_EVENT_COLOR);
+
+  const complete = (occ: Occurrence) => {
+    setCompleting((s) => new Set(s).add(occ.key));
     // Let the check animation play, then complete it. Forget the fade afterwards so the
-    // task shows again if it is undone.
+    // item shows again if it is undone.
     setTimeout(async () => {
-      await actions.toggleComplete(t, true);
+      await (occ.occurrenceKey ? actions.toggleComplete(occ, true) : actions.toggleComplete(occ.series, true));
       setCompleting((s) => {
         const next = new Set(s);
-        next.delete(t.id);
+        next.delete(occ.key);
         return next;
       });
     }, 350);
   };
 
-  const doneRow = (t: Item, finished: boolean) => {
-    const color = (t.typeId && typeMap.get(t.typeId)?.color) || DEFAULT_EVENT_COLOR;
-    const lateFrom = t.start ?? t.dueDate;
+  /** One item of any list. `late` adds the quick reschedule. */
+  const row = (i: Instance, state: "open" | "late" | "done", info: React.ReactNode) => {
+    const occ = occOf(i);
+    const t = i.item;
+    const checked = state === "done" || completing.has(occ.key);
+    const leaving = completing.has(occ.key);
+    // One day of a repeating item can't be dragged to a new time from here.
+    const draggable = state !== "done" && !i.series.rrule && (state === "late" || !t.start);
+    const open = () => setPanel({ mode: "details", occ });
     return (
-      <li key={t.id} className="ss-card group flex items-center gap-2 overflow-hidden px-2.5 py-2.5" style={{ boxShadow: `inset 5px 0 0 ${color}` }}>
-        <button
-          aria-label={finished ? `Mark ${t.title} as not done` : `Complete ${t.title}`}
-          title={finished ? "Mark as not done" : "Mark as done"}
-          onClick={() => actions.toggleComplete(t, !finished)}
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition ${finished ? "border-accent bg-accent text-on-accent" : "border-muted hover:border-accent"}`}
-        >
-          {finished && <Icon name="check" size={12} strokeWidth={3} />}
-        </button>
-        <button className="min-w-0 flex-1 text-left" onClick={() => setPanel({ mode: "details", occ: taskAsOcc(t, user.uid, color) })}>
-          <div className={`truncate text-sm font-bold ${finished ? "text-muted line-through" : ""}`}>{t.title}</div>
-          <div className="text-[11px] text-muted">
-            {finished ? (
-              t.completedAt ? `Done ${fmtDate(t.completedAt, { weekday: "short", month: "short", day: "numeric" })}` : "Done"
-            ) : (
-              lateFrom && (
-                <span className="font-bold text-danger">
-                  {t.start ? "was" : "due"} {fmtDate(lateFrom, { weekday: "short", month: "short", day: "numeric" })}
-                </span>
-              )
-            )}
+      <li
+        key={occ.key}
+        onPointerDown={(e) => {
+          if (!draggable || (e.target as HTMLElement).closest("button")) return;
+          arm({ type: "task", task: i.series }, e, open);
+        }}
+        onClick={(e) => !draggable && !(e.target as HTMLElement).closest("button") && open()}
+        className={`ss-card group overflow-hidden px-2.5 py-2.5 transition hover:brightness-110 ${draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${leaving ? "scale-95 opacity-0" : ""} ${
+          drag?.payload.type === "task" && drag.payload.task.id === t.id ? "opacity-40" : ""
+        }`}
+        style={{ transitionDuration: leaving ? "350ms" : undefined, boxShadow: `inset 5px 0 0 ${occ.color}` }}
+      >
+        <div className="flex items-center gap-2">
+          <button
+            aria-label={state === "done" ? `Mark ${t.title} as not done` : `Complete ${t.title}`}
+            title={state === "done" ? "Mark as not done" : "Mark as done"}
+            onClick={() => (state === "done" ? actions.toggleComplete(occ, false) : complete(occ))}
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition ${checked ? "border-accent bg-accent text-on-accent" : "border-muted hover:border-accent"}`}
+          >
+            {checked && <Icon name="check" size={12} strokeWidth={3} />}
+          </button>
+          <div className="min-w-0 flex-1" role="link" tabIndex={0} aria-label={`Open ${t.title}`} onKeyDown={(e) => e.key === "Enter" && open()}>
+            <div className={`truncate text-sm font-bold ${state === "done" ? "text-muted line-through" : ""}`}>{t.title}</div>
+            <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+              {info}
+              {i.series.rrule && <Icon name="repeat" size={10} />}
+              {state !== "done" && <PriorityTag priority={t.priority} />}
+            </div>
           </div>
-        </button>
-        <button
-          aria-label={`Delete ${t.title}`}
-          title="Delete"
-          onClick={() => actions.removeTask(t)}
-          className="shrink-0 rounded-[6px] p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
-        >
-          <Icon name="trash" size={14} />
-        </button>
+          <button
+            aria-label={`Delete ${t.title}`}
+            title="Delete"
+            onClick={() => actions.remove(occ)}
+            className="shrink-0 rounded-[6px] p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+          >
+            <Icon name="trash" size={14} />
+          </button>
+          {draggable && <Icon name="grip" size={14} className="shrink-0 text-muted opacity-0 group-hover:opacity-100" />}
+        </div>
+        {state === "late" && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-7" role="group" aria-label={`Reschedule ${t.title}`}>
+            {rescheduleOptions(occ, now).map((o) => (
+              <button key={o.label} type="button" title={o.hint} onClick={() => actions.reschedule(occ, o.start)} className={CHIP}>
+                {o.label}
+              </button>
+            ))}
+            <button type="button" title="Pick another time" onClick={() => setPanel({ mode: "details", occ, editing: true })} className={CHIP}>
+              Other…
+            </button>
+          </div>
+        )}
       </li>
     );
   };
+
+  const clock = (text: string) => (
+    <span className="inline-flex items-center gap-0.5">
+      <Icon name="clock" size={10} />
+      {text}
+    </span>
+  );
+  const day = (d: Date) => fmtDate(d, { weekday: "short", month: "short", day: "numeric" });
 
   const dropActive = drag && drag.payload.type !== "task" && drag.payload.occ.owner === "me" && !drag.payload.occ.series.rrule;
   const overDrop = dropActive && drag?.hover?.type === "tasks";
 
   return (
     <div className="flex h-full flex-col" data-drop-tasks>
-      <PanelHeader title="Tasks" subtitle="Drag a task onto the calendar to schedule it" onClose={() => setPanelOpen(false)} />
+      <PanelHeader title="To-dos" subtitle="Drag one onto the calendar to give it a time" onClose={() => setPanelOpen(false)} />
       <div className="border-b border-line p-3">
         <form
           onSubmit={(e) => {
@@ -181,13 +203,14 @@ export function TaskPanel() {
         >
           <input
             className="ss-input"
-            placeholder="Add a task… (try “Gym 1h”)"
+            placeholder="Add a to-do… (try “Gym 1h”)"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            aria-label="New task"
+            aria-label="New to-do"
             data-quick="task"
           />
-          <button type="submit" aria-label="Add task" className="shrink-0 rounded-[8px] bg-accent px-3 text-on-accent hover:brightness-110">
+          {/* Adds what's typed; with nothing typed it opens the full form. */}
+          <button type="button" onClick={() => (text.trim() ? add() : openForm())} aria-label={text.trim() ? "Add to-do" : "New to-do"} title={text.trim() ? "Add to-do" : "New item with details"} className="shrink-0 rounded-[8px] bg-accent px-3 text-on-accent hover:brightness-110">
             <Icon name="plus" />
           </button>
         </form>
@@ -203,6 +226,12 @@ export function TaskPanel() {
             Drop here to unschedule
           </div>
         )}
+        {overdue.length > 0 && (
+          <Fold title="Overdue" count={overdue.length} {...fold("overdue")}>
+            <ul className="space-y-1.5">{overdue.map((i) => row(i, "late", <span className="font-bold text-danger">{i.item.start ? `ended ${i.item.allDay ? day(addDays(i.end, -1)) : `${day(i.end)}, ${fmtTime(i.end)}`}` : `due ${day(i.start)}`}</span>))}</ul>
+          </Fold>
+        )}
+
         <Fold title="To do" count={unscheduled.length} {...fold("todo")}>
           {!loaded.tasks ? (
             <div className="space-y-2">
@@ -211,137 +240,71 @@ export function TaskPanel() {
               ))}
             </div>
           ) : unscheduled.length === 0 ? (
-            <Empty action={<Button size="sm" variant="outline" onClick={() => focusQuick("task")}>Add a task</Button>}>Nothing to do. Enjoy it! ✨</Empty>
+            <Empty action={<Button size="sm" variant="outline" onClick={() => focusQuick("task")}>Add a to-do</Button>}>Nothing to do. Enjoy it! ✨</Empty>
           ) : (
             <ul className="space-y-1.5">
-              {unscheduled.map((t) => {
-                const color = (t.typeId && typeMap.get(t.typeId)?.color) || DEFAULT_EVENT_COLOR;
-                const done = completing.has(t.id);
-                const overdue = t.dueDate && t.dueDate < startOfDay(new Date());
-                return (
-                  <li
-                    key={t.id}
-                    onPointerDown={(e) => {
-                      if ((e.target as HTMLElement).closest("button")) return;
-                      arm({ type: "task", task: t }, e, () => setPanel({ mode: "details", occ: taskAsOcc(t, user.uid, color) }));
-                    }}
-                    className={`ss-card group flex cursor-grab items-center gap-2 overflow-hidden px-2.5 py-2.5 transition hover:brightness-110 active:cursor-grabbing ${
-                      done ? "scale-95 opacity-0" : ""
-                    } ${drag?.payload.type === "task" && drag.payload.task.id === t.id ? "opacity-40" : ""}`}
-                    style={{ transitionDuration: done ? "350ms" : undefined, boxShadow: `inset 5px 0 0 ${color}` }}
-                  >
-                    <button
-                      aria-label={`Complete ${t.title}`}
-                      onClick={() => complete(t)}
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition ${done ? "border-accent bg-accent text-on-accent" : "border-muted hover:border-accent"}`}
-                    >
-                      {done && <Icon name="check" size={12} strokeWidth={3} />}
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-bold">{t.title}</div>
-                      <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
-                        <span className="inline-flex items-center gap-0.5">
-                          <Icon name="clock" size={10} />
-                          {fmtDuration(t.durationMin ?? 30)}
-                        </span>
-                        {t.dueDate && <span className={overdue ? "font-bold text-danger" : ""}>due {fmtDate(t.dueDate, { month: "short", day: "numeric" })}</span>}
-                        {!!t.priority && (
-                          <span className="inline-flex items-center gap-0.5" style={{ color: PRIORITY_COLORS[t.priority] }}>
-                            <Icon name="flag" size={10} />
-                            {PRIORITY_LABELS[t.priority]}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      aria-label={`Delete ${t.title}`}
-                      title="Delete"
-                      onClick={() => actions.removeTask(t)}
-                      className="shrink-0 rounded-[6px] p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                    <Icon name="grip" size={14} className="shrink-0 text-muted opacity-0 group-hover:opacity-100" />
-                  </li>
-                );
-              })}
+              {unscheduled.map((t) =>
+                row(
+                  { item: t, series: t, start: now, end: now },
+                  "open",
+                  <>
+                    {clock(fmtDuration(t.durationMin ?? 30))}
+                    {t.dueDate && <span>due {fmtDate(t.dueDate, { month: "short", day: "numeric" })}</span>}
+                  </>,
+                ),
+              )}
             </ul>
           )}
         </Fold>
 
-        {overdue.length > 0 && (
-          <Fold title="Overdue" count={overdue.length} {...fold("overdue")}>
-            <ul className="space-y-1.5">{overdue.map((t) => doneRow(t, false))}</ul>
-          </Fold>
-        )}
-
         {scheduled.length > 0 && (
           <Fold title="Scheduled" count={scheduled.length} {...fold("scheduled")}>
             <ul className="space-y-1.5">
-              {scheduled.map((t) => {
-                const color = (t.typeId && typeMap.get(t.typeId)?.color) || DEFAULT_EVENT_COLOR;
-                const done = completing.has(t.id);
-                return (
-                  <li
-                    key={t.id}
-                    className={`ss-card group flex items-center gap-2 overflow-hidden px-2.5 py-2.5 transition hover:brightness-110 ${done ? "scale-95 opacity-0" : ""}`}
-                    style={{ transitionDuration: done ? "350ms" : undefined, boxShadow: `inset 5px 0 0 ${color}` }}
-                  >
-                    <button
-                      aria-label={`Complete ${t.title}`}
-                      title="Mark as done"
-                      onClick={() => complete(t)}
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition ${done ? "border-accent bg-accent text-on-accent" : "border-muted hover:border-accent"}`}
-                    >
-                      {done && <Icon name="check" size={12} strokeWidth={3} />}
-                    </button>
-                    <button className="min-w-0 flex-1 text-left" onClick={() => setPanel({ mode: "details", occ: taskAsOcc(t, user.uid, color) })}>
-                      <div className="truncate text-sm font-bold">{t.title}</div>
-                      <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
-                        <span className="inline-flex items-center gap-0.5">
-                          <Icon name="calendar" size={10} />
-                          {fmtDate(t.start!, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                        </span>
-                        <span className="inline-flex items-center gap-0.5">
-                          <Icon name="clock" size={10} />
-                          {fmtDuration(t.durationMin ?? (Math.round(((t.end ?? t.start!).getTime() - t.start!.getTime()) / 60_000) || 30))}
-                        </span>
-                        {!!t.priority && (
-                          <span className="inline-flex items-center gap-0.5" style={{ color: PRIORITY_COLORS[t.priority] }}>
-                            <Icon name="flag" size={10} />
-                            {PRIORITY_LABELS[t.priority]}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                    <button
-                      aria-label={`Delete ${t.title}`}
-                      title="Delete"
-                      onClick={() => actions.removeTask(t)}
-                      className="shrink-0 rounded-[6px] p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                  </li>
-                );
-              })}
+              {scheduled.map((i) =>
+                row(
+                  i,
+                  "open",
+                  <>
+                    <span className="inline-flex items-center gap-0.5">
+                      <Icon name="calendar" size={10} />
+                      {i.item.allDay ? day(i.start) : `${day(i.start)}, ${fmtTime(i.start)}`}
+                    </span>
+                    {!i.item.allDay && clock(fmtDuration(Math.round((i.end.getTime() - i.start.getTime()) / 60_000) || 30))}
+                  </>,
+                ),
+              )}
             </ul>
           </Fold>
         )}
 
         <Fold title="Done" count={done.length} {...fold("done")}>
           <div className="mb-2 space-y-2">
-            <input className="ss-input" placeholder="Search completed…" aria-label="Search completed tasks" value={doneQuery} onChange={(e) => setDoneQuery(e.target.value)} />
+            <input className="ss-input" placeholder="Search completed…" aria-label="Search completed to-dos" value={doneQuery} onChange={(e) => setDoneQuery(e.target.value)} />
             <Segmented size="sm" value={range} onChange={setRange} options={RANGE_LABELS} />
           </div>
-          {shownDone.length === 0 ? <Empty>{done.length === 0 ? "No completed tasks yet." : "No completed tasks match."}</Empty> : <ul className="space-y-1.5">{shownDone.map((t) => doneRow(t, true))}</ul>}
+          {shownDone.length === 0 ? <Empty>{done.length === 0 ? "Nothing completed yet." : "Nothing matches."}</Empty> : <ul className="space-y-1.5">{shownDone.map((i) => row(i, "done", <span>{`Done ${day(doneAt(i))}`}</span>))}</ul>}
         </Fold>
       </div>
     </div>
   );
 }
 
-function taskAsOcc(t: Item, uid: string, color: string) {
-  const now = new Date();
-  return { key: `task:${t.id}`, item: t, series: t, start: now, end: now, owner: "me" as const, ownerId: uid, color, readOnly: false, free: false };
+const CHIP = "rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ring-line transition hover:bg-container hover:ring-accent";
+
+function toOcc(i: Instance, uid: string, color: string): Occurrence {
+  return { key: `task:${i.series.id}:${i.occurrenceKey ?? ""}`, item: i.item, series: i.series, start: i.start, end: i.end, occurrenceKey: i.occurrenceKey, originalStart: i.originalStart, owner: "me", ownerId: uid, color, readOnly: false, free: false };
+}
+
+/** Quick new times for an overdue item: it keeps its time of day, and its length. */
+function rescheduleOptions(occ: Occurrence, now: Date): { label: string; hint: string; start: Date }[] {
+  const today = startOfDay(now);
+  const wholeDay = !occ.item.start || occ.item.allDay;
+  const on = (days: number) => {
+    const d = addDays(today, days);
+    return wholeDay ? d : new Date(d.getFullYear(), d.getMonth(), d.getDate(), occ.start.getHours(), occ.start.getMinutes());
+  };
+  const soon = new Date(now);
+  soon.setMinutes(now.getMinutes() < 30 ? 30 : 60, 0, 0);
+  const option = (label: string, start: Date) => ({ label, start, hint: wholeDay ? fmtDate(start, { weekday: "long", month: "short", day: "numeric" }) : `${fmtDate(start, { weekday: "long", month: "short", day: "numeric" })}, ${fmtTime(start)}` });
+  return [option("Today", wholeDay ? today : on(0) > now ? on(0) : soon), option("Tomorrow", on(1)), option("Next week", on(7))];
 }

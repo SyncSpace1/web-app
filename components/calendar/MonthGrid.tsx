@@ -1,16 +1,19 @@
 "use client";
 import { useMemo, useState } from "react";
+import { canTick } from "@/lib/completion";
 import { addDays, dayKey, fmtDate, fmtTime, parseDayKey, sameDay, startOfDay } from "@/lib/dates";
 import type { Occurrence } from "@/lib/types";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDrag } from "@/components/providers/DragProvider";
 import { dropRange } from "./dropMath";
-import { AllDayChip, OthersFaces, TaskDot, textColorFor } from "./TimeGrid";
+import { AllDayChip, doneLook, OthersFaces, TaskDot, textColorFor } from "./TimeGrid";
+
+import { PriorityBadge } from "@/components/ui/Priority";
 
 const MAX_CHIPS = 3;
 
 export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[]; anchor: Date; occurrences: Occurrence[]; onOpen: (o: Occurrence) => void }) {
-  const { setPanel, setAnchor, setView, draft, heatGroupId, panel } = useCalendar();
+  const { setPanel, openDay, draft, heatGroupId, panel } = useCalendar();
   const { drag, arm } = useDrag();
   const [sel, setSel] = useState<{ a: Date; b: Date } | null>(null);
   const today = new Date();
@@ -87,13 +90,12 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
               <button
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
-                  setAnchor(d);
-                  setView("day");
+                  openDay(d);
                 }}
                 className={`mb-0.5 flex h-6 min-w-6 items-center justify-center self-start rounded-full px-1 text-xs font-extrabold transition ${
                   isToday ? "bg-accent text-on-accent" : inMonth ? "text-text hover:bg-container" : "text-muted hover:bg-container"
                 }`}
-                title="Open day view"
+                title="Show from this day"
               >
                 {d.getDate() === 1 ? fmtDate(d, { month: "short", day: "numeric" }) : d.getDate()}
               </button>
@@ -113,13 +115,14 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                       arm({ type: "month-move", occ: o, grabDayOffset: 0 }, e, () => onOpen(o));
                     }}
                     className={`flex cursor-pointer items-center gap-1 truncate rounded-[6px] px-1 py-0.5 text-[11px] hover:bg-container/60 ${draggingKey === o.key ? "opacity-30" : ""} ${
-                      o.item.completed ? "line-through opacity-60" : ""
+                      `${doneLook(o)} ${o.item.completed ? "line-through" : ""}`
                     }`}
                   >
-                    {o.item.kind === "task" && <TaskDot occ={o} />}
+                    {canTick(o) && <TaskDot occ={o} />}
                     <span className="h-2 w-2 shrink-0 rounded-full" style={o.free ? { boxShadow: `inset 0 0 0 1.5px ${o.color}` } : { background: o.color }} title={o.free ? "Free" : undefined} />
                     <span className="shrink-0 font-semibold text-muted">{fmtTime(o.start)}</span>
                     <span className="truncate font-bold">{o.item.title}</span>
+                    <PriorityBadge priority={o.item.priority} size={9} />
                     <OthersFaces occ={o} size={13} />
                   </div>
                 ),
@@ -128,8 +131,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                 <button
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => {
-                    setAnchor(d);
-                    setView("day");
+                    openDay(d);
                   }}
                   className="self-start rounded-[6px] px-1 text-[11px] font-extrabold text-muted hover:bg-container hover:text-text"
                 >

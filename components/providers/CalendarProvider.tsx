@@ -1,11 +1,19 @@
 "use client";
 // UI state: current view/date, what the context panel shows, the highlighted range, group heatmap.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { addDays, addMonths, startOfDay, startOfMonth, startOfWeek } from "@/lib/dates";
+import { updateProfile } from "@/lib/firestore/users";
+import { useMe } from "./AuthProvider";
+import { errorMessage, useToast } from "./ToastProvider";
 import type { Occurrence } from "@/lib/types";
 
-export type View = "day" | "3day" | "week" | "month";
-export const VIEW_LABELS: Record<View, string> = { day: "Day", "3day": "3 days", week: "Week", month: "Month" };
+/** "days" shows a number of days the user picks, starting on any day. */
+export type View = "days" | "month";
+export const VIEWS: View[] = ["days", "month"];
+export const viewLabel = (v: View, dayCount: number) => (v === "month" ? "Month" : dayCount === 1 ? "1 day" : `${dayCount} days`);
+export const DAYS_MIN = 1;
+export const DAYS_MAX = 14;
+const DAYS_DEFAULT = 7;
 
 export interface Draft {
   start: Date;
@@ -13,6 +21,8 @@ export interface Draft {
   allDay: boolean;
   groupId?: string | null;
   kind?: "event" | "task";
+  /** A new to-do that isn't on the calendar yet: the times are only a suggestion. */
+  unscheduled?: boolean;
 }
 
 export type Panel =
@@ -29,6 +39,11 @@ export type Panel =
 interface CalendarState {
   view: View;
   setView: (v: View) => void;
+  /** Shows the days view starting on `d`. */
+  openDay: (d: Date) => void;
+  /** Days shown by the "days" view (saved on the profile; on small screens, on the device). */
+  dayCount: number;
+  setDayCount: (n: number) => void;
   anchor: Date;
   setAnchor: (d: Date) => void;
   today: () => void;
@@ -69,25 +84,32 @@ export interface PreviewTarget {
 
 const Ctx = createContext<CalendarState | null>(null);
 const VIEW_KEY = "syncspace.view";
+/** Small screens keep their own number of days, so a phone doesn't squeeze in a desktop's week. */
+const SMALL_DAYS_KEY = "syncspace.smallDays";
 
-export const DAY_COUNT: Record<Exclude<View, "month">, number> = { day: 1, "3day": 3, week: 7 };
+const clampDays = (n: number) => Math.min(DAYS_MAX, Math.max(DAYS_MIN, Math.round(n)));
 
 /**
  * Visible days. Timed views start at `anchor` itself (they scroll freely, one day at a time);
  * the month view shows the 6-week grid around `anchor`'s month.
  */
-export function computeRange(view: View, anchor: Date) {
+export function computeRange(view: View, anchor: Date, columns: number) {
   let start: Date;
   let count: number;
   if (view === "month") [start, count] = [startOfWeek(startOfMonth(anchor)), 42];
-  else [start, count] = [startOfDay(anchor), DAY_COUNT[view]];
+  else [start, count] = [startOfDay(anchor), columns];
   const days = Array.from({ length: count }, (_, i) => addDays(start, i));
   return { start, end: addDays(start, count), days };
 }
 
 export function CalendarProvider({ children }: { children: React.ReactNode }) {
-  const [view, setViewState] = useState<View>("week");
-  const [anchor, setAnchor] = useState(() => startOfWeek(new Date()));
+  const { user, profile } = useMe();
+  const toast = useToast();
+  /** Null on a normal screen, which uses the number saved on the profile. */
+  const [smallDays, setSmallDays] = useState<number | null>(null);
+  const dayCount = clampDays(smallDays ?? profile.calendarDays ?? DAYS_DEFAULT);
+  const [view, setViewState] = useState<View>("days");
+  const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [panel, setPanelState] = useState<Panel>({ mode: "tasks" });
   const [panelOpen, setPanelOpen] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -99,29 +121,37 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
-  const viewRef = useRef<View>("week");
   useEffect(() => {
-    const saved = localStorage.getItem(VIEW_KEY) as View | null;
-    const initial: View = saved && saved in VIEW_LABELS ? saved : window.innerWidth < 900 ? "3day" : "week";
-    viewRef.current = initial;
+    // Day, 3-day and week views became the "N days" view.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- restore last view after hydration
-    setViewState(initial);
-    const today = new Date();
-    setAnchor(initial === "week" ? startOfWeek(today) : startOfDay(today));
+    if (localStorage.getItem(VIEW_KEY) === "month") setViewState("month");
+    if (window.innerWidth < 900) setSmallDays(Number(localStorage.getItem(SMALL_DAYS_KEY)) || 1);
   }, []);
 
   const setView = useCallback((v: View) => {
-    // Entering the week view lines up on Monday; other views keep the current first day.
-    if (v === "week" && viewRef.current !== "week") setAnchor((a) => startOfWeek(a));
-    viewRef.current = v;
     setViewState(v);
     localStorage.setItem(VIEW_KEY, v);
   }, []);
+  const openDay = useCallback(
+    (d: Date) => {
+      setAnchor(startOfDay(d));
+      setView("days");
+    },
+    [setView],
+  );
+  /** Picking the days view (not a day in it) starts on today. */
+  const pickView = useCallback(
+    (v: View) => {
+      if (v === "days" && view !== "days") setAnchor(startOfDay(new Date()));
+      setView(v);
+    },
+    [view, setView],
+  );
 
   const setPanel = useCallback((p: Panel) => {
     setPanelState(p);
     setPanelOpen(true);
-    setDraft(p.mode === "new" ? p.draft : null);
+    setDraft(p.mode === "new" && !p.draft.unscheduled ? p.draft : null);
     if (p.mode === "group") {
       setHeatGroupId(p.gid);
       setFriendOverlays(new Set());
@@ -129,21 +159,36 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     else if (p.mode !== "new" && p.mode !== "details") setHeatGroupId(null);
   }, []);
 
-  const page = useCallback(
-    (dir: 1 | -1) => {
-      setAnchor((a) => (view === "month" ? startOfMonth(addMonths(a, dir)) : addDays(a, dir * DAY_COUNT[view])));
+  const setDayCount = useCallback(
+    (n: number) => {
+      if (smallDays !== null) {
+        setSmallDays(clampDays(n));
+        localStorage.setItem(SMALL_DAYS_KEY, String(clampDays(n)));
+        return;
+      }
+      updateProfile(user.uid, { calendarDays: clampDays(n) }).catch((e) => toast("Couldn't save that", { body: errorMessage(e), tone: "error" }));
     },
-    [view],
+    [user.uid, toast, smallDays],
   );
 
-  const range = useMemo(() => computeRange(view, anchor), [view, anchor]);
+  const page = useCallback(
+    (dir: 1 | -1) => {
+      setAnchor((a) => (view === "month" ? startOfMonth(addMonths(a, dir)) : addDays(a, dir * dayCount)));
+    },
+    [view, dayCount],
+  );
+
+  const range = useMemo(() => computeRange(view, anchor, dayCount), [view, anchor, dayCount]);
 
   const value: CalendarState = {
     view,
-    setView,
+    setView: pickView,
+    openDay,
+    dayCount,
+    setDayCount,
     anchor,
     setAnchor,
-    today: () => setAnchor(view === "week" ? startOfWeek(new Date()) : startOfDay(new Date())),
+    today: () => setAnchor(startOfDay(new Date())),
     page,
     range,
     panel,

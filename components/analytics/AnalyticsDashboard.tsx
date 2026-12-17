@@ -6,6 +6,7 @@ import { useData } from "@/components/providers/DataProvider";
 import { useMe } from "@/components/providers/AuthProvider";
 import { fetchRange } from "@/lib/firestore/items";
 import { expandItems } from "@/lib/expand";
+import { isDone, waitsForTick } from "@/lib/completion";
 import { addDays, fmtDate, fmtDuration, fmtHour, startOfDay } from "@/lib/dates";
 import { Segmented } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
@@ -16,8 +17,10 @@ interface Row {
   start: Date;
   end: Date;
   allDay: boolean;
-  kind: "event" | "task";
-  completed: boolean;
+  /** Ticked, or ticked itself off when it ended. */
+  done: boolean;
+  /** Ended without the tick it was waiting for. */
+  overdue: boolean;
   typeId: string | null;
   color?: string;
   free: boolean;
@@ -47,6 +50,7 @@ export function AnalyticsDashboard() {
     fetchRange({ type: "user", uid: user.uid }, from, to)
       .then((data) => {
         if (!alive) return;
+        const now = new Date();
         const inst = expandItems(data.items, data.exceptions, from, to);
         setRows(
           inst.map((i) => ({
@@ -54,8 +58,8 @@ export function AnalyticsDashboard() {
             start: i.start,
             end: i.end,
             allDay: i.item.allDay,
-            kind: i.item.kind,
-            completed: i.item.completed,
+            done: isDone(i, now),
+            overdue: waitsForTick(i.item) && !i.item.completed && i.end <= now,
             typeId: i.item.typeId ?? null,
             color: i.item.color,
             free: i.item.showAs === "free" || (i.item.showAs !== "busy" && !!i.item.typeId && typeMap.get(i.item.typeId)?.countsAsBusy === false),
@@ -70,9 +74,8 @@ export function AnalyticsDashboard() {
 
   const stats = useMemo(() => {
     if (!rows) return null;
-    const timed = rows.filter((r) => !r.allDay && r.kind === "event" && r.end > r.start);
+    const timed = rows.filter((r) => !r.allDay && r.end > r.start);
     const hours = (r: Row) => (r.end.getTime() - r.start.getTime()) / 3600_000;
-    const events = rows.filter((r) => r.kind === "event");
     const totalHours = timed.filter((r) => !r.free).reduce((a, r) => a + hours(r), 0);
     const byType = new Map<string, number>();
     for (const r of timed) byType.set(r.typeId ?? NO_TYPE, (byType.get(r.typeId ?? NO_TYPE) ?? 0) + hours(r));
@@ -94,12 +97,14 @@ export function AnalyticsDashboard() {
     const busiest = [...byDay.entries()].sort((a, b) => b[1] - a[1])[0];
     const longest = [...timed].sort((a, b) => hours(b) - hours(a))[0];
     const days = Number(range);
-    const doneInRange = tasks.filter((t) => t.completed && (t.completedAt ?? t.end ?? t.start ?? new Date(0)) >= from && (t.completedAt ?? t.end ?? t.start ?? new Date(0)) < to).length;
-    const openTasks = tasks.filter((t) => !t.completed).length;
-    const overdue = tasks.filter((t) => !t.completed && t.dueDate && t.dueDate < startOfDay(new Date())).length;
+    // Items on the calendar count in the period they're in; ones without a time, when they were ticked or due.
+    const noTime = tasks.filter((t) => !t.start);
+    const inRange = (d?: Date | null) => !!d && d >= from && d < to;
+    const doneInRange = rows.filter((r) => r.done).length + noTime.filter((t) => t.completed && inRange(t.completedAt)).length;
+    const overdue = rows.filter((r) => r.overdue).length + noTime.filter((t) => !t.completed && inRange(t.dueDate) && t.dueDate! < startOfDay(new Date())).length;
     return {
-      eventCount: events.length,
-      allDayCount: events.filter((e) => e.allDay).length,
+      itemCount: rows.length,
+      allDayCount: rows.filter((e) => e.allDay).length,
       totalHours,
       perDay: totalHours / days,
       byType: [...byType.entries()].sort((a, b) => b[1] - a[1]),
@@ -108,9 +113,8 @@ export function AnalyticsDashboard() {
       busiest,
       longest,
       doneInRange,
-      openTasks,
       overdue,
-      completionRate: doneInRange + openTasks ? Math.round((doneInRange / (doneInRange + openTasks)) * 100) : null,
+      completionRate: doneInRange + overdue ? Math.round((doneInRange / (doneInRange + overdue)) * 100) : null,
     };
   }, [rows, tasks, range, from, to]);
 
@@ -156,10 +160,10 @@ export function AnalyticsDashboard() {
           {stats && (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Kpi label="Events" value={String(stats.eventCount)} hint={stats.allDayCount ? `${stats.allDayCount} all-day` : undefined} />
+                <Kpi label="On the calendar" value={String(stats.itemCount)} hint={stats.allDayCount ? `${stats.allDayCount} all-day` : undefined} />
                 <Kpi label="Time booked" value={fmtDuration(Math.round(stats.totalHours * 60))} hint={`${fmtDuration(Math.round(stats.perDay * 60))} per day`} />
-                <Kpi label="Tasks done" value={String(stats.doneInRange)} hint={`${stats.openTasks} still open`} />
-                <Kpi label="Completion" value={stats.completionRate === null ? "–" : `${stats.completionRate}%`} hint={stats.overdue ? `${stats.overdue} overdue` : "nothing overdue"} danger={stats.overdue > 0} />
+                <Kpi label="Completed" value={String(stats.doneInRange)} hint={stats.overdue ? `${stats.overdue} overdue` : "nothing overdue"} />
+                <Kpi label="Completion" value={stats.completionRate === null ? "–" : `${stats.completionRate}%`} hint="completed vs overdue" />
               </div>
 
               <Card title="Time by type">

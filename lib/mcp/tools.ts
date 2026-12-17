@@ -25,6 +25,7 @@ async function run(fn: () => Promise<unknown>): Promise<Result> {
 const TIME_HELP = "ISO 8601. With an offset (2026-12-18T13:00:00+11:00) it's exact; without one (2026-12-18T13:00) it's the user's own time zone.";
 const time = (what: string) => z.string().describe(`${what}. ${TIME_HELP}`);
 const eventId = z.string().describe('Event id from list_events / search_events, e.g. "u:abc123"');
+const priority = z.number().int().min(0).max(3).optional().describe("0 none, 1 low, 2 medium, 3 high");
 const visibilityHelp = "Sharing levels: none < busy (free/busy only) < titles < full (titles, descriptions, locations).";
 
 export function createServer(cal: Calendar): McpServer {
@@ -32,7 +33,7 @@ export function createServer(cal: Calendar): McpServer {
     { name: "syncspace", title: "SyncSpace", version: "1.0.0" },
     {
       instructions:
-        "SyncSpace is the user's calendar: events, to-dos, friends and groups. Call get_context first to learn the user's time zone, today's date and event types. " +
+        "SyncSpace is the user's calendar: events, to-dos, friends and groups. Events and to-dos are one kind of item: its `checkbox` is 'self' (open until ticked), 'auto' (ticks itself off when it ends) or 'none' (a plain block that is never done). Call get_context first to learn the user's time zone, today's date and event types. " +
         "Always confirm with the user before deleting events or creating events shared with friends. Times you show the user should be in their time zone.",
     },
   );
@@ -119,19 +120,27 @@ export function createServer(cal: Calendar): McpServer {
     eventType: z.string().nullable().optional().describe("One of the user's event types (see get_context). null removes it."),
     recurrence: z.string().nullable().optional().describe('Repeat rule as an iCalendar RRULE, e.g. "FREQ=WEEKLY;BYDAY=MO,WE", "FREQ=MONTHLY;COUNT=6". "none" or null stops repeating.'),
     reminderMinutes: z.number().int().min(0).max(40320).nullable().optional().describe("Minutes before the start to remind. null = no reminder. Leave out for the user's default."),
+    priority,
+    checkbox: z
+      .enum(["none", "self", "auto"])
+      .optional()
+      .describe('"auto": ticks itself off when it ends (work, chores that just happen). "self": stays open, and overdue after it ends, until ticked (things that must get done). "none": no checkbox (meetings, commutes). When creating, leave out to follow the event type\'s setting, then the user\'s default.'),
+    dueDate: z.string().nullable().optional().describe("YYYY-MM-DD, the day it must be done by. null removes it."),
+    durationMinutes: z.number().int().min(5).max(1440).optional().describe("How long it takes, for an item with no time yet. Default 30."),
     showAs: z.enum(["busy", "free", "default"]).optional().describe("Whether it blocks time for friends. default = follow the event type."),
   };
 
   server.registerTool(
     "create_event",
     {
-      title: "Create event",
+      title: "Create event or to-do",
       description:
-        "Add an event to the user's calendar. If the user hasn't given an exact time, use find_free_time first. " +
+        "Add an event or to-do. With `start` it goes on the calendar; without it, it waits in the to-do list until it's given a time. " +
+        "If the user wants it on the calendar but gave no exact time, use find_free_time first. " +
         "Pass `withFriends` (friend uids from list_friends) to create a shared event that appears on their calendars too and that they can edit; confirm with the user first.",
       inputSchema: {
         title: z.string().min(1),
-        start: time("Start"),
+        start: time("Start. Leave out for a to-do with no time").optional(),
         end: time("End. Defaults to 1 hour after start (or the same day for all-day events)").optional(),
         ...eventFields,
         withFriends: z.array(z.string()).max(29).optional().describe("Friend uids to share this event with"),
@@ -177,44 +186,32 @@ export function createServer(cal: Calendar): McpServer {
   server.registerTool(
     "list_tasks",
     {
-      title: "List to-dos",
-      description: "The user's to-dos (tasks), open ones first, by due date then priority.",
-      inputSchema: { includeCompleted: z.boolean().optional().describe("Also list completed to-dos. Default false.") },
+      title: "List open and overdue items",
+      description:
+        "The user's items that wait to be ticked (checkbox 'self'), overdue ones first, then those with no time yet, then upcoming ones. " +
+        "Use status \"overdue\" for what they've missed: items whose end (or due date) passed without a tick. Reschedule one with update_event, or tick it with complete_task.",
+      inputSchema: { status: z.enum(["open", "overdue", "completed", "all"]).optional().describe("Default open, which includes overdue") },
       annotations: { readOnlyHint: true },
     },
-    ({ includeCompleted }) =>
+    ({ status }) =>
       run(async () => {
-        const tasks = await cal.tasks(includeCompleted ?? false);
-        return tasks.length ? tasks : "No to-dos.";
+        const tasks = await cal.tasks(status ?? "open");
+        return tasks.length ? { timeZone: cal.tz, items: tasks } : status === "overdue" ? "Nothing is overdue." : "Nothing to list.";
       }),
-  );
-
-  server.registerTool(
-    "create_task",
-    {
-      title: "Create to-do",
-      description: "Add a to-do. Optionally give it a due date, or schedule it at a time with `start` so it shows on the calendar.",
-      inputSchema: {
-        title: z.string().min(1),
-        description: z.string().optional(),
-        dueDate: z.string().optional().describe("YYYY-MM-DD"),
-        priority: z.number().int().min(0).max(3).optional().describe("0 none, 1 low, 2 medium, 3 high"),
-        durationMinutes: z.number().int().min(5).max(1440).optional().describe("How long it takes. Default 30."),
-        start: time("Scheduled start").optional(),
-        end: time("Scheduled end").optional(),
-      },
-    },
-    (input) => run(() => cal.createTask(input)),
   );
 
   server.registerTool(
     "complete_task",
     {
-      title: "Complete to-do",
-      description: "Mark a to-do done (or not done again with completed: false).",
-      inputSchema: { id: eventId, completed: z.boolean().optional().describe("Default true") },
+      title: "Mark done",
+      description: "Tick an item as done (or not done again with completed: false). For a repeating item pass `occurrence` to say which day.",
+      inputSchema: {
+        id: eventId,
+        completed: z.boolean().optional().describe("Default true"),
+        occurrence: z.string().optional().describe("The `occurrence` value from list_events or list_tasks, for a repeating item"),
+      },
     },
-    ({ id, completed }) => run(() => cal.updateEvent(id, { completed: completed ?? true })),
+    ({ id, completed, occurrence }) => run(() => cal.setCompleted(id, completed ?? true, occurrence)),
   );
 
   server.registerTool(

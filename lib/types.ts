@@ -23,6 +23,7 @@ export interface NotificationPrefs {
   reminders: boolean;
   friendRequests: boolean;
   groupInvites: boolean;
+  sharedEvents: boolean;
   groupEvents: boolean;
 }
 
@@ -30,6 +31,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   reminders: true,
   friendRequests: true,
   groupInvites: true,
+  sharedEvents: true,
   groupEvents: true,
 };
 
@@ -48,6 +50,12 @@ export interface UserProfile {
   notificationPrefs: NotificationPrefs;
   /** Colour for events shared with each friend, by friend uid. */
   friendColors?: Record<string, string>;
+  /** How many days the "N days" view shows. Unset = 7. */
+  calendarDays?: number;
+  /** How times are shown. Unset = as the device does. */
+  timeFormat?: TimeFormat;
+  /** The checkbox new items with a time start with, unless their type says otherwise. Unset = "auto". */
+  defaultCheckbox?: Checkbox;
 }
 
 /** users/{uid}/eventTypes/{name}: the doc id is the type's name. */
@@ -59,8 +67,19 @@ export interface EventType {
   order: number;
   /** Whether events of this type block time (busy view, heatmap). Default true. */
   countsAsBusy: boolean;
+  /** The checkbox new items of this type start with. Unset = the user's default. */
+  checkbox?: Checkbox;
 }
 
+export type TimeFormat = "12" | "24";
+
+/**
+ * An item's checkbox: "none" (a plain block, such as a meeting), "self" (open until I tick it) or
+ * "auto" (ticks itself off when it ends). Stored as `kind` and `noCheckbox` (see lib/completion.ts).
+ */
+export type Checkbox = "none" | "self" | "auto";
+
+/** "task" waits for a tick, "event" doesn't. */
 export type ItemKind = "event" | "task";
 
 /** users/{uid}/events/{id} and groups/{gid}/events/{id} */
@@ -79,6 +98,10 @@ export interface Item {
   priority?: number; // 0 none, 1 low, 2 medium, 3 high
   completed: boolean;
   completedAt?: Date | null;
+  /** No checkbox on it. Only means something for kind "event". */
+  noCheckbox?: boolean;
+  /** One day of a repeating item, unticked by hand: it stays open although its end has passed. Not stored. */
+  keptOpen?: boolean;
   /** Stored as `eventType`: the event type's name. */
   typeId?: string | null;
   /** Colour copied onto the doc when it was saved; used if the type is gone. */
@@ -114,6 +137,7 @@ export interface ItemException {
   description?: string;
   location?: string;
   completed?: boolean;
+  priority?: number;
 }
 
 /** users/{uid}/friends/{friendUid} */
