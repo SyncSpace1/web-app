@@ -13,6 +13,7 @@ import { useToast } from "@/components/providers/ToastProvider";
 import type { BusyBlock, Item, Occurrence, SharedEvent, Visibility } from "@/lib/types";
 
 export const DEFAULT_EVENT_COLOR = "#90A4AE";
+/** A friend's busy blocks, which have no colour of their own. */
 const FRIEND_COLOR = "#7d8a93";
 /** Shared events when I haven't picked a colour for the friend. */
 export const SHARED_COLOR = "#4DB6AC";
@@ -199,7 +200,7 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
           completed: false,
           exdates: [],
         };
-        out.push({ key: `f:${fid}:${i}`, item, series: item, start: ev.s, end: ev.e, owner: "friend", ownerId: fid, color: FRIEND_COLOR, readOnly: true, free: ev.free, redacted });
+        out.push({ key: `f:${fid}:${i}`, item, series: item, start: ev.s, end: ev.e, owner: "friend", ownerId: fid, color: ev.color ?? DEFAULT_EVENT_COLOR, readOnly: true, free: ev.free, redacted });
       });
       f.busy?.forEach((b, i) => {
         if (b.e <= s || b.s >= e) return;

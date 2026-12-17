@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DayStepper } from "./DayStepper";
 import { useCalendar, viewLabel, VIEWS, type View } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
@@ -11,7 +11,7 @@ import { useMemberBusy } from "./useHeatmap";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/brand/Logo";
 import { useMe } from "@/components/providers/AuthProvider";
-import { levelForViewer } from "@/lib/firestore/sharing";
+import { levelForViewer, subscribeLevelsFrom } from "@/lib/firestore/sharing";
 import { previewOccurrences } from "./preview";
 import { SearchDialog } from "./SearchDialog";
 import { QuickAdd } from "@/components/shell/QuickAdd";
@@ -20,8 +20,8 @@ import type { Visibility } from "@/lib/types";
 const PREVIEW_TEXT: Record<Visibility, string> = {
   none: "they see nothing.",
   busy: "they see busy blocks only. Free events are hidden.",
-  titles: "they see times and titles.",
-  full: "they see times, titles, descriptions and locations.",
+  titles: "they see times, titles and colours.",
+  full: "they see times, titles, colours, descriptions and locations.",
 };
 import { Avatar, IconButton, Segmented, useUsers } from "@/components/ui/ui";
 import type { Occurrence } from "@/lib/types";
@@ -35,6 +35,13 @@ function title(view: View, anchor: Date, days: Date[]) {
   const b = days[days.length - 1];
   if (a.getMonth() === b.getMonth()) return `${fmtDate(a, { month: "long" })} ${a.getDate()} – ${b.getDate()}, ${b.getFullYear()}`;
   return `${fmtDate(a, { month: "short", day: "numeric" })} – ${fmtDate(b, { month: "short", day: "numeric", year: "numeric" })}`;
+}
+
+/** What each friend shares with me, known before their name is tapped. `uids` is comma-separated. */
+function useFriendLevels(uids: string, me: string): Record<string, Visibility> {
+  const [levels, setLevels] = useState<Record<string, Visibility>>({});
+  useEffect(() => subscribeLevelsFrom(uids ? uids.split(",") : [], me, (uid, level) => setLevels((s) => ({ ...s, [uid]: level }))), [uids, me]);
+  return levels;
 }
 
 export function CalendarView() {
@@ -55,9 +62,11 @@ export function CalendarView() {
 
   const group = heatGroupId ? groupMap.get(heatGroupId) ?? null : null;
   const heatGroup = group;
-  // One friend picked in the bar: theirs alone, or with mine and shading for when they're free.
+  const friendLevels = useFriendLevels(friends.map((f) => f.uid).join(","), user.uid);
+  // One friend picked in the bar: theirs alone, or mine with shading for when they're free.
   const friendId = !preview && !group && overlayIds.length === 1 ? overlayIds[0] : null;
-  const friendView = friendId ? cal.friendView : null;
+  const busyOnly = !!friendId && friendLevels[friendId] === "busy";
+  const friendView = !friendId ? null : busyOnly ? "both" : cal.friendView;
   const heatPeople = useMemo(() => (friendId ? { memberIds: [friendId] } : view === "month" ? null : heatGroup), [friendId, view, heatGroup]);
   const busy = useMemberBusy(heatPeople, win.start, win.end);
   const friendBusy = friendId ? busy[friendId] : undefined;
@@ -93,8 +102,10 @@ export function CalendarView() {
     if (group) return occurrences.filter((o) => o.owner !== "group" || o.ownerId === group.id);
     if (!friendId) return occurrences;
     const same = (a: Occurrence, b: Occurrence) => a.item.title === b.item.title && +a.start === +b.start && +a.end === +b.end;
-    const list = friendView === "only" ? occurrences.filter((o) => o.owner === "friend" || together.includes(o)) : occurrences;
-    return list.filter((o) => o.owner !== "friend" || !together.some((t) => same(t, o)));
+    // With mine, only their free time shows: two calendars of tiles at once is too much to read.
+    if (friendView === "both") return occurrences.filter((o) => o.owner !== "friend");
+    const theirs = occurrences.filter((o) => o.owner === "friend" && !together.some((t) => same(t, o))).map((o) => ({ ...o, alone: true }));
+    return [...theirs, ...together].sort((a, b) => a.start.getTime() - b.start.getTime() || b.end.getTime() - a.end.getTime());
   }, [occurrences, group, previewLevel, friendId, friendView, together]);
 
   return (
@@ -129,7 +140,7 @@ export function CalendarView() {
           <Icon name="panel" />
         </IconButton>
       </header>
-      {/* Friends and Groups: pick a friend to see their calendar alone, again to add yours, again to go back; or a group for its heatmap, as on the phone. */}
+      {/* Friends and Groups: pick a friend to see their calendar alone, again for yours with their free time, again to go back; or a group for its heatmap, as on the phone. */}
       {!preview && (friends.length > 0 || groups.length > 0) && (
         <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-appbar px-3 pb-2.5 text-on-appbar" role="toolbar" aria-label="Friends and groups">
           {friends.length > 0 && <span className="shrink-0 text-sm font-bold">Friends</span>}
@@ -139,8 +150,8 @@ export function CalendarView() {
               <button
                 key={f.uid}
                 aria-pressed={!!mode}
-                title={mode === "only" ? "Add my calendar and show when they're free" : mode === "both" ? "Back to just my calendar" : "Show only their calendar"}
-                onClick={() => cal.cycleFriend(f.uid)}
+                title={mode === "only" ? "Show my calendar with when they're free" : mode === "both" ? "Back to just my calendar" : friendLevels[f.uid] === "busy" ? "Show when they're free" : "Show only their calendar"}
+                onClick={() => cal.cycleFriend(f.uid, friendLevels[f.uid] === "busy")}
                 className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border py-1.5 pl-1.5 pr-3 text-sm font-bold transition ${
                   mode === "only" ? "border-accent bg-accent text-on-accent" : mode === "both" ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"
                 }`}
@@ -181,8 +192,8 @@ export function CalendarView() {
                 : friendView === "only"
                   ? `Only ${friendName}'s calendar. Yours is hidden.`
                   : heat
-                    ? `Your calendar and ${friendName}'s. Shaded = ${friendName} is free.`
-                    : `Your calendar and ${friendName}'s.`}
+                    ? `Your calendar. Shaded = ${friendName} is free.${busyOnly ? " They share only free/busy times." : ""}`
+                    : `Your calendar. Switch to the days view to see when ${friendName} is free.`}
           </span>
         </div>
       )}

@@ -96,6 +96,7 @@ interface EventTypeInfo {
 interface GroupInfo {
   id: string;
   name: string;
+  color: string;
 }
 interface Loaded {
   home: Home;
@@ -196,7 +197,7 @@ export class Calendar {
   groups(): Promise<GroupInfo[]> {
     this.groupsCache ??= this.fs
       .query("groups", [{ field: "members", op: "array-contains", value: this.uid }])
-      .then((docs) => docs.map((d) => ({ id: d.id, name: (d.data.name as string) ?? "Group" })))
+      .then((docs) => docs.map((d) => ({ id: d.id, name: (d.data.name as string) ?? "Group", color: normalizeColor(d.data.color ?? "#F72585") })))
       .catch(() => []);
     return this.groupsCache;
   }
@@ -746,6 +747,7 @@ export class Calendar {
     const [types, groups, mine, shared] = await Promise.all([this.eventTypes(), this.groups(), this.rangeDocs(`users/${this.uid}/events`, start, end), this.sharedDocs()]);
     const groupDocs = await Promise.all(groups.map((g) => this.rangeDocs(`groups/${g.id}/events`, start, end).catch(() => [] as Doc[])));
     const typeBusy = new Map(types.map((t) => [t.name, t.countsAsBusy]));
+    const typeColors = new Map(types.map((t) => [t.name, t.color]));
     const lists = {
       mine: this.read(mine, { kind: "user" }, ""),
       shared: this.read(shared, { kind: "shared" }, ""),
@@ -753,12 +755,18 @@ export class Calendar {
     };
     const { blocks, events } = this.local(() => {
       const blocks: { s: Date; e: Date }[] = [];
-      const events: { s: Date; e: Date; title: string; allDay: boolean; free: boolean; description?: string; location?: string }[] = [];
-      const add = (inst: Instance, busy: boolean) => {
+      const events: { s: Date; e: Date; title: string; allDay: boolean; free: boolean; color?: string; description?: string; location?: string }[] = [];
+      const add = (inst: Instance, busy: boolean, color?: string) => {
         if (busy) blocks.push({ s: inst.start, e: inst.end });
-        events.push({ s: inst.start, e: inst.end, title: inst.item.title, allDay: inst.item.allDay, free: !busy, description: inst.item.description?.slice(0, DESC_MAX), location: inst.item.location });
+        events.push({ s: inst.start, e: inst.end, title: inst.item.title, allDay: inst.item.allDay, free: !busy, color, description: inst.item.description?.slice(0, DESC_MAX), location: inst.item.location });
       };
-      for (const l of [lists.mine, ...lists.groups]) for (const inst of expandItems(l.items, l.exceptions, start, end)) add(inst, countsAsBusy(inst.item, typeBusy));
+      for (const inst of expandItems(lists.mine.items, lists.mine.exceptions, start, end)) {
+        const { typeId, color } = inst.item;
+        add(inst, countsAsBusy(inst.item, typeBusy), (typeId && typeColors.get(typeId)) || (color ? normalizeColor(color) : undefined));
+      }
+      lists.groups.forEach((l, i) => {
+        for (const inst of expandItems(l.items, l.exceptions, start, end)) add(inst, countsAsBusy(inst.item, typeBusy), groups[i].color);
+      });
       for (const inst of expandItems(lists.shared.items, lists.shared.exceptions, start, end)) add(inst, inst.item.showAs !== "free");
       return { blocks, events };
     });
@@ -766,10 +774,10 @@ export class Calendar {
     const col = `users/${this.uid}/shared`;
     await this.fs.setAll([
       { path: `${col}/${key}_busy`, data: { month: key, updatedAt: now, level: "busy", blocks: mergeBlocks(blocks) } },
-      { path: `${col}/${key}_titles`, data: { month: key, updatedAt: now, level: "titles", events: events.map((e) => ({ s: e.s, e: e.e, title: e.title, allDay: e.allDay, free: e.free })) } },
+      { path: `${col}/${key}_titles`, data: { month: key, updatedAt: now, level: "titles", events: events.map((e) => ({ s: e.s, e: e.e, title: e.title, allDay: e.allDay, free: e.free, ...(e.color ? { color: e.color } : {}) })) } },
       {
         path: `${col}/${key}_full`,
-        data: { month: key, updatedAt: now, level: "full", events: events.map((e) => ({ s: e.s, e: e.e, title: e.title, allDay: e.allDay, free: e.free, ...(e.description ? { description: e.description } : {}), ...(e.location ? { location: e.location } : {}) })) },
+        data: { month: key, updatedAt: now, level: "full", events: events.map((e) => ({ s: e.s, e: e.e, title: e.title, allDay: e.allDay, free: e.free, ...(e.color ? { color: e.color } : {}), ...(e.description ? { description: e.description } : {}), ...(e.location ? { location: e.location } : {}) })) },
       },
     ]);
   }

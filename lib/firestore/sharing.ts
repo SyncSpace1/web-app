@@ -89,6 +89,12 @@ export function subscribeAccessFrom(owner: string, viewer: string, cb: (level: V
   );
 }
 
+/** The levels several people have granted me, live. */
+export function subscribeLevelsFrom(owners: string[], viewer: string, cb: (uid: string, level: Visibility) => void): Unsubscribe {
+  const unsubs = owners.map((o) => subscribeAccessFrom(o, viewer, (level) => cb(o, level)));
+  return () => unsubs.forEach((u) => u());
+}
+
 export async function accessFrom(owner: string, viewer: string): Promise<Visibility> {
   try {
     const s = await getDoc(doc(accessCol(owner), viewer));

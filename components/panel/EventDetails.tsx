@@ -121,9 +121,9 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           </Button>
         </div>
       )}
-      {occ.readOnly && occ.owner === "friend" && occ.sharedBy && (
+      {occ.readOnly && occ.owner === "friend" && (
         <p className="flex items-center gap-2 border-t border-line p-3 text-xs text-muted">
-          <Icon name="lock" size={13} /> Only {occ.sharedBy} can change this event.
+          <Icon name="lock" size={13} /> Only {occ.sharedBy ?? people[occ.ownerId]?.displayName ?? "your friend"} can change this event.
         </p>
       )}
     </div>
