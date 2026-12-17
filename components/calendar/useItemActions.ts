@@ -194,6 +194,7 @@ export function useItemActions() {
 
   const remove = useCallback(
     async (occ: Occurrence): Promise<boolean> => {
+      if (occ.readOnly) return false;
       const scope = scopeOf(occ, user.uid);
       if (occ.occurrenceKey && occ.series.rrule) {
         const which = await askScope("Delete");
@@ -222,6 +223,7 @@ export function useItemActions() {
       if (!occ) {
         return guard(() => createItem(target, { ...data, createdBy: user.uid }));
       }
+      if (occ.readOnly) return false;
       const scope = scopeOf(occ, user.uid);
       const series = occ.series;
       const moved = scopeKeyOf(scope) !== scopeKeyOf(target);

@@ -692,9 +692,8 @@ export { textColorFor, AllDayChip };
  * with a light fill; everything else is a solid block in the event's colour.
  */
 export function tileStyle(o: Occurrence): React.CSSProperties {
-  const friend = o.owner === "friend";
-  // Free events and other people's events are outlined, not filled (as on the phone).
-  if (o.free || friend) {
+  // Free events, and a friend's events drawn among mine, are outlined, not filled.
+  if (o.free || (o.owner === "friend" && !o.alone)) {
     // The tint sits on an opaque base so a stacked tile doesn't show the one underneath through it.
     return { background: `linear-gradient(${o.color}29, ${o.color}29), var(--bg)`, color: "var(--text)", border: `1.2px solid ${o.color}cc` };
   }

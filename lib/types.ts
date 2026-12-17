@@ -204,6 +204,8 @@ export interface SharedEvent {
   allDay: boolean;
   /** Doesn't count as busy: drawn as a "free" (outlined) tile. */
   free: boolean;
+  /** "#RRGGBB"; missing in copies made by older versions of the apps. */
+  color?: string;
   description?: string;
   location?: string;
 }
@@ -233,4 +235,6 @@ export interface Occurrence {
   participants?: string[];
   /** For other people's calendars below "full". */
   redacted?: "busy" | "titles";
+  /** Their calendar is shown by itself, so its tiles are filled like mine instead of outlined. */
+  alone?: boolean;
 }

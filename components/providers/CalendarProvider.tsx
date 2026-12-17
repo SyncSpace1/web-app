@@ -66,8 +66,12 @@ interface CalendarState {
   friendView: FriendView;
   /** Show this friend's calendar alone (null clears). */
   selectFriend: (uid: string | null) => void;
-  /** A tap on a friend's name: theirs alone, then with mine, then just mine again. As on the phone. */
-  cycleFriend: (uid: string) => void;
+  /**
+   * A tap on a friend's name: theirs alone, then mine with when they're free, then just mine
+   * again. As on the phone. A friend who shares only busy times (`busyOnly`) has nothing to show
+   * alone, so that step is skipped.
+   */
+  cycleFriend: (uid: string, busyOnly: boolean) => void;
   searchOpen: boolean;
   setSearchOpen: (v: boolean) => void;
   /** "Preview as…" (SPEC §3.1): show my calendar as this friend or group sees it. */
@@ -237,9 +241,11 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     setAnalyticsOpen,
     friendView,
     selectFriend,
-    cycleFriend: (uid) => {
+    cycleFriend: (uid, busyOnly) => {
       const on = friendOverlays.size === 1 && friendOverlays.has(uid);
-      if (on && friendView === "only") setFriendView("both");
+      // An open event of theirs is about to leave the calendar.
+      setPanelState((p) => (p.mode === "details" && p.occ.owner === "friend" ? { mode: "tasks" } : p));
+      if (on && friendView === "only" && !busyOnly) setFriendView("both");
       else selectFriend(on ? null : uid);
     },
     friendOverlays,

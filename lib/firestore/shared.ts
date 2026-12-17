@@ -1,11 +1,12 @@
 // Pre-built shared copies per month and level (SPEC §3.3):
 //   users/{uid}/shared/{yyyy-mm}_busy   { blocks: [{s, e}] }                 only events that count as busy
-//   users/{uid}/shared/{yyyy-mm}_titles { events: [{s, e, title, allDay, free}] }
+//   users/{uid}/shared/{yyyy-mm}_titles { events: [{s, e, title, allDay, free, color}] }
 //   users/{uid}/shared/{yyyy-mm}_full   { events: [{..., description, location}] }
 // Recurring events are already expanded. Viewers read only the copy their access level allows.
 // Both clients write these (the phone on every change, for last month through six months
 // ahead), so this builds exactly what the phone's buildSharedMonthDocs does.
 import { fetchShared } from "./sharedEvents";
+import { normalizeColor } from "./eventTypes";
 import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, Timestamp, where, writeBatch, type Unsubscribe } from "firebase/firestore";
 import { db } from "../firebase";
 import type { BusyBlock, Item, SharedEvent, SharedLevel } from "../types";
@@ -48,6 +49,7 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
     getDocs(query(collection(db(), "groups"), where("members", "array-contains", uid))),
   ]);
   const typeBusy = new Map(typesSnap.docs.map((d) => [d.id, d.data().countsAsBusy !== false]));
+  const typeColors = new Map(typesSnap.docs.map((d) => [d.id, normalizeColor(d.data().color)]));
   const mine = await fetchRange({ type: "user", uid }, start, end);
   const sharedAll = await fetchShared(uid).catch(() => ({ items: [], exceptions: new Map() }));
   const groups = await Promise.all(
@@ -56,7 +58,7 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
 
   const blocks: BusyBlock[] = [];
   const events: SharedEvent[] = [];
-  const add = (inst: Instance, busy: boolean) => {
+  const add = (inst: Instance, busy: boolean, color?: string) => {
     if (busy) blocks.push({ s: inst.start, e: inst.end });
     events.push({
       s: inst.start,
@@ -64,27 +66,33 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
       title: inst.item.title,
       allDay: inst.item.allDay,
       free: !busy,
+      color,
       description: inst.item.description?.slice(0, DESC_MAX),
       location: inst.item.location,
     });
   };
-  for (const inst of expandItems(mine.items, mine.exceptions, start, end)) add(inst, countsAsBusy(inst.item, typeBusy));
-  // Events of the groups I'm in are part of my calendar, as on the phone.
-  for (const g of groups) {
-    for (const inst of expandItems(g.items, g.exceptions, start, end)) add(inst, countsAsBusy(inst.item, typeBusy));
+  for (const inst of expandItems(mine.items, mine.exceptions, start, end)) {
+    const { typeId, color } = inst.item;
+    add(inst, countsAsBusy(inst.item, typeBusy), (typeId && typeColors.get(typeId)) || (color ? normalizeColor(color) : undefined));
   }
+  // Events of the groups I'm in are part of my calendar, as on the phone.
+  groups.forEach((g, i) => {
+    const color = normalizeColor(groupSnap.docs[i].data().color ?? "#F72585");
+    for (const inst of expandItems(g.items, g.exceptions, start, end)) add(inst, countsAsBusy(inst.item, typeBusy), color);
+  });
 
   // Events shared between friends count for everyone in them.
   for (const inst of expandItems(sharedAll.items, sharedAll.exceptions, start, end)) add(inst, inst.item.showAs !== "free");
 
   const ts = (d: Date) => Timestamp.fromDate(d);
-  const titles = events.map((e) => ({ s: ts(e.s), e: ts(e.e), title: e.title, allDay: e.allDay, free: e.free }));
+  const titles = events.map((e) => ({ s: ts(e.s), e: ts(e.e), title: e.title, allDay: e.allDay, free: e.free, ...(e.color ? { color: e.color } : {}) }));
   const full = events.map((e) => ({
     s: ts(e.s),
     e: ts(e.e),
     title: e.title,
     allDay: e.allDay,
     free: e.free,
+    ...(e.color ? { color: e.color } : {}),
     ...(e.description ? { description: e.description } : {}),
     ...(e.location ? { location: e.location } : {}),
   }));
@@ -174,6 +182,7 @@ export function subscribeSharedEvents(uid: string, level: "titles" | "full", mon
               title: (e.title as string) ?? "Busy",
               allDay: !!e.allDay,
               free: !!e.free,
+              color: e.color ? normalizeColor(e.color) : undefined,
               description: (e.description as string) ?? undefined,
               location: (e.location as string) ?? undefined,
             }))
