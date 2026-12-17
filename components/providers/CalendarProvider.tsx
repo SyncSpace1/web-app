@@ -62,8 +62,12 @@ interface CalendarState {
   toggleMember: (uid: string) => void;
   friendOverlays: Set<string>;
   toggleFriendOverlay: (uid: string) => void;
-  /** Show only this friend's calendar over mine (null clears), like the phone's selector. */
+  /** With one friend shown: their calendar alone, or with mine and a heatmap of when they're free. */
+  friendView: FriendView;
+  /** Show this friend's calendar alone (null clears). */
   selectFriend: (uid: string | null) => void;
+  /** A tap on a friend's name: theirs alone, then with mine, then just mine again. As on the phone. */
+  cycleFriend: (uid: string) => void;
   searchOpen: boolean;
   setSearchOpen: (v: boolean) => void;
   /** "Preview as…" (SPEC §3.1): show my calendar as this friend or group sees it. */
@@ -75,6 +79,8 @@ interface CalendarState {
   analyticsOpen: boolean;
   setAnalyticsOpen: (v: boolean) => void;
 }
+
+export type FriendView = "only" | "both";
 
 export interface PreviewTarget {
   kind: "friend" | "group";
@@ -116,6 +122,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
   const [heatGroupId, setHeatGroupId] = useState<string | null>(null);
   const [excludedMembers, setExcluded] = useState<Set<string>>(new Set());
   const [friendOverlays, setFriendOverlays] = useState<Set<string>>(new Set());
+  const [friendView, setFriendView] = useState<FriendView>("only");
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
@@ -180,6 +187,16 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
 
   const range = useMemo(() => computeRange(view, anchor, dayCount), [view, anchor, dayCount]);
 
+  const selectFriend = (uid: string | null) => {
+    setFriendOverlays(uid ? new Set([uid]) : new Set());
+    setFriendView("only");
+    if (uid) {
+      // One selection at a time: a friend replaces a group's heatmap.
+      setHeatGroupId(null);
+      setPanelState((p) => (p.mode === "group" ? { mode: "tasks" } : p));
+    }
+  };
+
   const value: CalendarState = {
     view,
     setView: pickView,
@@ -218,22 +235,23 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     setHelpOpen,
     analyticsOpen,
     setAnalyticsOpen,
-    selectFriend: (uid) => {
-      setFriendOverlays(uid ? new Set([uid]) : new Set());
-      if (uid) {
-        // One selection at a time: a friend replaces a group's heatmap.
-        setHeatGroupId(null);
-        setPanelState((p) => (p.mode === "group" ? { mode: "tasks" } : p));
-      }
+    friendView,
+    selectFriend,
+    cycleFriend: (uid) => {
+      const on = friendOverlays.size === 1 && friendOverlays.has(uid);
+      if (on && friendView === "only") setFriendView("both");
+      else selectFriend(on ? null : uid);
     },
     friendOverlays,
-    toggleFriendOverlay: (uid) =>
+    toggleFriendOverlay: (uid) => {
+      setFriendView("both");
       setFriendOverlays((s) => {
         const n = new Set(s);
         if (n.has(uid)) n.delete(uid);
         else n.add(uid);
         return n;
-      }),
+      });
+    },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
