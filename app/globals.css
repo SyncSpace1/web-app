@@ -51,6 +51,29 @@
   --field-line: #ba181b;
 }
 
+/* Deep maroon with warm off-white text; buttons are a soft rose with dark text. */
+:root[data-theme="Maroon"] {
+  --bg: #2b0c14;
+  --rail: #220910;
+  --raised: #43151f;
+  --container: #5c202d;
+  --line: #5c202d;
+  --line-soft: #3b121b;
+  --text: #f8e9e7;
+  --muted: #d6b2b3;
+  --primary: #f8e9e7;
+  --accent: #eb95a1;
+  --on-accent: #2b0c14;
+  --heat: 235 149 161;
+  --danger: #ff9a76;
+  --now: #eb95a1;
+  --on-now: #2b0c14;
+  --appbar: #43151f;
+  --on-appbar: #f8e9e7;
+  --field: #43151f;
+  --field-line: #eb95a1;
+}
+
 /* Dark unless a theme says otherwise. */
 :root {
   --scheme: dark;
