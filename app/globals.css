@@ -1,32 +1,28 @@
 @import "tailwindcss";
 
-/* The light one, after alyeshasingh.ca: its pale grey-blue, navy and soft blue (#81a3d1). Text
-   and buttons use deeper shades of the same blues, as the soft one is too faint to read. */
+/* The colours of alyeshasingh.ca, turned dark: its navy (#3d5a80, in deeper shades too) behind,
+   its pale grey (#e6e8ed) for text and its soft blue (#81a3d1) as the accent. */
 :root[data-theme="Alyesha"] {
-  --scheme: light;
   --font-ui: var(--font-inter);
-  --bg: #e6e8ed;
-  --rail: #dde1ea;
-  --raised: #f7f8fa;
-  --container: #d0dbeb;
-  --line: #c3ccda;
-  --line-soft: #d7dce6;
-  --text: #2f4a6d;
-  --muted: #4a6488;
-  --primary: #3d5a80;
-  --accent: #41689f;
-  --on-accent: #ffffff;
-  --heat: 91 133 190;
-  --danger: #b3323f;
-  --now: #41689f;
-  --on-now: #ffffff;
-  --appbar: #f7f8fa;
-  --on-appbar: #3d5a80;
-  --field: #ffffff;
+  --bg: #1d2f48;
+  --rail: #182840;
+  --raised: #2f4a6d;
+  --container: #3d5a80;
+  --line: #3d5a80;
+  --line-soft: #283f5e;
+  --text: #e6e8ed;
+  --muted: #c3ccda;
+  --primary: #e6e8ed;
+  --accent: #81a3d1;
+  --on-accent: #1d2f48;
+  --heat: 129 163 209;
+  --danger: #ffa3ab;
+  --now: #81a3d1;
+  --on-now: #1d2f48;
+  --appbar: #2f4a6d;
+  --on-appbar: #e6e8ed;
+  --field: #2f4a6d;
   --field-line: #81a3d1;
-  --lift: rgb(47 74 109 / 0.35);
-  /* Priority names are written in their colour, darkened to read on a light card. */
-  --vivid: 45%;
 }
 
 :root[data-theme="Red"] {
@@ -49,13 +45,6 @@
   --on-appbar: #ffffff;
   --field: #111111;
   --field-line: #ba181b;
-}
-
-/* Dark unless a theme says otherwise. */
-:root {
-  --scheme: dark;
-  --lift: rgb(0 0 0 / 0.55);
-  --vivid: 100%;
 }
 
 :root,
@@ -102,10 +91,6 @@
   --font-sans: var(--font-ui, var(--font-nunito)), ui-sans-serif, system-ui, sans-serif;
 }
 
-html {
-  color-scheme: var(--scheme);
-}
-
 html,
 body {
   height: 100%;
@@ -132,7 +117,7 @@ body {
 input,
 select,
 textarea {
-  color-scheme: var(--scheme);
+  color-scheme: dark;
 }
 
 /* Shared form field look (filled + outlined, like the Flutter InputDecorationTheme). */
@@ -331,14 +316,14 @@ textarea {
   filter: brightness(1.08);
   box-shadow:
     0 0 0 1.5px var(--bg),
-    0 8px 20px -6px var(--lift);
+    0 8px 20px -6px rgb(0 0 0 / 0.55);
 }
 /* The event open in the side panel: ringed in the text colour. */
 .ss-event.ss-event-selected {
   box-shadow:
     0 0 0 2px var(--bg),
     0 0 0 4px var(--text),
-    0 12px 28px -6px var(--lift);
+    0 12px 28px -6px rgb(0 0 0 / 0.6);
 }
 /* While an event is open, the others step back (hovering one brings it back). */
 .ss-event.ss-event-dim {
