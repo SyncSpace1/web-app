@@ -30,7 +30,8 @@ const HALF = TOTAL / 2;
 const EDGE_ZONE = 56;
 /** How close (px) the pointer must come to a day column's right edge to slide the tile beside it over (see .ss-event-edge). */
 const EDGE_REVEAL = 26;
-const ALLDAY_MAX = 3;
+/** The all-day strip grows to this many rows; a day with more scrolls inside it. */
+const ALLDAY_MAX = 8;
 
 export interface HeatProps {
   busy: Record<string, MemberBusy>;
@@ -184,8 +185,10 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
     return { timed, allDay };
   }, [days, occurrences]);
 
-  const maxAllDay = Math.max(0, ...days.slice(Math.max(0, first - from), Math.max(0, first - from) + count).map(({ key }) => allDay.get(key)?.length ?? 0));
-  const allDayH = Math.max(30, 6 + Math.min(maxAllDay, ALLDAY_MAX) * 21 + (maxAllDay > ALLDAY_MAX ? 16 : 0));
+  // The strip fits the fullest day in view, also one that is only partly in view.
+  const lastInView = Math.ceil(scrollPos + count - 0.01);
+  const maxAllDay = Math.max(0, ...days.filter(({ i }) => i >= first && i < lastInView).map(({ key }) => allDay.get(key)?.length ?? 0));
+  const allDayH = Math.max(30, 6 + Math.min(maxAllDay, ALLDAY_MAX) * 23);
 
   // ----- range highlight (drag on empty grid) -----
   const selRange = sel ? orderSel(sel.a, sel.b) : null;
@@ -347,10 +350,10 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
 
           {/* All-day row (sticky below the headers) */}
           <div className="sticky z-40 flex border-b border-line bg-bg" style={{ top: HEADER_H }}>
-            <div className="sticky left-0 z-10 flex shrink-0 items-start justify-end bg-bg pr-2 pt-1.5 text-[10px] font-bold uppercase text-muted" style={{ width: GUTTER, height: allDayH }}>
+            <div className="sticky left-0 z-10 flex shrink-0 items-start justify-end bg-bg pr-2 pt-1.5 text-[10px] font-bold uppercase text-muted transition-[height] duration-200 ease-out motion-reduce:transition-none" style={{ width: GUTTER, height: allDayH }}>
               all-day
             </div>
-            <div className="relative" style={{ width: stripW, height: allDayH }}>
+            <div className="relative overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none" style={{ width: stripW, height: allDayH }}>
               {days.map(({ i, d, key }) => {
                 const list = allDay.get(key) ?? [];
                 const target = drag?.hover?.type === "allday" && sameDay(drag.hover.day, d);
@@ -364,16 +367,11 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                       if (e.target !== e.currentTarget) return;
                       setPanel({ mode: "new", draft: { start: startOfDay(d), end: addDays(startOfDay(d), 1), allDay: true, groupId: heatGroupId } });
                     }}
-                    className={`space-y-0.5 overflow-hidden border-l border-line-soft p-0.5 transition ${target ? "bg-accent/20" : isDraft ? "bg-accent/15" : ""}`}
+                    className={`space-y-0.5 ${list.length > ALLDAY_MAX ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"} border-l border-line-soft p-0.5 transition ${target ? "bg-accent/20" : isDraft ? "bg-accent/15" : ""}`}
                   >
-                    {list.slice(0, ALLDAY_MAX).map((o) => (
+                    {list.map((o) => (
                       <AllDayChip key={o.key} occ={o} day={d} onOpen={onOpen} dragging={draggingKey === o.key} selected={selectedKey === o.key} />
                     ))}
-                    {list.length > ALLDAY_MAX && (
-                      <button onClick={() => openDay(d)} className="px-1 text-[11px] font-bold text-muted hover:text-text">
-                        +{list.length - ALLDAY_MAX} more
-                      </button>
-                    )}
                   </div>
                 );
               })}

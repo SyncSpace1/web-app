@@ -65,7 +65,7 @@ export function LoginPage() {
           )}
         </div>
 
-        <div className="mt-6 flex items-center justify-center gap-2" aria-label="Theme">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2" aria-label="Theme">
           {THEMES.map((t) => (
             <button
               key={t}

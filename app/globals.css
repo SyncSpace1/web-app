@@ -74,6 +74,55 @@
   --field-line: #eb95a1;
 }
 
+/* Deep forest green with gold. */
+:root[data-theme="Forest"] {
+  --bg: #0c1f17;
+  --rail: #081710;
+  --raised: #173327;
+  --container: #24493a;
+  --line: #24493a;
+  --line-soft: #132b20;
+  --text: #e8f3ea;
+  --muted: #a9c7b4;
+  --primary: #e8f3ea;
+  --accent: #e9b949;
+  --on-accent: #0c1f17;
+  --heat: 233 185 73;
+  --danger: #ff9580;
+  --now: #e9b949;
+  --on-now: #0c1f17;
+  --appbar: #173327;
+  --on-appbar: #e8f3ea;
+  --field: #173327;
+  --field-line: #e9b949;
+}
+
+/* Warm sand with terracotta: the second light theme. */
+:root[data-theme="Sand"] {
+  --scheme: light;
+  --bg: #e2d3b9;
+  --rail: #d8c7a9;
+  --raised: #efe4cf;
+  --container: #d2be9b;
+  --line: #c7b28c;
+  --line-soft: #d6c5a6;
+  --text: #33261a;
+  --muted: #56432f;
+  --primary: #56432f;
+  --accent: #8a3f20;
+  --on-accent: #ffffff;
+  --heat: 138 63 32;
+  --danger: #8e1b1b;
+  --now: #8a3f20;
+  --on-now: #ffffff;
+  --appbar: #c9b188;
+  --on-appbar: #33261a;
+  --field: #f6eedf;
+  --field-line: #94784c;
+  --lift: rgb(66 48 28 / 0.4);
+  --vivid: 30%;
+}
+
 /* Dark unless a theme says otherwise. */
 :root {
   --scheme: dark;
