@@ -669,12 +669,13 @@ export class Calendar {
       const key = at.toISOString();
       const it = inst.item;
       const base = { title: it.title, start: inst.start, end: inst.end, eventType: item.typeId ?? null, color: item.color, description: it.description, location: it.location, showAs: item.showAs, priority: it.priority };
-      await this.fs.update(path, { overrides: { ...overrides, [key]: { ...base, ...overrides[key], completed } }, updatedAt: now });
+      // Ticked through MCP = done by the assistant; unticking clears who did it.
+      await this.fs.update(path, { overrides: { ...overrides, [key]: { ...base, ...overrides[key], completed, completedBy: completed ? "assistant" : undefined } }, updatedAt: now });
       return { [completed ? "completed" : "reopened"]: { id, title: it.title, occurrence: this.fmt(at, item.allDay) } };
     }
     // Reopening something that ticked itself off means it now waits for a tick.
     const reopen = !completed && !item.completed && autoCompletes(item) && !!item.end && item.end <= now;
-    await this.fs.update(path, { ...(reopen ? { kind: "task" } : { completed, completedAt: completed ? now : null }), updatedAt: now });
+    await this.fs.update(path, { ...(reopen ? { kind: "task" } : { completed, completedAt: completed ? now : null, completedBy: completed ? "assistant" : undefined }), updatedAt: now });
     return { updated: await this.eventDetails(id) };
   }
 

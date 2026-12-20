@@ -7,6 +7,7 @@ import { subscribeFriends, subscribeRequests } from "@/lib/firestore/friends";
 import { subscribeMyGroups, subscribeMyInvites } from "@/lib/firestore/groups";
 import { subscribeTasks, type RangeData } from "@/lib/firestore/items";
 import { subscribeGroupSharing } from "@/lib/firestore/sharing";
+import { subscribeAgentDone } from "@/lib/firestore/agent";
 import type { EventType, Friend, FriendRequest, Group, GroupInvite, Item, Visibility } from "@/lib/types";
 
 interface Data {
@@ -23,14 +24,23 @@ interface Data {
   /** Items that wait for a tick (auto-complete off), and the changed days of the repeating ones. */
   tasks: Item[];
   taskExceptions: RangeData["exceptions"];
+  /** Finished items of the assistant calendar, while it's on: they join my completed to-dos. */
+  agentDone: Item[];
   loaded: { tasks: boolean; groups: boolean; friends: boolean };
 }
 
 const Ctx = createContext<Data | null>(null);
+const NONE: Item[] = [];
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useMe();
+  const { user, profile } = useMe();
   const uid = user.uid;
+  const agentEnabled = profile.agentCalendar?.enabled === true;
+  const [agentDone, setAgentDone] = useState<Item[]>([]);
+  useEffect(() => {
+    if (!agentEnabled) return;
+    return subscribeAgentDone(uid, setAgentDone, (e) => console.warn("[SyncSpace] assistant to-dos query failed", e));
+  }, [uid, agentEnabled]);
   const email = user.email ?? "";
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [friends, setFriends] = useState<Friend[]>([]);
@@ -90,9 +100,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       groupLevels,
       tasks,
       taskExceptions,
+      agentDone: agentEnabled ? agentDone : NONE,
       loaded,
     }),
-    [eventTypes, friends, incoming, outgoing, groups, invites, groupLevels, tasks, taskExceptions, loaded],
+    [eventTypes, friends, incoming, outgoing, groups, invites, groupLevels, tasks, taskExceptions, agentDone, agentEnabled, loaded],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

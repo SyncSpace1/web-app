@@ -4,6 +4,7 @@ import { subscribeRange, type RangeData } from "@/lib/firestore/items";
 import { countsAsBusy, subscribeBusy, subscribeSharedEvents } from "@/lib/firestore/shared";
 import { subscribeAccessFrom } from "@/lib/firestore/sharing";
 import { subscribeShared } from "@/lib/firestore/sharedEvents";
+import { subscribeAgentRange } from "@/lib/firestore/agent";
 import { expandItems } from "@/lib/expand";
 import { normalizeColor } from "@/lib/firestore/eventTypes";
 import { monthsBetween } from "@/lib/dates";
@@ -27,7 +28,7 @@ type FriendView = { level: Visibility; events?: SharedEvent[]; busy?: BusyBlock[
  * Friends are read from their pre-built shared copy for the level they granted me (SPEC §3.3),
  * never from their items.
  */
-export function useOccurrences(start: Date, end: Date, opts: { friends?: string[]; notifyGroupChanges?: boolean } = {}) {
+export function useOccurrences(start: Date, end: Date, opts: { friends?: string[]; notifyGroupChanges?: boolean; agent?: boolean } = {}) {
   const { user, profile } = useMe();
   const { typeMap, groups, groupMap } = useData();
   const toast = useToast();
@@ -36,6 +37,10 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
   const [byGroup, setByGroup] = useState<Record<string, RangeData>>({});
   const [byFriend, setByFriend] = useState<Record<string, FriendView>>({});
   const [shared, setShared] = useState<RangeData>(EMPTY);
+  const [agent, setAgent] = useState<Item[]>([]);
+  // The assistant calendar, when it's on and shown (Settings, or its chip above the calendar). Only
+  // the calendar view asks for it: it never reaches reminders or anything else built on this hook.
+  const showAgent = !!opts.agent && !!profile.agentCalendar?.enabled && profile.agentCalendar.visible;
   const startMs = start.getTime();
   const endMs = end.getTime();
   const groupIds = groups.map((g) => g.id).join(",");
@@ -56,6 +61,11 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
       (e) => console.warn("[SyncSpace] items query failed", e),
     );
   }, [user.uid, startMs, endMs]);
+
+  useEffect(() => {
+    if (!showAgent) return;
+    return subscribeAgentRange(user.uid, new Date(startMs), new Date(endMs), setAgent, (e) => console.warn("[SyncSpace] assistant calendar query failed", e));
+  }, [showAgent, user.uid, startMs, endMs]);
 
   // Events shared between friends: I can edit them, like a group's events.
   useEffect(() => subscribeShared(user.uid, setShared), [user.uid]);
@@ -180,6 +190,21 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
         participants: it.participants,
       });
     }
+    // The assistant's notes: never repeating, opened in their own panel, not dragged around.
+    for (const inst of showAgent ? expandItems(agent, new Map(), s, e) : []) {
+      out.push({
+        key: `a:${inst.item.id}`,
+        item: inst.item,
+        series: inst.series,
+        start: inst.start,
+        end: inst.end,
+        owner: "agent",
+        ownerId: user.uid,
+        color: (inst.item.typeId && typeMap.get(inst.item.typeId)?.color) || (inst.item.color ? normalizeColor(inst.item.color) : DEFAULT_EVENT_COLOR),
+        readOnly: true,
+        free: false,
+      });
+    }
     // Only friends that are selected right now (data for a deselected one may still be cached).
     const shown = new Set(friendIds ? friendIds.split(",") : []);
     for (const [fid, f] of Object.entries(byFriend)) {
@@ -209,7 +234,7 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
       });
     }
     return out.sort((a, b) => a.start.getTime() - b.start.getTime() || b.end.getTime() - a.end.getTime());
-  }, [mine, byGroup, byFriend, shared, profile.friendColors, friendIds, typeMap, groupMap, startMs, endMs, user.uid]);
+  }, [mine, byGroup, byFriend, shared, agent, showAgent, profile.friendColors, friendIds, typeMap, groupMap, startMs, endMs, user.uid]);
 
   return { occurrences, loading: !mineReady };
 }

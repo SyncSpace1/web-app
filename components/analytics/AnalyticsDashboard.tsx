@@ -5,6 +5,7 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { useMe } from "@/components/providers/AuthProvider";
 import { fetchRange } from "@/lib/firestore/items";
+import { fetchAgentRange } from "@/lib/firestore/agent";
 import { expandItems } from "@/lib/expand";
 import { isDone, waitsForTick } from "@/lib/completion";
 import { addDays, fmtDate, fmtDuration, fmtHour, startOfDay } from "@/lib/dates";
@@ -21,6 +22,8 @@ interface Row {
   done: boolean;
   /** Ended without the tick it was waiting for. */
   overdue: boolean;
+  /** Ticked by the assistant (through the MCP server); otherwise done by me. */
+  byAssistant: boolean;
   typeId: string | null;
   color?: string;
   free: boolean;
@@ -31,7 +34,8 @@ const NO_TYPE = "__none";
 
 export function AnalyticsDashboard() {
   const { setAnalyticsOpen } = useCalendar();
-  const { user } = useMe();
+  const { user, profile } = useMe();
+  const agentEnabled = profile.agentCalendar?.enabled === true;
   const { typeMap, tasks } = useData();
   const [range, setRange] = useState<Range>("30");
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -47,30 +51,46 @@ export function AnalyticsDashboard() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset while the new range loads
     setRows(null);
     setError(false);
-    fetchRange({ type: "user", uid: user.uid }, from, to)
-      .then((data) => {
+    Promise.all([fetchRange({ type: "user", uid: user.uid }, from, to), agentEnabled ? fetchAgentRange(user.uid, from, to) : Promise.resolve([])])
+      .then(([data, agentItems]) => {
         if (!alive) return;
         const now = new Date();
         const inst = expandItems(data.items, data.exceptions, from, to);
-        setRows(
-          inst.map((i) => ({
+        // The assistant's items count like any other event, under their type; an unfinished one
+        // is never overdue against me.
+        const agentRows: Row[] = expandItems(agentItems, new Map(), from, to).map((i) => ({
+          title: i.item.title,
+          start: i.start,
+          end: i.end,
+          allDay: i.item.allDay,
+          done: i.item.completed,
+          overdue: false,
+          byAssistant: i.item.completed && i.item.completedBy === "assistant",
+          typeId: i.item.typeId ?? null,
+          color: i.item.color,
+          free: false,
+        }));
+        setRows([
+          ...agentRows,
+          ...inst.map((i) => ({
             title: i.item.title,
             start: i.start,
             end: i.end,
             allDay: i.item.allDay,
             done: isDone(i, now),
             overdue: waitsForTick(i.item) && !i.item.completed && i.end <= now,
+            byAssistant: i.item.completed && i.item.completedBy === "assistant",
             typeId: i.item.typeId ?? null,
             color: i.item.color,
             free: i.item.showAs === "free" || (i.item.showAs !== "busy" && !!i.item.typeId && typeMap.get(i.item.typeId)?.countsAsBusy === false),
           })),
-        );
+        ]);
       })
       .catch(() => alive && setError(true));
     return () => {
       alive = false;
     };
-  }, [user.uid, from, to, typeMap]);
+  }, [user.uid, from, to, typeMap, agentEnabled]);
 
   const stats = useMemo(() => {
     if (!rows) return null;
@@ -100,7 +120,9 @@ export function AnalyticsDashboard() {
     // Items on the calendar count in the period they're in; ones without a time, when they were ticked or due.
     const noTime = tasks.filter((t) => !t.start);
     const inRange = (d?: Date | null) => !!d && d >= from && d < to;
-    const doneInRange = rows.filter((r) => r.done).length + noTime.filter((t) => t.completed && inRange(t.completedAt)).length;
+    const doneNoTime = noTime.filter((t) => t.completed && inRange(t.completedAt));
+    const doneInRange = rows.filter((r) => r.done).length + doneNoTime.length;
+    const doneByAssistant = rows.filter((r) => r.done && r.byAssistant).length + doneNoTime.filter((t) => t.completedBy === "assistant").length;
     const overdue = rows.filter((r) => r.overdue).length + noTime.filter((t) => !t.completed && inRange(t.dueDate) && t.dueDate! < startOfDay(new Date())).length;
     return {
       itemCount: rows.length,
@@ -113,6 +135,8 @@ export function AnalyticsDashboard() {
       busiest,
       longest,
       doneInRange,
+      doneByAssistant,
+      doneByMe: doneInRange - doneByAssistant,
       overdue,
       completionRate: doneInRange + overdue ? Math.round((doneInRange / (doneInRange + overdue)) * 100) : null,
     };
@@ -165,6 +189,8 @@ export function AnalyticsDashboard() {
                 <Kpi label="Completed" value={String(stats.doneInRange)} hint={stats.overdue ? `${stats.overdue} overdue` : "nothing overdue"} />
                 <Kpi label="Completion" value={stats.completionRate === null ? "–" : `${stats.completionRate}%`} hint="completed vs overdue" />
               </div>
+
+              {(agentEnabled || stats.doneByAssistant > 0) && <DoneBy me={stats.doneByMe} assistant={stats.doneByAssistant} />}
 
               <Card title="Time by type">
                 {stats.byType.length === 0 ? (
@@ -265,5 +291,35 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
       <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-muted">{title}</h3>
       {children}
     </section>
+  );
+}
+
+/** How many of the tasks done in the period I did, and how many the assistant did. */
+function DoneBy({ me, assistant }: { me: number; assistant: number }) {
+  const total = me + assistant;
+  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
+  return (
+    <Card title="Done by">
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <div className="flex items-center gap-1.5 text-sm font-bold">
+            <span className="h-2.5 w-2.5 rounded-full bg-accent" /> You
+          </div>
+          <div className="text-3xl font-black tabular-nums">{me}</div>
+          <div className="text-xs text-muted">{total ? `${pct(me)}% of tasks done` : "nothing done yet"}</div>
+        </div>
+        <div>
+          <div className="flex items-center gap-1.5 text-sm font-bold">
+            <Icon name="bot" size={14} className="text-muted" /> Assistant
+          </div>
+          <div className="text-3xl font-black tabular-nums">{assistant}</div>
+          <div className="text-xs text-muted">{total ? `${pct(assistant)}% of tasks done` : "nothing done yet"}</div>
+        </div>
+      </div>
+      <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-bg" role="img" aria-label={`You ${me}, assistant ${assistant}`}>
+        <div className="h-full bg-accent transition-all" style={{ width: `${pct(me)}%` }} />
+        <div className="h-full bg-muted/60 transition-all" style={{ width: `${total ? 100 - pct(me) : 0}%` }} />
+      </div>
+    </Card>
   );
 }

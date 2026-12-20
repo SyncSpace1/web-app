@@ -577,10 +577,11 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
       <div className={`flex h-full ${short ? "items-center gap-1 px-1.5" : "flex-col px-1.5 py-1"}`}>
         <div className="flex min-w-0 items-center gap-1">
           {canTick(o) && <TaskDot occ={o} />}
-          {o.readOnly && !friend && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
+          {o.readOnly && !friend && o.owner !== "agent" && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
           {o.series.rrule && <Icon name="repeat" size={10} className="shrink-0 opacity-70" />}
           <span className={`min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
           {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
+          {o.owner === "agent" && <Icon name="bot" size={12} className="shrink-0 opacity-80" />}
           <PriorityBadge priority={o.item.priority} size={10} />
           <OthersFaces occ={o} size={15} />
         </div>
@@ -664,6 +665,7 @@ function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence;
     >
       {canTick(occ) && <TaskDot occ={occ} />}
       {continues && "← "}
+      {occ.owner === "agent" && <Icon name="bot" size={11} className="shrink-0 opacity-80" />}
       <span className="truncate">{occ.item.title}</span>
       <PriorityBadge priority={occ.item.priority} size={9} />
       <OthersFaces occ={occ} size={13} />
@@ -695,5 +697,8 @@ export function tileStyle(o: Occurrence): React.CSSProperties {
     // The tint sits on an opaque base so a stacked tile doesn't show the one underneath through it.
     return { background: `linear-gradient(${o.color}29, ${o.color}29), var(--bg)`, color: "var(--text)", border: `1.2px solid ${o.color}cc` };
   }
-  return { background: o.color, color: textColorFor(o.color) };
+  const fg = textColorFor(o.color);
+  // The assistant's notes: filled like mine, with a dashed edge (and a bot icon on the tile).
+  if (o.owner === "agent") return { background: o.color, color: fg, border: `1.5px dashed ${fg === "#fff" ? "#ffffffb3" : "#111111a0"}` };
+  return { background: o.color, color: fg };
 }

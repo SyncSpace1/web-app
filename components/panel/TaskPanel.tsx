@@ -5,6 +5,8 @@ import { useData } from "@/components/providers/DataProvider";
 import { useDrag } from "@/components/providers/DragProvider";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { createItem } from "@/lib/firestore/items";
+import { deleteAgentItem, setAgentDone } from "@/lib/firestore/agent";
+import { useDialog } from "@/components/providers/DialogProvider";
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { bucketTasks, doneAt } from "@/lib/completion";
 import type { Instance } from "@/lib/expand";
@@ -55,7 +57,8 @@ function parseQuick(text: string): { title: string; durationMin?: number } {
 
 export function TaskPanel() {
   const { user } = useMe();
-  const { tasks, taskExceptions, loaded, typeMap } = useData();
+  const { tasks, taskExceptions, loaded, typeMap, agentDone } = useData();
+  const dialog = useDialog();
   const { arm, drag } = useDrag();
   const { setPanel, setPanelOpen } = useCalendar();
   const actions = useItemActions();
@@ -72,14 +75,22 @@ export function TaskPanel() {
     const t = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(t);
   }, []);
-  const { unscheduled, overdue, scheduled, done } = useMemo(() => bucketTasks(tasks, taskExceptions, now), [tasks, taskExceptions, now]);
+  const { unscheduled, overdue, scheduled, done: mineDone } = useMemo(() => bucketTasks(tasks, taskExceptions, now), [tasks, taskExceptions, now]);
+  // Everything I got done reads as one list: finished assistant items join mine, by when they were done.
+  const done = useMemo(() => {
+    if (!agentDone.length) return mineDone;
+    const agent: Instance[] = agentDone.map((item) => ({ item, series: item, start: item.start ?? now, end: item.end ?? item.start ?? now }));
+    return [...mineDone, ...agent].sort((a, b) => doneAt(b).getTime() - doneAt(a).getTime());
+  }, [mineDone, agentDone, now]);
 
   const shownDone = useMemo(() => {
     const today = startOfDay(new Date());
     const days = range === "today" ? 0 : range === "week" ? 6 : range === "month" ? 29 : null;
     const since = days === null ? null : new Date(today.getFullYear(), today.getMonth(), today.getDate() - days);
     const q = doneQuery.trim().toLowerCase();
-    return done.filter((i) => (!since || doneAt(i) >= since) && (!q || i.item.title.toLowerCase().includes(q)));
+    // Searching "assistant" also finds what the assistant did: the quiet way to narrow the list.
+    const matches = (i: Instance) => i.item.title.toLowerCase().includes(q) || (i.item.completedBy === "assistant" && "assistant".includes(q));
+    return done.filter((i) => (!since || doneAt(i) >= since) && (!q || matches(i)));
   }, [done, range, doneQuery]);
 
   const add = async () => {
@@ -99,6 +110,14 @@ export function TaskPanel() {
   };
 
   const occOf = (i: Instance): Occurrence => toOcc(i, user.uid, (i.item.typeId && typeMap.get(i.item.typeId)?.color) || DEFAULT_EVENT_COLOR);
+
+  /** Unticks a done item: an assistant item reopens on the assistant calendar. */
+  const untick = (occ: Occurrence) => (occ.owner === "agent" ? actions.guard(() => setAgentDone(user.uid, occ.item, false)) : actions.toggleComplete(occ, false));
+  const removeOcc = async (occ: Occurrence) => {
+    if (occ.owner !== "agent") return actions.remove(occ);
+    if (!(await dialog.confirm(`Delete "${occ.item.title}"?`, { body: "It goes from your assistant's calendar too, with its notes.", confirmLabel: "Delete", danger: true }))) return;
+    await actions.guard(() => deleteAgentItem(user.uid, occ.item));
+  };
 
   const complete = (occ: Occurrence) => {
     setCompleting((s) => new Set(s).add(occ.key));
@@ -140,7 +159,7 @@ export function TaskPanel() {
           <button
             aria-label={state === "done" ? `Mark ${t.title} as not done` : `Complete ${t.title}`}
             title={state === "done" ? "Mark as not done" : "Mark as done"}
-            onClick={() => (state === "done" ? actions.toggleComplete(occ, false) : complete(occ))}
+            onClick={() => (state === "done" ? untick(occ) : complete(occ))}
             className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition ${checked ? "border-accent bg-accent text-on-accent" : "border-muted hover:border-accent"}`}
           >
             {checked && <Icon name="check" size={12} strokeWidth={3} />}
@@ -149,6 +168,11 @@ export function TaskPanel() {
             <div className={`truncate text-sm font-bold ${state === "done" ? "text-muted line-through" : ""}`}>{t.title}</div>
             <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
               {info}
+              {state === "done" && t.completedBy === "assistant" && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-container px-1.5 font-bold" title="Done by your assistant">
+                  <Icon name="bot" size={10} /> Assistant
+                </span>
+              )}
               {i.series.rrule && <Icon name="repeat" size={10} />}
               {state !== "done" && <PriorityTag priority={t.priority} />}
             </div>
@@ -156,7 +180,7 @@ export function TaskPanel() {
           <button
             aria-label={`Delete ${t.title}`}
             title="Delete"
-            onClick={() => actions.remove(occ)}
+            onClick={() => removeOcc(occ)}
             className="shrink-0 rounded-[6px] p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
           >
             <Icon name="trash" size={14} />
@@ -292,6 +316,7 @@ export function TaskPanel() {
 const CHIP = "rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ring-line transition hover:bg-container hover:ring-accent";
 
 function toOcc(i: Instance, uid: string, color: string): Occurrence {
+  if (i.item.agent) return { key: `a:${i.item.id}`, item: i.item, series: i.series, start: i.start, end: i.end, owner: "agent", ownerId: uid, color, readOnly: true, free: false };
   return { key: `task:${i.series.id}:${i.occurrenceKey ?? ""}`, item: i.item, series: i.series, start: i.start, end: i.end, occurrenceKey: i.occurrenceKey, originalStart: i.originalStart, owner: "me", ownerId: uid, color, readOnly: false, free: false };
 }
 

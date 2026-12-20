@@ -8,7 +8,7 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { THEMES, THEME_SWATCHES, useTheme } from "@/components/providers/ThemeProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
-import { myPhotoURL, setProfilePhoto, updateProfile } from "@/lib/firestore/users";
+import { myPhotoURL, setAgentSettings, setProfilePhoto, updateProfile } from "@/lib/firestore/users";
 import { fileToAvatarDataUrl } from "@/lib/photo";
 import { setGroupSharing } from "@/lib/firestore/sharing";
 import { createEventType, DEFAULT_TYPE_COLOR, deleteEventType, renameEventType, TYPE_PALETTE, updateEventType } from "@/lib/firestore/eventTypes";
@@ -407,6 +407,8 @@ export function SettingsPanel() {
         </Section>
         )}
 
+        {tab === "calendar" && <AgentCalendarSection />}
+
         {tab === "app" && (
         <Section title="Phone app">
           <p className="mb-2 text-sm text-muted">Get SyncSpace on your Android phone. This always downloads the latest version.</p>
@@ -455,5 +457,76 @@ export function VisSelect<T extends Visibility | null>({ value, onChange, defaul
         </option>
       ))}
     </select>
+  );
+}
+
+/**
+ * The assistant calendar: work handed to my AI agent goes on its own calendar, reached through the
+ * SyncSpace MCP server. Off by default; when off, its MCP tools are hidden and its items are hidden
+ * everywhere (they are kept).
+ */
+function AgentCalendarSection() {
+  const { user, profile } = useMe();
+  const { eventTypes } = useData();
+  const toast = useToast();
+  const settings = profile.agentCalendar ?? { enabled: false, visible: true };
+  const save = (patch: Partial<typeof settings>) =>
+    setAgentSettings(user.uid, { ...settings, ...patch }).catch((e) => toast("Couldn't save", { body: errorMessage(e), tone: "error" }));
+  const url = typeof window === "undefined" ? "/api/mcp" : `${window.location.origin}/api/mcp`;
+  return (
+    <Section title="Assistant calendar">
+      <p className="mb-3 text-sm text-muted">
+        Work you hand to your AI assistant goes on its own calendar instead of yours. The assistant keeps each item as a note to itself, and ends it with a summary of what it did. When it finishes one, it joins your completed to-dos.
+      </p>
+      <div className="space-y-3 text-sm">
+        <label className="flex items-center justify-between gap-3">
+          <span className="font-bold">Turn on the assistant calendar</span>
+          <Toggle checked={settings.enabled} onChange={(v) => save({ enabled: v })} label="Turn on the assistant calendar" />
+        </label>
+        <label className={`flex items-center justify-between gap-3 ${settings.enabled ? "" : "opacity-50"}`}>
+          <span>
+            <span className="font-bold">Show it on my calendar</span>
+            <span className="block text-xs text-muted">Also from the Assistant button above the calendar.</span>
+          </span>
+          <Toggle checked={settings.visible} disabled={!settings.enabled} onChange={(v) => save({ visible: v })} label="Show the assistant calendar" />
+        </label>
+        <div className={`flex items-center justify-between gap-3 ${settings.enabled ? "" : "opacity-50"}`}>
+          <span>
+            <span className="font-bold">Default event type</span>
+            <span className="block text-xs text-muted">For items the assistant doesn&apos;t give a type.</span>
+          </span>
+          <select
+            className="ss-input w-40 shrink-0"
+            aria-label="Default event type for assistant items"
+            disabled={!settings.enabled}
+            value={settings.defaultType ?? ""}
+            onChange={(e) => save({ defaultType: e.target.value || undefined })}
+          >
+            <option value="">No type</option>
+            {eventTypes.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {settings.enabled && (
+        <div className="mt-3 rounded-[8px] bg-bg p-3 text-xs">
+          <p className="mb-1 font-bold">Connect your assistant</p>
+          <p className="text-muted">Add SyncSpace as an MCP server in your AI app with this address. Its assistant calendar tools all start with <code>agent_</code>.</p>
+          <div className="mt-2 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-[6px] border border-line px-2 py-1">{url}</code>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigator.clipboard.writeText(url).then(() => toast("Copied"), () => toast("Couldn't copy"))}
+            >
+              <Icon name="copy" size={13} /> Copy
+            </Button>
+          </div>
+        </div>
+      )}
+    </Section>
   );
 }

@@ -12,6 +12,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/brand/Logo";
 import { useMe } from "@/components/providers/AuthProvider";
 import { levelForViewer, subscribeLevelsFrom } from "@/lib/firestore/sharing";
+import { setAgentSettings } from "@/lib/firestore/users";
 import { previewOccurrences } from "./preview";
 import { SearchDialog } from "./SearchDialog";
 import { QuickAdd } from "@/components/shell/QuickAdd";
@@ -58,7 +59,7 @@ export function CalendarView() {
       : levelForViewer(user.uid, preview.id, { defaultLevel: profile.defaultVisibility, friends, groups, groupLevels });
   const overlayIds = useMemo(() => friends.map((f) => f.uid).filter((u) => friendOverlays.has(u)), [friends, friendOverlays]);
   const win = useLoadWindow(view, range.start, range.end);
-  const { occurrences, loading } = useOccurrences(win.start, win.end, { friends: overlayIds, notifyGroupChanges: true });
+  const { occurrences, loading } = useOccurrences(win.start, win.end, { friends: overlayIds, notifyGroupChanges: true, agent: true });
 
   const group = heatGroupId ? groupMap.get(heatGroupId) ?? null : null;
   const heatGroup = group;
@@ -95,6 +96,7 @@ export function CalendarView() {
   }, [heatGroup, busy, excludedMembers, names, view, friendId, friendView, friendBusy, friendName, together]);
 
   const open = (occ: Occurrence) => cal.setPanel({ mode: "details", occ });
+  const agent = profile.agentCalendar;
 
   // In group mode, show the group's events plus mine; hide other groups' events to reduce noise.
   const shown = useMemo(() => {
@@ -141,8 +143,25 @@ export function CalendarView() {
         </IconButton>
       </header>
       {/* Friends and Groups: pick a friend to see their calendar alone, again for yours with their free time, again to go back; or a group for its heatmap, as on the phone. */}
-      {!preview && (friends.length > 0 || groups.length > 0) && (
+      {!preview && (friends.length > 0 || groups.length > 0 || agent?.enabled) && (
         <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-appbar px-3 pb-2.5 text-on-appbar" role="toolbar" aria-label="Friends and groups">
+          {agent?.enabled && (
+            <>
+              <button
+                aria-pressed={agent.visible}
+                title={agent.visible ? "Hide your assistant's calendar" : "Show your assistant's calendar"}
+                onClick={() => void setAgentSettings(user.uid, { ...agent, visible: !agent.visible })}
+                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-sm font-bold transition ${
+                  agent.visible ? "border-accent bg-accent/15 text-accent" : "border-current/50 opacity-80 hover:border-current"
+                }`}
+              >
+                <Icon name="bot" size={15} />
+                Assistant
+                {!agent.visible && <span className="text-xs font-semibold opacity-80">hidden</span>}
+              </button>
+              {(friends.length > 0 || groups.length > 0) && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-current/30" />}
+            </>
+          )}
           {friends.length > 0 && <span className="shrink-0 text-sm font-bold">Friends</span>}
           {friends.map((f) => {
             const mode = friendId === f.uid ? friendView : null;

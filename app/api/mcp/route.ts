@@ -8,6 +8,7 @@ import { unseal } from "@/lib/mcp/tokens";
 import { UserFirestore } from "@/lib/mcp/firestore";
 import { Calendar, validTimeZone } from "@/lib/mcp/calendar";
 import { createServer } from "@/lib/mcp/tools";
+import { AgentCalendar, agentSettingsFromDoc } from "@/lib/mcp/agent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,7 +33,10 @@ async function handle(req: Request): Promise<Response> {
   if (!session) return unauthorized(req, "The access token is invalid or has expired.");
 
   const tz = validTimeZone(session.tz);
-  const server = createServer(new Calendar(new UserFirestore(session.idt), session.uid, tz));
+  const cal = new Calendar(new UserFirestore(session.idt), session.uid, tz);
+  // The assistant calendar's tools exist only while the user has it switched on in Settings.
+  const userDoc = await cal.fs.get(`users/${session.uid}`).catch(() => null);
+  const server = createServer(cal, new AgentCalendar(cal, agentSettingsFromDoc(userDoc?.data)));
   // Stateless: a fresh server and transport per request, JSON responses instead of SSE streams.
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
