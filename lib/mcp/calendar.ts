@@ -11,6 +11,7 @@ import { expandItems, type Instance } from "../expand";
 import { describeRRule, occurrenceKeyFor, parseOptions } from "../recurrence";
 import { addDays, addMonths, monthsBetween, startOfDay } from "../dates";
 import { FirestoreError, UserFirestore, type Doc } from "./firestore";
+import { sharedMark, withoutStaleShared } from "../sharedMark";
 
 /** A message meant for the AI (and the user): bad input, not found, not allowed. */
 export class ToolError extends Error {}
@@ -447,14 +448,26 @@ export class Calendar {
     const access = await this.fs.tryGet(`users/${f}/access/${this.uid}`);
     const level = access ? asVisibility(access.data.level, "none") : "none";
     if (level === "none") return { level, items: [] };
-    const docs = await Promise.all(this.monthsAround(start, end).map((m) => this.fs.tryGet(`users/${f}/shared/${m}_${level}`)));
+    const [docs, mineShared] = await Promise.all([
+      Promise.all(this.monthsAround(start, end).map((m) => this.fs.tryGet(`users/${f}/shared/${m}_${level}`))),
+      level === "busy" ? Promise.resolve([] as Doc[]) : this.sharedDocs(),
+    ]);
+    // Their copy can still list a shared event I was in that has since been deleted.
+    const live = new Set(mineShared.map((d) => d.id));
     const items: { s: Date; e: Date; out: Record<string, unknown> }[] = [];
     for (const d of docs) {
       if (!d) continue;
       if (level === "busy") {
         for (const b of (d.data.blocks as { s: Date; e: Date }[]) ?? []) if (b.s < end && b.e > start) items.push({ s: b.s, e: b.e, out: { start: this.fmt(b.s), end: this.fmt(b.e), busy: true } });
       } else {
-        for (const ev of (d.data.events as Record<string, unknown>[]) ?? []) {
+        const listed = ((d.data.events as Record<string, unknown>[]) ?? []).map(
+          (ev) =>
+            Object.assign({}, ev, {
+              sharedId: typeof ev.sharedId === "string" ? ev.sharedId : undefined,
+              with: Array.isArray(ev.with) ? (ev.with as string[]) : undefined,
+            }) as Record<string, unknown> & { sharedId?: string; with?: string[] },
+        );
+        for (const ev of withoutStaleShared(listed, this.uid, live)) {
           const s = ev.s as Date;
           const e = ev.e as Date;
           if (!(s < end && e > start)) continue;
@@ -756,10 +769,12 @@ export class Calendar {
     };
     const { blocks, events } = this.local(() => {
       const blocks: { s: Date; e: Date }[] = [];
-      const events: { s: Date; e: Date; title: string; allDay: boolean; free: boolean; color?: string; description?: string; location?: string }[] = [];
-      const add = (inst: Instance, busy: boolean, color?: string) => {
+      const events: { s: Date; e: Date; title: string; allDay: boolean; free: boolean; color?: string; description?: string; location?: string; link?: { sharedId: string; with: string[] } }[] = [];
+      const add = (inst: Instance, busy: boolean, color?: string, friendShared = false) => {
         if (busy) blocks.push({ s: inst.start, e: inst.end });
-        events.push({ s: inst.start, e: inst.end, title: inst.item.title, allDay: inst.item.allDay, free: !busy, color, description: inst.item.description?.slice(0, DESC_MAX), location: inst.item.location });
+        const id = inst.series.id;
+        const link = friendShared ? { sharedId: id, with: (inst.series.participants ?? []).map((p) => sharedMark(id, p)) } : undefined;
+        events.push({ s: inst.start, e: inst.end, title: inst.item.title, allDay: inst.item.allDay, free: !busy, color, description: inst.item.description?.slice(0, DESC_MAX), location: inst.item.location, link });
       };
       for (const inst of expandItems(lists.mine.items, lists.mine.exceptions, start, end)) {
         const { typeId, color } = inst.item;
@@ -768,17 +783,17 @@ export class Calendar {
       lists.groups.forEach((l, i) => {
         for (const inst of expandItems(l.items, l.exceptions, start, end)) add(inst, countsAsBusy(inst.item, typeBusy), groups[i].color);
       });
-      for (const inst of expandItems(lists.shared.items, lists.shared.exceptions, start, end)) add(inst, inst.item.showAs !== "free");
+      for (const inst of expandItems(lists.shared.items, lists.shared.exceptions, start, end)) add(inst, inst.item.showAs !== "free", undefined, true);
       return { blocks, events };
     });
     const now = new Date();
     const col = `users/${this.uid}/shared`;
     await this.fs.setAll([
       { path: `${col}/${key}_busy`, data: { month: key, updatedAt: now, level: "busy", blocks: mergeBlocks(blocks) } },
-      { path: `${col}/${key}_titles`, data: { month: key, updatedAt: now, level: "titles", events: events.map((e) => ({ s: e.s, e: e.e, title: e.title, allDay: e.allDay, free: e.free, ...(e.color ? { color: e.color } : {}) })) } },
+      { path: `${col}/${key}_titles`, data: { month: key, updatedAt: now, level: "titles", events: events.map((e) => ({ s: e.s, e: e.e, title: e.title, allDay: e.allDay, free: e.free, ...(e.color ? { color: e.color } : {}), ...(e.link ?? {}) })) } },
       {
         path: `${col}/${key}_full`,
-        data: { month: key, updatedAt: now, level: "full", events: events.map((e) => ({ s: e.s, e: e.e, title: e.title, allDay: e.allDay, free: e.free, ...(e.color ? { color: e.color } : {}), ...(e.description ? { description: e.description } : {}), ...(e.location ? { location: e.location } : {}) })) },
+        data: { month: key, updatedAt: now, level: "full", events: events.map((e) => ({ s: e.s, e: e.e, title: e.title, allDay: e.allDay, free: e.free, ...(e.color ? { color: e.color } : {}), ...(e.description ? { description: e.description } : {}), ...(e.location ? { location: e.location } : {}), ...(e.link ?? {}) })) },
       },
     ]);
   }

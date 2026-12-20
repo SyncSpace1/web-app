@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { subscribeRange, type RangeData } from "@/lib/firestore/items";
-import { countsAsBusy, subscribeBusy, subscribeSharedEvents } from "@/lib/firestore/shared";
+import { countsAsBusy, subscribeBusy, subscribeSharedEvents, withoutStaleShared } from "@/lib/firestore/shared";
 import { subscribeAccessFrom } from "@/lib/firestore/sharing";
 import { subscribeShared } from "@/lib/firestore/sharedEvents";
 import { subscribeAgentRange } from "@/lib/firestore/agent";
@@ -37,6 +37,7 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
   const [byGroup, setByGroup] = useState<Record<string, RangeData>>({});
   const [byFriend, setByFriend] = useState<Record<string, FriendView>>({});
   const [shared, setShared] = useState<RangeData>(EMPTY);
+  const [sharedReady, setSharedReady] = useState(false);
   const [agent, setAgent] = useState<Item[]>([]);
   // The assistant calendar, when it's on and shown (Settings, or its chip above the calendar). Only
   // the calendar view asks for it: it never reaches reminders or anything else built on this hook.
@@ -68,7 +69,14 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
   }, [showAgent, user.uid, startMs, endMs]);
 
   // Events shared between friends: I can edit them, like a group's events.
-  useEffect(() => subscribeShared(user.uid, setShared), [user.uid]);
+  useEffect(
+    () =>
+      subscribeShared(user.uid, (d) => {
+        setShared(d);
+        setSharedReady(true);
+      }),
+    [user.uid],
+  );
 
   useEffect(() => {
     const ids = groupIds ? groupIds.split(",") : [];
@@ -207,10 +215,13 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
     }
     // Only friends that are selected right now (data for a deselected one may still be cached).
     const shown = new Set(friendIds ? friendIds.split(",") : []);
+    // Their copy can still list a shared event I was in that has since been deleted.
+    const live = new Set(shared.items.map((i) => i.id));
     for (const [fid, f] of Object.entries(byFriend)) {
       if (!shown.has(fid)) continue;
       const redacted = f.level === "full" ? undefined : f.level === "titles" ? "titles" : "busy";
-      f.events?.forEach((ev, i) => {
+      const events = f.events && sharedReady ? withoutStaleShared(f.events, user.uid, live) : f.events;
+      events?.forEach((ev, i) => {
         if (ev.e <= s || ev.s >= e) return;
         const item: Item = {
           id: `shared-${fid}-${i}`,
@@ -234,7 +245,7 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
       });
     }
     return out.sort((a, b) => a.start.getTime() - b.start.getTime() || b.end.getTime() - a.end.getTime());
-  }, [mine, byGroup, byFriend, shared, agent, showAgent, profile.friendColors, friendIds, typeMap, groupMap, startMs, endMs, user.uid]);
+  }, [mine, byGroup, byFriend, shared, sharedReady, agent, showAgent, profile.friendColors, friendIds, typeMap, groupMap, startMs, endMs, user.uid]);
 
   return { occurrences, loading: !mineReady };
 }

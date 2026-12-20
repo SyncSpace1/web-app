@@ -250,6 +250,10 @@ export interface SharedEvent {
   color?: string;
   description?: string;
   location?: string;
+  /** Events shared between friends: the sharedEvents doc it came from. */
+  sharedId?: string;
+  /** Events shared between friends: sharedMark(sharedId, uid) for each person in it. */
+  with?: string[];
 }
 
 /** One rendered instance of an item on the calendar. */
