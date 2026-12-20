@@ -75,6 +75,47 @@ export function heatSlotsFor(day: Date, busy: Record<string, MemberBusy>, includ
   return out;
 }
 
+export interface HeatSegment {
+  /** Minutes from the day's midnight, as the grid draws them. */
+  startMin: number;
+  endMin: number;
+  start: Date;
+  free: string[];
+  total: number;
+}
+
+/**
+ * Who is free across one day, cut exactly at everyone's busy times: a block from 6:15 to 6:45
+ * leaves 6:00–6:15 and 6:45–7:00 free (half-hour slots would have marked the whole hour busy).
+ */
+export function heatSegmentsFor(day: Date, busy: Record<string, MemberBusy>, included: string[]): HeatSegment[] {
+  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+  const wallMin = (t: number) => {
+    if (t <= dayStart.getTime()) return 0;
+    if (t >= dayEnd.getTime()) return 1440;
+    const d = new Date(t);
+    return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  };
+  const perMember = included.map((uid) => ({
+    uid,
+    blocks: (busy[uid]?.blocks ?? []).filter((b) => b.e > dayStart && b.s < dayEnd).map((b) => ({ s: wallMin(b.s.getTime()), e: wallMin(b.e.getTime()) })),
+  }));
+  const cuts = [...new Set([0, 1440, ...perMember.flatMap((m) => m.blocks.flatMap((b) => [b.s, b.e]))])].sort((a, b) => a - b);
+  const out: HeatSegment[] = [];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const s = cuts[i];
+    const e = cuts[i + 1];
+    if (e <= s) continue;
+    const free = perMember.filter((m) => !m.blocks.some((b) => b.s < e && b.e > s)).map((m) => m.uid);
+    const last = out[out.length - 1];
+    // Neighbours with the same people free are one band.
+    if (last && last.endMin === s && last.free.join() === free.join()) last.endMin = e;
+    else out.push({ startMin: s, endMin: e, start: new Date(dayStart.getTime() + s * 60_000), free, total: included.length });
+  }
+  return out;
+}
+
 /** Best upcoming slots of `durationMin` within waking hours, ranked by how many members are free. */
 export function bestSlots(days: Date[], busy: Record<string, MemberBusy>, included: string[], durationMin = 60, max = 5) {
   const need = Math.ceil(durationMin / HEAT_SLOT_MIN);
@@ -84,10 +125,12 @@ export function bestSlots(days: Date[], busy: Record<string, MemberBusy>, includ
     const slots = heatSlotsFor(day, busy, included);
     for (let i = 16; i + need <= 44; i++) {
       // 08:00 – 22:00
-      const window = slots.slice(i, i + need);
-      if (window[0].start.getTime() < now) continue;
-      const free = Math.min(...window.map((w) => w.free.length));
-      cands.push({ start: window[0].start, end: new Date(window[0].start.getTime() + durationMin * 60_000), free, total: included.length });
+      const start = slots[i].start;
+      if (start.getTime() < now) continue;
+      const end = new Date(start.getTime() + durationMin * 60_000);
+      // Free for the whole window, by the exact busy times (as the shading shows them).
+      const free = included.filter((uid) => !(busy[uid]?.blocks ?? []).some((b) => b.s < end && b.e > start)).length;
+      cands.push({ start, end, free, total: included.length });
     }
   }
   cands.sort((a, b) => b.free - a.free || a.start.getTime() - b.start.getTime());

@@ -12,7 +12,7 @@ import { dropRange } from "./dropMath";
 import { canTick, isDone } from "@/lib/completion";
 import { layoutDay } from "./layout";
 import { usePeek } from "./Peek";
-import { heatSlotsFor, HEAT_SLOT_MIN, type MemberBusy } from "./useHeatmap";
+import { heatSegmentsFor, type MemberBusy } from "./useHeatmap";
 import { Icon } from "@/components/ui/Icon";
 import { PriorityBadge } from "@/components/ui/Priority";
 import { SharedFaces } from "@/components/ui/ui";
@@ -494,7 +494,7 @@ function PreviewBlock({ day, start, end }: { day: Date; start: Date; end: Date }
 }
 
 const HeatColumn = memo(function HeatColumn({ day, heat }: { day: Date; heat: HeatProps }) {
-  const slots = heatSlotsFor(day, heat.busy, heat.included);
+  const slots = heatSegmentsFor(day, heat.busy, heat.included);
   if (!heat.included.length) return null;
   return (
     <div className="absolute inset-0">
@@ -510,8 +510,8 @@ const HeatColumn = memo(function HeatColumn({ day, heat }: { day: Date; heat: He
             }
             className="absolute left-0 right-0"
             style={{
-              top: minToPx(i * HEAT_SLOT_MIN),
-              height: minToPx(HEAT_SLOT_MIN),
+              top: minToPx(s.startMin),
+              height: minToPx(s.endMin - s.startMin),
               // Same curve as the phone: darker = more people free. One friend is only ever free or not: a light tint.
               background: frac > 0 ? `rgb(var(--heat) / ${s.total === 1 ? 0.19 : (0.05 + 0.4 * frac * frac).toFixed(3)})` : undefined,
             }}
