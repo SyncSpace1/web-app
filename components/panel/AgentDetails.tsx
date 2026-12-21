@@ -1,5 +1,5 @@
 "use client";
-// One item of the assistant calendar: the note the AI left for its future self. Shows its status,
+// One item of the assistant calendar: a note the AI left for its future self, or work I gave it. Shows its status,
 // brief, running notes and closing summary. I can change its title, time, type and brief, tick it
 // off (it then counts as done by me), reopen it or delete it. The notes and summary are the
 // assistant's, written through the MCP server.
@@ -69,7 +69,7 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Assistant" subtitle="A note your assistant left for itself" onClose={back} />
+      <PanelHeader title="Assistant" subtitle="On your assistant's calendar" onClose={back} />
       <div className="ss-slide-in min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="flex items-start gap-3">
           <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-[4px] border border-dashed border-text/40" style={{ background: occ.color }} />

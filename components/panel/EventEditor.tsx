@@ -17,6 +17,9 @@ import { TimeInput } from "@/components/ui/TimeInput";
 import { CHECKBOX_HINTS, CHECKBOX_LABELS, CHECKBOXES, checkboxFields, checkboxOf } from "@/lib/completion";
 import type { Checkbox, Item, Occurrence, ShowAs } from "@/lib/types";
 import type { Scope } from "@/lib/firestore/items";
+import { agentOn } from "@/lib/firestore/users";
+import { createAgentItem } from "@/lib/firestore/agent";
+import { useToast } from "@/components/providers/ToastProvider";
 
 const REMINDER_OPTIONS: { value: string; label: string }[] = [
   { value: "default", label: "Default" },
@@ -56,6 +59,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const friendNames = useUsers(friends.map((f) => f.uid));
   const { setDraft } = useCalendar();
   const actions = useItemActions();
+  const toast = useToast();
   const titleRef = useRef<HTMLInputElement>(null);
   const item = occ?.item;
   const seed = item;
@@ -99,11 +103,33 @@ export function EventEditor({ occ, draft, onDone }: Props) {
     titleRef.current?.focus();
   }, []);
 
+  /** Assigned to the AI: it goes on the assistant calendar, with only the fields that one has. */
+  const canAssign = isNew && agentOn(profile);
+  const [assigned, setAssigned] = useState(false);
+  const forAgent = canAssign && assigned;
+  const assign = (on: boolean) => {
+    setAssigned(on);
+    if (!on) return;
+    // It works at a time of day, on its own.
+    setOnCalendar(true);
+    setTarget("me");
+    setSharedWith([]);
+    if (allDay) makeTimed();
+    if (!typeId && eventTypes.some((t) => t.id === profile.agentCalendar?.defaultType)) setTypeId(profile.agentCalendar!.defaultType!);
+  };
+  /** All day → 9 to 10 on its first day. */
+  const makeTimed = () => {
+    const s = new Date(startOfDay(start).getTime() + 9 * 3600_000);
+    setAllDay(false);
+    setStart(s);
+    setEnd(new Date(s.getTime() + 3600_000));
+  };
+
   const isGroup = target !== "me";
-  // Group and shared events always have a time, and one day of a repeating item can't lose its own.
-  const mustSchedule = isGroup || wasShared || !!occ?.series.rrule;
+  // The assistant's, group and shared events always have a time, and one day of a repeating item can't lose its own.
+  const mustSchedule = forAgent || isGroup || wasShared || !!occ?.series.rrule;
   const scheduled = mustSchedule || onCalendar;
-  const canShare = !isGroup && scheduled && friends.length > 0 && iOwnIt;
+  const canShare = !forAgent && !isGroup && scheduled && friends.length > 0 && iOwnIt;
   const sharing = !isGroup && scheduled && (canShare ? sharedWith.length > 0 : wasShared);
   // Without a time nothing can pass, so it waits for a tick. With other people in it, a tick
   // would count for everyone, so it has no checkbox to choose.
@@ -133,7 +159,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const save = async () => {
     if (!title.trim() || invalid) return;
     setSaving(true);
-    const repeat = scheduled ? rrule : null;
+    const repeat = scheduled && !forAgent ? rrule : null;
     const zone = allDay ? local : tz;
     let from = allDay ? startOfDay(start) : instantFromWall(start, zone);
     let to = allDay ? startOfDay(end) : instantFromWall(end, zone);
@@ -143,6 +169,13 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       const first = firstOnOrAfter(repeat, from);
       to = new Date(first.getTime() + (to.getTime() - from.getTime()));
       from = first;
+    }
+    if (forAgent) {
+      const ok = await actions.guard(() => createAgentItem(user.uid, { title: title.trim(), start: from, end: to, typeId: typeId || null, brief: description.trim() }));
+      setSaving(false);
+      if (!ok) return;
+      toast("Assigned to your assistant", { body: "The robot button above the calendar shows its tasks." });
+      return onDone();
     }
     const data: Partial<Item> = {
       ...checkboxFields(checkbox),
@@ -214,19 +247,33 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             aria-label="Title"
             required
           />
+          {canAssign && (
+            <div className="flex items-center gap-2.5">
+              <span className="text-sm font-bold">For</span>
+              <Segmented
+                value={forAgent ? "assistant" : "me"}
+                onChange={(v) => assign(v === "assistant")}
+                options={[
+                  { value: "me", label: "Me" },
+                  { value: "assistant", label: "Assistant", title: "Your AI assistant does it" },
+                ]}
+              />
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {scheduled ? (
               <FormChip icon="clock" on label={whenLabel(start, end, allDay)} onRemove={mustSchedule ? undefined : () => setOnCalendar(false)} removeLabel="Remove the time" />
             ) : (
               <FormChip icon="clock" label="Add time" title="Put it on the calendar" onClick={() => setOnCalendar(true)} />
             )}
-            {checkbox === "self" &&
+            {!forAgent &&
+              checkbox === "self" &&
               (dueDate ? (
                 <FormChip icon="flag" on label={`Due ${fmtDate(dueDate, { weekday: "short", month: "short", day: "numeric" })}`} onRemove={() => setDueDate(null)} removeLabel="Remove the due date" />
               ) : (
                 <FormChip icon="flag" label="Due date" title="Set the day it must be done by" onClick={() => setDueDate(startOfDay(new Date()))} />
               ))}
-            {!othersInIt && (
+            {!othersInIt && !forAgent && (
               <FormChip
                 icon={checkbox === "none" ? "minus" : checkbox === "self" ? "check" : "repeat"}
                 label={CHECKBOX_LABELS[checkbox]}
@@ -236,32 +283,29 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             )}
           </div>
           <p className="text-[11px] text-muted" aria-live="polite">
-            {othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
+            {forAgent ? "Goes on your assistant's calendar. It picks the work up from the start time." : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
           </p>
         </Group>
 
         <Group>
           {scheduled ? (
             <div className="space-y-3 rounded-[8px] bg-bg p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold">All day</span>
-                <Toggle
-                  checked={allDay}
-                  onChange={(v) => {
-                    setAllDay(v);
-                    if (v) {
+              {!forAgent && (
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold">All day</span>
+                  <Toggle
+                    checked={allDay}
+                    onChange={(v) => {
+                      if (!v) return makeTimed();
+                      setAllDay(true);
                       const s = startOfDay(start);
                       setStart(s);
                       setEnd(addDays(s, Math.max(1, Math.round((startOfDay(end).getTime() - s.getTime()) / 86_400_000) || 1)));
-                    } else {
-                      const s = new Date(startOfDay(start).getTime() + 9 * 3600_000);
-                      setStart(s);
-                      setEnd(new Date(s.getTime() + 3600_000));
-                    }
-                  }}
-                  label="All day"
-                />
-              </div>
+                    }}
+                    label="All day"
+                  />
+                </div>
+              )}
               {allDay ? (
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="From">
@@ -340,7 +384,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                   </Field>
                 </div>
               )}
-              <RepeatEditor value={rrule} onChange={setRrule} start={start} />
+              {!forAgent && <RepeatEditor value={rrule} onChange={setRrule} start={start} />}
             </div>
           ) : (
             <Field label="Estimated time">
@@ -354,35 +398,39 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             </Field>
           )}
 
-          <div className={checkbox === "self" && dueDate ? "grid grid-cols-2 gap-2" : ""}>
-            {checkbox === "self" && dueDate && (
-              <Field label="Due">
-                <input type="date" className="ss-input" value={toDateInput(dueDate)} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
+          {!forAgent && (
+            <div className={checkbox === "self" && dueDate ? "grid grid-cols-2 gap-2" : ""}>
+              {checkbox === "self" && dueDate && (
+                <Field label="Due">
+                  <input type="date" className="ss-input" value={toDateInput(dueDate)} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
+                </Field>
+              )}
+              <Field label="Priority">
+                <select className="ss-input" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
+                  {PRIORITY_LABELS.map((label, i) => (
+                    <option key={label} value={i}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
               </Field>
-            )}
-            <Field label="Priority">
-              <select className="ss-input" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
-                {PRIORITY_LABELS.map((label, i) => (
-                  <option key={label} value={i}>
-                    {label}
+            </div>
+          )}
+        </Group>
+
+        <Group title="Details">
+          {!forAgent && (
+            <Field label="Calendar">
+              <select className="ss-input" value={target} onChange={(e) => setTarget(e.target.value)} disabled={unscheduledTask}>
+                <option value="me">My calendar</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name} (group)
                   </option>
                 ))}
               </select>
             </Field>
-          </div>
-        </Group>
-
-        <Group title="Details">
-          <Field label="Calendar">
-            <select className="ss-input" value={target} onChange={(e) => setTarget(e.target.value)} disabled={unscheduledTask}>
-              <option value="me">My calendar</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name} (group)
-                </option>
-              ))}
-            </select>
-          </Field>
+          )}
 
           {!isGroup && !sharing && (
             <Field label="Type">
@@ -420,12 +468,14 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             </Field>
           )}
 
-          <Field label="Location">
-            <input className="ss-input" placeholder="Add a place" value={location} onChange={(e) => setLocation(e.target.value)} />
-          </Field>
+          {!forAgent && (
+            <Field label="Location">
+              <input className="ss-input" placeholder="Add a place" value={location} onChange={(e) => setLocation(e.target.value)} />
+            </Field>
+          )}
           <div>
-            <span className="ss-label">Notes</span>
-            <RichTextEditor value={description} onChange={setDescription} placeholder="Add details, an agenda, links…" />
+            <span className="ss-label">{forAgent ? "Brief: what the assistant should do" : "Notes"}</span>
+            <RichTextEditor key={forAgent ? "brief" : "notes"} value={description} onChange={setDescription} placeholder={forAgent ? "What to do, why, where to look, and what done means" : "Add details, an agenda, links…"} />
           </div>
         </Group>
 
@@ -462,33 +512,35 @@ export function EventEditor({ occ, draft, onDone }: Props) {
           </Group>
         )}
 
-        <Group title="Reminders & availability">
-          <div className="grid grid-cols-2 gap-2">
-            {scheduled && (
-              <Field label="Reminder">
-                <select className="ss-input" value={reminder} onChange={(e) => setReminder(e.target.value)}>
-                  {REMINDER_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.value === "default" ? `Default (${profile.defaultReminderMin} min)` : o.label}
-                    </option>
-                  ))}
+        {!forAgent && (
+          <Group title="Reminders & availability">
+            <div className="grid grid-cols-2 gap-2">
+              {scheduled && (
+                <Field label="Reminder">
+                  <select className="ss-input" value={reminder} onChange={(e) => setReminder(e.target.value)}>
+                    {REMINDER_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.value === "default" ? `Default (${profile.defaultReminderMin} min)` : o.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              <Field label="Show as" className={scheduled ? "" : "col-span-2"}>
+                <select className="ss-input" value={showAs} onChange={(e) => setShowAs(e.target.value as ShowAsChoice)}>
+                  <option value="">
+                    {isGroup
+                      ? "Busy (default)"
+                      : `Follow type (${(typeId && eventTypes.find((t) => t.id === typeId)?.countsAsBusy === false) ? "free" : "busy"})`}
+                  </option>
+                  <option value="busy">Busy</option>
+                  <option value="free">Free</option>
                 </select>
               </Field>
-            )}
-            <Field label="Show as" className={scheduled ? "" : "col-span-2"}>
-              <select className="ss-input" value={showAs} onChange={(e) => setShowAs(e.target.value as ShowAsChoice)}>
-                <option value="">
-                  {isGroup
-                    ? "Busy (default)"
-                    : `Follow type (${(typeId && eventTypes.find((t) => t.id === typeId)?.countsAsBusy === false) ? "free" : "busy"})`}
-                </option>
-                <option value="busy">Busy</option>
-                <option value="free">Free</option>
-              </select>
-            </Field>
-          </div>
-          <p className="text-[11px] text-muted">Free events never block time in the busy view or group heatmap.</p>
-        </Group>
+            </div>
+            <p className="text-[11px] text-muted">Free events never block time in the busy view or group heatmap.</p>
+          </Group>
+        )}
       </div>
       <div className="flex gap-2 border-t border-line p-3">
         <Button type="button" variant="ghost" onClick={() => onDone(occ)} title="Cancel (Esc)">

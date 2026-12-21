@@ -41,6 +41,7 @@ export const AGENT_INSTRUCTIONS =
   "Working on an item: read it first with agent_get_event (agent_get_due lists items whose time has come). As you work, add short dated notes with agent_add_note: what you did, what you found, decisions, links and anything you'd want to know if you were interrupted now. " +
   "Always end with agent_finish_event and a summary: what was done, what's left, and next steps. Outcome 'done' counts as a task you completed in the user's to-dos and insights; use 'blocked' (say what you need) or 'cancelled' (say why) otherwise. " +
   "If work continues later, pass `followUp` to agent_finish_event to book the next note rather than reusing an old one. Give items one of the user's event types when one fits (see get_context). " +
+  "The user can also add items here themselves from SyncSpace: that is work they are assigning to you, so treat its brief as their request (it may be empty: then go by the title, and ask them if that isn't enough). " +
   "The user can see and edit these items in SyncSpace, so write notes and summaries they can read.";
 
 export function createServer(cal: Calendar, agent?: AgentCalendar): McpServer {
@@ -320,7 +321,7 @@ function registerAgentTools(server: McpServer, agent: AgentCalendar) {
     {
       title: "List my assistant calendar",
       description:
-        "Items on YOUR OWN assistant calendar (not the user's) between `from` and `to`, sorted by start, with a short preview of each brief. Each item is a note you left for your future self. Use agent_get_event for the full brief, notes and summary.",
+        "Items on YOUR OWN assistant calendar (not the user's) between `from` and `to`, sorted by start, with a short preview of each brief. Each item is a note you left for your future self, or work the user assigned to you in the app. Use agent_get_event for the full brief, notes and summary.",
       inputSchema: {
         from: time("Start of the window"),
         to: time("End of the window (at most 93 days after `from`)"),
@@ -360,7 +361,7 @@ function registerAgentTools(server: McpServer, agent: AgentCalendar) {
     "agent_get_event",
     {
       title: "Read an assistant calendar item",
-      description: "One item of your assistant calendar in full: the brief you wrote, every note in order, the summary if it's finished, its status and time. Read it before you start working on it.",
+      description: "One item of your assistant calendar in full: the brief (yours, or the user's if they assigned it), every note in order, the summary if it's finished, its status and time. Read it before you start working on it.",
       inputSchema: { id: agentEventId },
       annotations: { readOnlyHint: true },
     },

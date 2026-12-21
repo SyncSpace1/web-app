@@ -5,6 +5,7 @@
 // (lib/mcp/agent.ts); the apps show them, and the user can edit, tick or delete them.
 // The phone app reads and writes the same shape (flutter_app/lib/services/agent_service.dart).
 import {
+  addDoc,
   collection,
   deleteDoc,
   deleteField,
@@ -23,7 +24,7 @@ import { db } from "../firebase";
 import type { AgentStatus, Item } from "../types";
 import { itemFromDoc } from "./convert";
 import { typeColor } from "./typeColors";
-import { addDays } from "../dates";
+import { addDays, localTimeZone } from "../dates";
 
 /** Items that started this long before a window can still reach into it. */
 const LOOKBACK_DAYS = 14;
@@ -55,6 +56,39 @@ export function subscribeAgentDone(uid: string, cb: (items: Item[]) => void, onE
     (snap) => cb(toItems(snap.docs)),
     (e) => onError?.(e),
   );
+}
+
+export interface NewAgentItem {
+  title: string;
+  start: Date;
+  end: Date;
+  typeId: string | null;
+  brief: string;
+}
+
+/** Work I hand to the assistant from the new item form. The same doc agent_create_event writes. */
+export async function createAgentItem(uid: string, input: NewAgentItem): Promise<void> {
+  const color = typeColor(input.typeId);
+  await addDoc(agentCol(uid), {
+    kind: "task",
+    title: input.title,
+    start: Timestamp.fromDate(input.start),
+    end: Timestamp.fromDate(input.end),
+    allDay: false,
+    timeZone: localTimeZone(),
+    priority: 0,
+    completed: false,
+    completedAt: null,
+    status: "planned",
+    brief: input.brief,
+    notes: [],
+    eventType: input.typeId,
+    ...(color ? { color } : {}),
+    createdBy: uid,
+    createdVia: "app",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export interface AgentPatch {
