@@ -65,8 +65,6 @@ export interface UserProfile {
 export interface AgentCalendarSettings {
   /** The whole feature, MCP tools included. */
   enabled: boolean;
-  /** Its items are drawn on the calendar. */
-  visible: boolean;
   /** Event type used when the assistant doesn't pick one. */
   defaultType?: string;
 }

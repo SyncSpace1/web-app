@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { DayStepper } from "./DayStepper";
-import { useCalendar, viewLabel, VIEWS, type View } from "@/components/providers/CalendarProvider";
+import { useCalendar, viewLabel, VIEWS, type AgentView, type View } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { addDays, fmtDate } from "@/lib/dates";
 import { useOccurrences } from "./useOccurrences";
@@ -12,7 +12,6 @@ import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/brand/Logo";
 import { useMe } from "@/components/providers/AuthProvider";
 import { levelForViewer, subscribeLevelsFrom } from "@/lib/firestore/sharing";
-import { setAgentSettings } from "@/lib/firestore/users";
 import { previewOccurrences } from "./preview";
 import { SearchDialog } from "./SearchDialog";
 import { QuickAdd } from "@/components/shell/QuickAdd";
@@ -44,6 +43,13 @@ function useFriendLevels(uids: string, me: string): Record<string, Visibility> {
   useEffect(() => subscribeLevelsFrom(uids ? uids.split(",") : [], me, (uid, level) => setLevels((s) => ({ ...s, [uid]: level }))), [uids, me]);
   return levels;
 }
+
+/** The assistant button, by what the calendar shows now. Filled = only the assistant's, tinted = both. */
+const AGENT_VIEW_TEXT: Record<AgentView, string> = {
+  mine: "Showing your calendar. Show only your assistant's tasks",
+  assistant: "Showing only your assistant's tasks. Show yours and your assistant's",
+  both: "Showing yours and your assistant's. Show only your calendar",
+};
 
 export function CalendarView() {
   const cal = useCalendar();
@@ -96,19 +102,22 @@ export function CalendarView() {
   }, [heatGroup, busy, excludedMembers, names, view, friendId, friendView, friendBusy, friendName, together]);
 
   const open = (occ: Occurrence) => cal.setPanel({ mode: "details", occ });
-  const agent = profile.agentCalendar;
+  const agentOn = profile.agentCalendar?.enabled === true;
+  const agentView = agentOn ? cal.agentView : "mine";
 
   // In group mode, show the group's events plus mine; hide other groups' events to reduce noise.
   const shown = useMemo(() => {
     if (previewLevel) return previewOccurrences(occurrences, previewLevel);
-    if (group) return occurrences.filter((o) => o.owner !== "group" || o.ownerId === group.id);
-    if (!friendId) return occurrences;
+    // Mine, the assistant's, or both. Friends' events follow the friend buttons, not this one.
+    const picked = agentView === "both" ? occurrences : occurrences.filter((o) => o.owner === "friend" || (o.owner === "agent") === (agentView === "assistant"));
+    if (group) return picked.filter((o) => o.owner !== "group" || o.ownerId === group.id);
+    if (!friendId) return picked;
     const same = (a: Occurrence, b: Occurrence) => a.item.title === b.item.title && +a.start === +b.start && +a.end === +b.end;
     // With mine, only their free time shows: two calendars of tiles at once is too much to read.
-    if (friendView === "both") return occurrences.filter((o) => o.owner !== "friend");
+    if (friendView === "both") return picked.filter((o) => o.owner !== "friend");
     const theirs = occurrences.filter((o) => o.owner === "friend" && !together.some((t) => same(t, o))).map((o) => ({ ...o, alone: true }));
     return [...theirs, ...together].sort((a, b) => a.start.getTime() - b.start.getTime() || b.end.getTime() - a.end.getTime());
-  }, [occurrences, group, previewLevel, friendId, friendView, together]);
+  }, [occurrences, agentView, group, previewLevel, friendId, friendView, together]);
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col" aria-label="Calendar">
@@ -143,21 +152,19 @@ export function CalendarView() {
         </IconButton>
       </header>
       {/* Friends and Groups: pick a friend to see their calendar alone, again for yours with their free time, again to go back; or a group for its heatmap, as on the phone. */}
-      {!preview && (friends.length > 0 || groups.length > 0 || agent?.enabled) && (
+      {!preview && (friends.length > 0 || groups.length > 0 || agentOn) && (
         <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-appbar px-3 pb-2.5 text-on-appbar" role="toolbar" aria-label="Friends and groups">
-          {agent?.enabled && (
+          {agentOn && (
             <>
               <button
-                aria-pressed={agent.visible}
-                title={agent.visible ? "Hide your assistant's calendar" : "Show your assistant's calendar"}
-                onClick={() => void setAgentSettings(user.uid, { ...agent, visible: !agent.visible })}
-                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-sm font-bold transition ${
-                  agent.visible ? "border-accent bg-accent/15 text-accent" : "border-current/50 opacity-80 hover:border-current"
+                aria-label={AGENT_VIEW_TEXT[agentView]}
+                title={AGENT_VIEW_TEXT[agentView]}
+                onClick={cal.cycleAgent}
+                className={`flex h-8 w-9 shrink-0 items-center justify-center rounded-[8px] border transition ${
+                  agentView === "assistant" ? "border-accent bg-accent text-on-accent" : agentView === "both" ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"
                 }`}
               >
-                <Icon name="bot" size={15} />
-                Assistant
-                {!agent.visible && <span className="text-xs font-semibold opacity-80">hidden</span>}
+                <Icon name="bot" size={18} />
               </button>
               {(friends.length > 0 || groups.length > 0) && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-current/30" />}
             </>

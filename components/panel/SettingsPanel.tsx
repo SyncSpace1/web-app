@@ -469,7 +469,7 @@ function AgentCalendarSection() {
   const { user, profile } = useMe();
   const { eventTypes } = useData();
   const toast = useToast();
-  const settings = profile.agentCalendar ?? { enabled: false, visible: true };
+  const settings = profile.agentCalendar ?? { enabled: false };
   const save = (patch: Partial<typeof settings>) =>
     setAgentSettings(user.uid, { ...settings, ...patch }).catch((e) => toast("Couldn't save", { body: errorMessage(e), tone: "error" }));
   const url = typeof window === "undefined" ? "/api/mcp" : `${window.location.origin}/api/mcp`;
@@ -480,15 +480,11 @@ function AgentCalendarSection() {
       </p>
       <div className="space-y-3 text-sm">
         <label className="flex items-center justify-between gap-3">
-          <span className="font-bold">Turn on the assistant calendar</span>
-          <Toggle checked={settings.enabled} onChange={(v) => save({ enabled: v })} label="Turn on the assistant calendar" />
-        </label>
-        <label className={`flex items-center justify-between gap-3 ${settings.enabled ? "" : "opacity-50"}`}>
           <span>
-            <span className="font-bold">Show it on my calendar</span>
-            <span className="block text-xs text-muted">Also from the Assistant button above the calendar.</span>
+            <span className="font-bold">Turn on the assistant calendar</span>
+            <span className="block text-xs text-muted">The robot button above the calendar switches between yours, the assistant&apos;s, and both.</span>
           </span>
-          <Toggle checked={settings.visible} disabled={!settings.enabled} onChange={(v) => save({ visible: v })} label="Show the assistant calendar" />
+          <Toggle checked={settings.enabled} onChange={(v) => save({ enabled: v })} label="Turn on the assistant calendar" />
         </label>
         <div className={`flex items-center justify-between gap-3 ${settings.enabled ? "" : "opacity-50"}`}>
           <span>

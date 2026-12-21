@@ -39,9 +39,9 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
   const [shared, setShared] = useState<RangeData>(EMPTY);
   const [sharedReady, setSharedReady] = useState(false);
   const [agent, setAgent] = useState<Item[]>([]);
-  // The assistant calendar, when it's on and shown (Settings, or its chip above the calendar). Only
-  // the calendar view asks for it: it never reaches reminders or anything else built on this hook.
-  const showAgent = !!opts.agent && !!profile.agentCalendar?.enabled && profile.agentCalendar.visible;
+  // The assistant calendar, when it's on. Only the calendar view asks for it (and picks whose items
+  // to draw): it never reaches reminders or anything else built on this hook.
+  const showAgent = !!opts.agent && !!profile.agentCalendar?.enabled;
   const startMs = start.getTime();
   const endMs = end.getTime();
   const groupIds = groups.map((g) => g.id).join(",");

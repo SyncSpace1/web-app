@@ -47,14 +47,13 @@ export function agentSettingsFrom(v: unknown): AgentCalendarSettings | undefined
   const o = v as Record<string, unknown>;
   return {
     enabled: o.enabled === true,
-    visible: o.visible !== false,
     defaultType: typeof o.defaultType === "string" && o.defaultType ? o.defaultType : undefined,
   };
 }
 
 /** Saves users/{uid}.agentCalendar whole (Firestore takes no undefined inside a map). */
 export async function setAgentSettings(uid: string, settings: AgentCalendarSettings): Promise<void> {
-  const data: Record<string, unknown> = { enabled: settings.enabled, visible: settings.visible };
+  const data: Record<string, unknown> = { enabled: settings.enabled };
   if (settings.defaultType) data.defaultType = settings.defaultType;
   await updateDoc(doc(db(), "users", uid), { agentCalendar: data });
 }
