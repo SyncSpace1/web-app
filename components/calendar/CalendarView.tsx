@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { DayStepper } from "./DayStepper";
+import { firstName } from "@/lib/names";
 import { useCalendar, viewLabel, VIEWS, type AgentView, type View } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { addDays, fmtDate } from "@/lib/dates";
@@ -78,7 +79,7 @@ export function CalendarView() {
   const busy = useMemberBusy(heatPeople, win.start, win.end);
   const friendBusy = friendId ? busy[friendId] : undefined;
   const friendNames = useUsers(friends.map((f) => f.uid));
-  const friendName = (friendId && friendNames[friendId]?.displayName) || "Your friend";
+  const friendName = (friendId && firstName(friendNames[friendId]?.displayName)) || "Your friend";
   // Events the two of us share are on their calendar too; their published copy may leave them out.
   const together = useMemo(() => (friendId ? occurrences.filter((o) => o.owner === "shared" && o.participants?.includes(friendId)) : []), [occurrences, friendId]);
   const names = useUsers(heatGroup?.memberIds ?? []);
@@ -183,7 +184,7 @@ export function CalendarView() {
                 }`}
               >
                 <Avatar name={friendNames[f.uid]?.displayName ?? "?"} photoURL={friendNames[f.uid]?.photoURL} size={18} />
-                {friendNames[f.uid]?.displayName ?? "…"}
+                {firstName(friendNames[f.uid]?.displayName) || "…"}
                 {mode === "both" && <Icon name="heat" size={13} />}
               </button>
             );

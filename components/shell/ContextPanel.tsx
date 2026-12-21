@@ -28,7 +28,7 @@ export function ContextPanel() {
       body = <TaskPanel />;
       break;
     case "new":
-      body = <EventEditor key={`${panel.draft.start.getTime()}-${panel.draft.allDay}-${panel.draft.kind ?? "event"}`} occ={null} draft={panel.draft} onDone={() => setPanel({ mode: "tasks" })} />;
+      body = <EventEditor key={`${panel.draft.start.getTime()}-${panel.draft.allDay}-${panel.draft.kind ?? "event"}-${!!panel.draft.forAgent}`} occ={null} draft={panel.draft} onDone={() => setPanel({ mode: "tasks" })} />;
       break;
     case "details":
       body =

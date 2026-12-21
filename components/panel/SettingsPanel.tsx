@@ -8,6 +8,7 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { THEMES, THEME_SWATCHES, useTheme } from "@/components/providers/ThemeProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
+import { firstName } from "@/lib/names";
 import { myPhotoURL, setAgentSettings, setProfilePhoto, updateProfile } from "@/lib/firestore/users";
 import { fileToAvatarDataUrl } from "@/lib/photo";
 import { setGroupSharing } from "@/lib/firestore/sharing";
@@ -189,7 +190,7 @@ export function SettingsPanel() {
                 onChange={(e) => {
                   const [kind, id] = e.target.value.split(":") as ["friend" | "group", string];
                   if (!id) return setPreview(null);
-                  const name = kind === "group" ? (groups.find((g) => g.id === id)?.name ?? "Group") : (friendNames[id]?.displayName ?? "Friend");
+                  const name = kind === "group" ? (groups.find((g) => g.id === id)?.name ?? "Group") : (firstName(friendNames[id]?.displayName) || "Friend");
                   setPreview({ kind, id, name });
                 }}
                 aria-label="Preview my calendar as a friend or group"
@@ -199,7 +200,7 @@ export function SettingsPanel() {
                   <optgroup label="Friends">
                     {friends.map((f) => (
                       <option key={f.uid} value={`friend:${f.uid}`}>
-                        {friendNames[f.uid]?.displayName ?? "…"}
+                        {firstName(friendNames[f.uid]?.displayName) || "…"}
                       </option>
                     ))}
                   </optgroup>

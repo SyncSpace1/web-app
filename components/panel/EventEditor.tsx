@@ -17,6 +17,7 @@ import { TimeInput } from "@/components/ui/TimeInput";
 import { CHECKBOX_HINTS, CHECKBOX_LABELS, CHECKBOXES, checkboxFields, checkboxOf } from "@/lib/completion";
 import type { Checkbox, Item, Occurrence, ShowAs } from "@/lib/types";
 import type { Scope } from "@/lib/firestore/items";
+import { firstName } from "@/lib/names";
 import { agentOn } from "@/lib/firestore/users";
 import { createAgentItem } from "@/lib/firestore/agent";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -57,7 +58,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const { user, profile } = useMe();
   const { eventTypes, groups, friends } = useData();
   const friendNames = useUsers(friends.map((f) => f.uid));
-  const { setDraft } = useCalendar();
+  const { setDraft, agentView } = useCalendar();
   const actions = useItemActions();
   const toast = useToast();
   const titleRef = useRef<HTMLInputElement>(null);
@@ -65,8 +66,15 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const seed = item;
   const isNew = !occ;
 
-  const initialStart = occ ? occ.start : draft!.start;
-  const initialEnd = occ ? occ.end : draft!.end;
+  /** Assigned to the AI: it goes on the assistant calendar, with only the fields that one has. */
+  const canAssign = isNew && agentOn(profile);
+  const agentType = eventTypes.find((t) => t.id === profile.agentCalendar?.defaultType)?.id ?? "";
+  const startsAssigned = canAssign && !!draft?.forAgent;
+  const [assigned, setAssigned] = useState(startsAssigned);
+  // The assistant's items have a time of day, so a whole day drawn for it starts at 9.
+  const drawnDay = startsAssigned && !!draft?.allDay;
+  const initialStart = occ ? occ.start : drawnDay ? nineOn(draft!.start) : draft!.start;
+  const initialEnd = occ ? occ.end : drawnDay ? new Date(initialStart.getTime() + 3600_000) : draft!.end;
   const unscheduledTask = !!item && !item.start;
   const local = localTimeZone();
   const initialTz = seed?.timeZone && !(seed.allDay ?? draft?.allDay) ? seed.timeZone : local;
@@ -76,7 +84,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const [title, setTitle] = useState(seed?.title ?? "");
   const [description, setDescription] = useState(seed?.description ?? "");
   const [location, setLocation] = useState(seed?.location ?? "");
-  const [allDay, setAllDay] = useState(seed?.allDay ?? draft?.allDay ?? false);
+  const [allDay, setAllDay] = useState(seed?.allDay ?? (!drawnDay && draft?.allDay) ?? false);
   const [onCalendar, setOnCalendar] = useState(!unscheduledTask && !(isNew && draft?.unscheduled));
   // Date fields hold the wall clock of `tz` (the zone the event happens in).
   const [tz, setTz] = useState(initialTz);
@@ -85,7 +93,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const [durationMin, setDurationMin] = useState(seed?.durationMin ?? 30);
   const [dueDate, setDueDate] = useState<Date | null>(seed?.dueDate ?? null);
   const [priority, setPriority] = useState(seed?.priority ?? 0);
-  const [typeId, setTypeId] = useState<string>(seed?.typeId ?? "");
+  const [typeId, setTypeId] = useState<string>(seed?.typeId ?? (startsAssigned ? agentType : ""));
   const [target, setTarget] = useState<string>(occ ? (occ.owner === "group" ? occ.ownerId : "me") : draft?.groupId ?? "me");
   const [rrule, setRrule] = useState<string | null>(occ ? occ.series.rrule ?? null : (seed?.rrule ?? null));
   const [reminder, setReminder] = useState<string>(seed?.reminders === undefined ? "default" : seed.reminders.length === 0 ? "none" : String(seed.reminders[0]));
@@ -103,23 +111,35 @@ export function EventEditor({ occ, draft, onDone }: Props) {
     titleRef.current?.focus();
   }, []);
 
-  /** Assigned to the AI: it goes on the assistant calendar, with only the fields that one has. */
-  const canAssign = isNew && agentOn(profile);
-  const [assigned, setAssigned] = useState(false);
   const forAgent = canAssign && assigned;
+  /** The chip flips between me and the assistant; flipping back restores what the assistant can't have. */
+  const mine = useRef<{ onCalendar: boolean; target: string; sharedWith: string[]; typeId: string; allDay: { start: Date; end: Date } | null } | null>(null);
   const assign = (on: boolean) => {
     setAssigned(on);
-    if (!on) return;
-    // It works at a time of day, on its own.
-    setOnCalendar(true);
-    setTarget("me");
-    setSharedWith([]);
-    if (allDay) makeTimed();
-    if (!typeId && eventTypes.some((t) => t.id === profile.agentCalendar?.defaultType)) setTypeId(profile.agentCalendar!.defaultType!);
+    if (on) {
+      mine.current = { onCalendar, target, sharedWith, typeId, allDay: allDay ? { start, end } : null };
+      // It works at a time of day, on its own.
+      setOnCalendar(true);
+      setTarget("me");
+      setSharedWith([]);
+      if (allDay) makeTimed();
+      if (!typeId) setTypeId(agentType);
+    } else if (mine.current) {
+      const was = mine.current;
+      setOnCalendar(was.onCalendar);
+      setTarget(was.target);
+      setSharedWith(was.sharedWith);
+      if (!was.typeId && typeId === agentType) setTypeId("");
+      if (was.allDay) {
+        setAllDay(true);
+        setStart(was.allDay.start);
+        setEnd(was.allDay.end);
+      }
+    }
   };
   /** All day → 9 to 10 on its first day. */
   const makeTimed = () => {
-    const s = new Date(startOfDay(start).getTime() + 9 * 3600_000);
+    const s = nineOn(start);
     setAllDay(false);
     setStart(s);
     setEnd(new Date(s.getTime() + 3600_000));
@@ -174,7 +194,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       const ok = await actions.guard(() => createAgentItem(user.uid, { title: title.trim(), start: from, end: to, typeId: typeId || null, brief: description.trim() }));
       setSaving(false);
       if (!ok) return;
-      toast("Assigned to your assistant", { body: "The robot button above the calendar shows its tasks." });
+      toast("Assigned to your assistant", agentView === "mine" ? { body: "The robot button above the calendar shows its tasks." } : undefined);
       return onDone();
     }
     const data: Partial<Item> = {
@@ -247,20 +267,16 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             aria-label="Title"
             required
           />
-          {canAssign && (
-            <div className="flex items-center gap-2.5">
-              <span className="text-sm font-bold">For</span>
-              <Segmented
-                value={forAgent ? "assistant" : "me"}
-                onChange={(v) => assign(v === "assistant")}
-                options={[
-                  { value: "me", label: "Me" },
-                  { value: "assistant", label: "Assistant", title: "Your AI assistant does it" },
-                ]}
-              />
-            </div>
-          )}
           <div className="flex flex-wrap gap-1.5">
+            {canAssign && (
+              <FormChip
+                icon={forAgent ? "bot" : "friends"}
+                on={forAgent}
+                label={forAgent ? "For assistant" : "For me"}
+                title={forAgent ? "Your AI assistant does it. Click to make it yours" : "Click to assign it to your AI assistant"}
+                onClick={() => assign(!forAgent)}
+              />
+            )}
             {scheduled ? (
               <FormChip icon="clock" on label={whenLabel(start, end, allDay)} onRemove={mustSchedule ? undefined : () => setOnCalendar(false)} removeLabel="Remove the time" />
             ) : (
@@ -484,7 +500,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             <div className="flex flex-wrap gap-1.5">
               {friends.map((f) => {
                 const on = sharedWith.includes(f.uid);
-                const name = friendNames[f.uid]?.displayName ?? "…";
+                const name = firstName(friendNames[f.uid]?.displayName) || "…";
                 return (
                   <button
                     key={f.uid}
@@ -564,6 +580,8 @@ function whenLabel(start: Date, end: Date, allDay: boolean) {
   if (allDay) return oneDay ? day(start) : `${day(start)} – ${day(last)}`;
   return `${day(start)}, ${fmtTime(start)} – ${oneDay ? "" : `${day(end)}, `}${fmtTime(end)}`;
 }
+
+const nineOn = (day: Date) => new Date(startOfDay(day).getTime() + 9 * 3600_000);
 
 function nextHalfHour() {
   const d = new Date();

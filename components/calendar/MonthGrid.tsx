@@ -14,7 +14,7 @@ import { Icon } from "@/components/ui/Icon";
 const MAX_CHIPS = 3;
 
 export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[]; anchor: Date; occurrences: Occurrence[]; onOpen: (o: Occurrence) => void }) {
-  const { setPanel, openDay, draft, heatGroupId, panel } = useCalendar();
+  const { setPanel, openDay, draft, heatGroupId, drawForAgent, panel } = useCalendar();
   const { drag, arm } = useDrag();
   const [sel, setSel] = useState<{ a: Date; b: Date } | null>(null);
   const today = new Date();
@@ -54,7 +54,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
       setSel((s) => {
         if (s) {
           const [a, b] = s.a <= s.b ? [s.a, s.b] : [s.b, s.a];
-          setTimeout(() => setPanel({ mode: "new", draft: { start: startOfDay(a), end: addDays(startOfDay(b), 1), allDay: true, groupId: heatGroupId } }), 0);
+          setTimeout(() => setPanel({ mode: "new", draft: { start: startOfDay(a), end: addDays(startOfDay(b), 1), allDay: true, groupId: heatGroupId, forAgent: drawForAgent } }), 0);
         }
         return null;
       });

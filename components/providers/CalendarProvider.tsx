@@ -23,6 +23,8 @@ export interface Draft {
   kind?: "event" | "task";
   /** A new to-do that isn't on the calendar yet: the times are only a suggestion. */
   unscheduled?: boolean;
+  /** Drawn while only the assistant's tasks show: the form starts assigned to it. */
+  forAgent?: boolean;
 }
 
 export type Panel =
@@ -74,6 +76,8 @@ interface CalendarState {
   cycleFriend: (uid: string, busyOnly: boolean) => void;
   /** Whose items the calendar draws while the assistant calendar is on. Starts on just mine. */
   agentView: AgentView;
+  /** Only the assistant's tasks show, so what I draw on the calendar is for it. */
+  drawForAgent: boolean;
   /** A tap on the assistant button: just mine, just the assistant's, both, and round again. */
   cycleAgent: () => void;
   searchOpen: boolean;
@@ -257,6 +261,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
       else selectFriend(on ? null : uid);
     },
     agentView,
+    drawForAgent: profile.agentCalendar?.enabled === true && agentView === "assistant" && !heatGroupId && !(friendOverlays.size && friendView === "only"),
     cycleAgent: () => {
       // A friend's calendar on its own would hide the change.
       if (friendOverlays.size && friendView === "only") selectFriend(null);

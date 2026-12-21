@@ -1,5 +1,6 @@
 "use client";
 // Search over my own events and to-dos (title, notes, location, type), like the phone's search.
+import { firstName } from "@/lib/names";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useData } from "@/components/providers/DataProvider";
@@ -149,7 +150,7 @@ export function SearchDialog() {
                   >
                     <Avatar name={people[f.uid]?.displayName ?? "?"} photoURL={people[f.uid]?.photoURL} uid={f.uid} size={32} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-extrabold">{people[f.uid]?.displayName}</span>
+                      <span className="block truncate text-sm font-extrabold">{firstName(people[f.uid]?.displayName)}</span>
                       <span className="block text-xs text-muted">Show their calendar</span>
                     </span>
                   </button>

@@ -55,7 +55,7 @@ const indexOf = (base: Date, d: Date) => Math.round((startOfDay(d).getTime() - b
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onOpen, loading }: Props) {
-  const { draft, setPanel, heatGroupId, openDay, panel } = useCalendar();
+  const { draft, setPanel, heatGroupId, drawForAgent, openDay, panel } = useCalendar();
   const { drag, refresh } = useDrag();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -225,7 +225,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
             range = { start: st, end: new Date(st.getTime() + 60 * 60_000) };
           }
           // Defer so we don't update another component during this state update.
-          setTimeout(() => setPanel({ mode: "new", draft: { start: range.start, end: range.end, allDay: false, groupId: heatGroupId } }), 0);
+          setTimeout(() => setPanel({ mode: "new", draft: { start: range.start, end: range.end, allDay: false, groupId: heatGroupId, forAgent: drawForAgent } }), 0);
         }
         return null;
       });
@@ -365,7 +365,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     style={colStyle(i)}
                     onClick={(e) => {
                       if (e.target !== e.currentTarget) return;
-                      setPanel({ mode: "new", draft: { start: startOfDay(d), end: addDays(startOfDay(d), 1), allDay: true, groupId: heatGroupId } });
+                      setPanel({ mode: "new", draft: { start: startOfDay(d), end: addDays(startOfDay(d), 1), allDay: true, groupId: heatGroupId, forAgent: drawForAgent } });
                     }}
                     className={`space-y-0.5 ${list.length > ALLDAY_MAX ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"} border-l border-line-soft p-0.5 transition ${target ? "bg-accent/20" : isDraft ? "bg-accent/15" : ""}`}
                   >
