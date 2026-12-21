@@ -20,6 +20,7 @@ import type { Scope } from "@/lib/firestore/items";
 import { firstName } from "@/lib/names";
 import { agentOn } from "@/lib/firestore/users";
 import { createAgentItem } from "@/lib/firestore/agent";
+import { moveToAgent } from "@/lib/firestore/items";
 import { useToast } from "@/components/providers/ToastProvider";
 
 const REMINDER_OPTIONS: { value: string; label: string }[] = [
@@ -67,7 +68,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const isNew = !occ;
 
   /** Assigned to the AI: it goes on the assistant calendar, with only the fields that one has. */
-  const canAssign = isNew && agentOn(profile);
+  const canAssign = agentOn(profile) && (!occ || (occ.owner === "me" && !occ.readOnly && !occ.series.rrule && !occ.item.completed));
   const agentType = eventTypes.find((t) => t.id === profile.agentCalendar?.defaultType)?.id ?? "";
   const startsAssigned = canAssign && !!draft?.forAgent;
   const [assigned, setAssigned] = useState(startsAssigned);
@@ -191,7 +192,10 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       from = first;
     }
     if (forAgent) {
-      const ok = await actions.guard(() => createAgentItem(user.uid, { title: title.trim(), start: from, end: to, typeId: typeId || null, brief: description.trim() }));
+      const place = location.trim();
+      const brief = [description.trim(), place && `Location: ${place}`].filter(Boolean).join("\n\n");
+      const work = { title: title.trim(), start: from, end: to, typeId: typeId || null, brief };
+      const ok = await actions.guard(() => (occ ? moveToAgent(user.uid, occ.series, work) : createAgentItem(user.uid, work)));
       setSaving(false);
       if (!ok) return;
       toast("Assigned to your assistant", agentView === "mine" ? { body: "The robot button above the calendar shows its tasks." } : undefined);
@@ -299,7 +303,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             )}
           </div>
           <p className="text-[11px] text-muted" aria-live="polite">
-            {forAgent ? "Goes on your assistant's calendar. It picks the work up from the start time." : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
+            {forAgent ? (isNew ? "Goes on your assistant's calendar. It picks the work up from the start time." : "Saving moves it to your assistant's calendar. Its reminder, priority and due date don't go with it.") : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
           </p>
         </Group>
 
@@ -563,7 +567,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
           Cancel
         </Button>
         <Button type="submit" className="flex-1" loading={saving} disabled={!title.trim() || invalid} title="Save (Ctrl+Enter)">
-          {isNew ? "Create" : "Save changes"}
+          {isNew ? "Create" : forAgent ? "Move to assistant" : "Save changes"}
         </Button>
       </div>
     </form>

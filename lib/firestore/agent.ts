@@ -66,10 +66,10 @@ export interface NewAgentItem {
   brief: string;
 }
 
-/** Work I hand to the assistant from the new item form. The same doc agent_create_event writes. */
-export async function createAgentItem(uid: string, input: NewAgentItem): Promise<void> {
+/** Work I hand to the assistant from the item form. The same doc agent_create_event writes. */
+export function newAgentDoc(uid: string, input: NewAgentItem): DocumentData {
   const color = typeColor(input.typeId);
-  await addDoc(agentCol(uid), {
+  return {
     kind: "task",
     title: input.title,
     start: Timestamp.fromDate(input.start),
@@ -88,7 +88,11 @@ export async function createAgentItem(uid: string, input: NewAgentItem): Promise
     createdVia: "app",
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
+  };
+}
+
+export async function createAgentItem(uid: string, input: NewAgentItem): Promise<void> {
+  await addDoc(agentCol(uid), newAgentDoc(uid, input));
 }
 
 export interface AgentPatch {
