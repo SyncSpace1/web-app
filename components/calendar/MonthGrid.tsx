@@ -9,11 +9,12 @@ import { dropRange } from "./dropMath";
 import { AllDayChip, doneLook, OthersFaces, TaskDot, textColorFor } from "./TimeGrid";
 
 import { PriorityBadge } from "@/components/ui/Priority";
+import { Icon } from "@/components/ui/Icon";
 
 const MAX_CHIPS = 3;
 
 export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[]; anchor: Date; occurrences: Occurrence[]; onOpen: (o: Occurrence) => void }) {
-  const { setPanel, openDay, draft, heatGroupId, panel } = useCalendar();
+  const { setPanel, openDay, draft, heatGroupId, drawForAgent, panel } = useCalendar();
   const { drag, arm } = useDrag();
   const [sel, setSel] = useState<{ a: Date; b: Date } | null>(null);
   const today = new Date();
@@ -53,7 +54,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
       setSel((s) => {
         if (s) {
           const [a, b] = s.a <= s.b ? [s.a, s.b] : [s.b, s.a];
-          setTimeout(() => setPanel({ mode: "new", draft: { start: startOfDay(a), end: addDays(startOfDay(b), 1), allDay: true, groupId: heatGroupId } }), 0);
+          setTimeout(() => setPanel({ mode: "new", draft: { start: startOfDay(a), end: addDays(startOfDay(b), 1), allDay: true, groupId: heatGroupId, forAgent: drawForAgent } }), 0);
         }
         return null;
       });
@@ -121,6 +122,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                     {canTick(o) && <TaskDot occ={o} />}
                     <span className="h-2 w-2 shrink-0 rounded-full" style={o.free ? { boxShadow: `inset 0 0 0 1.5px ${o.color}` } : { background: o.color }} title={o.free ? "Free" : undefined} />
                     <span className="shrink-0 font-semibold text-muted">{fmtTime(o.start)}</span>
+                    {o.owner === "agent" && <Icon name="bot" size={11} className="shrink-0 text-muted" />}
                     <span className="truncate font-bold">{o.item.title}</span>
                     <PriorityBadge priority={o.item.priority} size={9} />
                     <OthersFaces occ={o} size={13} />

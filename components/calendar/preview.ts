@@ -8,7 +8,8 @@ export function previewOccurrences(all: Occurrence[], level: Visibility): Occurr
   if (level === "none") return [];
   const out: Occurrence[] = [];
   for (const o of all) {
-    if (o.owner === "friend") continue;
+    // Nobody else ever sees the assistant calendar.
+    if (o.owner === "friend" || o.owner === "agent") continue;
     if (o.item.kind === "task" && o.item.completed) continue;
     // At the busy level, everything is a plain "Busy" block, and only if it counts as busy.
     if (level === "busy") {

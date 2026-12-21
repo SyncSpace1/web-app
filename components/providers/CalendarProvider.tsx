@@ -23,6 +23,8 @@ export interface Draft {
   kind?: "event" | "task";
   /** A new to-do that isn't on the calendar yet: the times are only a suggestion. */
   unscheduled?: boolean;
+  /** Drawn while only the assistant's tasks show: the form starts assigned to it. */
+  forAgent?: boolean;
 }
 
 export type Panel =
@@ -72,6 +74,12 @@ interface CalendarState {
    * alone, so that step is skipped.
    */
   cycleFriend: (uid: string, busyOnly: boolean) => void;
+  /** Whose items the calendar draws while the assistant calendar is on. Starts on just mine. */
+  agentView: AgentView;
+  /** Only the assistant's tasks show, so what I draw on the calendar is for it. */
+  drawForAgent: boolean;
+  /** A tap on the assistant button: just mine, just the assistant's, both, and round again. */
+  cycleAgent: () => void;
   searchOpen: boolean;
   setSearchOpen: (v: boolean) => void;
   /** "Preview as…" (SPEC §3.1): show my calendar as this friend or group sees it. */
@@ -85,6 +93,9 @@ interface CalendarState {
 }
 
 export type FriendView = "only" | "both";
+
+export type AgentView = "mine" | "assistant" | "both";
+const NEXT_AGENT_VIEW: Record<AgentView, AgentView> = { mine: "assistant", assistant: "both", both: "mine" };
 
 export interface PreviewTarget {
   kind: "friend" | "group";
@@ -127,6 +138,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
   const [excludedMembers, setExcluded] = useState<Set<string>>(new Set());
   const [friendOverlays, setFriendOverlays] = useState<Set<string>>(new Set());
   const [friendView, setFriendView] = useState<FriendView>("only");
+  const [agentView, setAgentView] = useState<AgentView>("mine");
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
@@ -247,6 +259,13 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
       setPanelState((p) => (p.mode === "details" && p.occ.owner === "friend" ? { mode: "tasks" } : p));
       if (on && friendView === "only" && !busyOnly) setFriendView("both");
       else selectFriend(on ? null : uid);
+    },
+    agentView,
+    drawForAgent: profile.agentCalendar?.enabled === true && agentView === "assistant" && !heatGroupId && !(friendOverlays.size && friendView === "only"),
+    cycleAgent: () => {
+      // A friend's calendar on its own would hide the change.
+      if (friendOverlays.size && friendView === "only") selectFriend(null);
+      setAgentView((v) => NEXT_AGENT_VIEW[v]);
     },
     friendOverlays,
     toggleFriendOverlay: (uid) => {

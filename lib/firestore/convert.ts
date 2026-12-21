@@ -1,5 +1,5 @@
 import { deleteField, Timestamp, type DocumentData } from "firebase/firestore";
-import type { Item, ItemException, Visibility } from "../types";
+import { AGENT_STATUSES, type AgentInfo, type AgentStatus, type Item, type ItemException, type Visibility } from "../types";
 import { localTimeZone } from "../dates";
 
 /** Accepts Timestamp, Date, ISO string or epoch millis (legacy docs) and returns a Date. */
@@ -43,6 +43,8 @@ export function itemFromDoc(id: string, d: DocumentData): Item {
     priority: typeof d.priority === "number" ? d.priority : 0,
     completed: !!d.completed,
     completedAt: toDate(d.completedAt),
+    completedBy: d.completedBy === "assistant" ? "assistant" : d.completedBy === "me" ? "me" : undefined,
+    agent: agentFromDoc(d),
     typeId: (d.eventType as string) || null,
     color: typeof d.color === "string" ? d.color : undefined,
     rrule: (d.recurrence as string) || null,
@@ -87,6 +89,11 @@ export function itemToDoc(item: Partial<Item>, mode: "create" | "update" = "upda
   if ("dueDate" in item) out.dueDate = ts(item.dueDate ?? null);
   put("priority", item.priority);
   put("completed", item.completed);
+  // Ticking in an app records it as mine: an update that sets `completed` clears "assistant".
+  if ("completedBy" in item || ("completed" in item && mode === "update")) {
+    if (item.completedBy === "assistant") out.completedBy = "assistant";
+    else if (mode === "update") out.completedBy = deleteField();
+  }
   if ("completedAt" in item) out.completedAt = ts(item.completedAt ?? null);
   if ("typeId" in item) {
     out.eventType = item.typeId ?? null;
@@ -139,6 +146,25 @@ export function exceptionFromDoc(key: string, d: DocumentData): ItemException {
     description: d.description ?? undefined,
     location: d.location ?? undefined,
     completed: typeof d.completed === "boolean" ? d.completed : undefined,
+    completedBy: d.completedBy === "assistant" ? "assistant" : undefined,
     priority: typeof d.priority === "number" ? d.priority : undefined,
+  };
+}
+
+const AGENT_STATUS_SET = new Set<string>(AGENT_STATUSES);
+
+/** The assistant's fields of a users/{uid}/agentEvents doc; undefined on any other doc. */
+export function agentFromDoc(d: DocumentData): AgentInfo | undefined {
+  if (typeof d.status !== "string" || !AGENT_STATUS_SET.has(d.status)) return undefined;
+  const notes = Array.isArray(d.notes)
+    ? (d.notes as DocumentData[])
+        .map((n) => ({ at: toDate(n?.at), text: typeof n?.text === "string" ? n.text : "" }))
+        .filter((n): n is { at: Date; text: string } => !!n.at && !!n.text)
+    : [];
+  return {
+    status: d.status as AgentStatus,
+    brief: typeof d.brief === "string" ? d.brief : "",
+    notes,
+    summary: typeof d.summary === "string" && d.summary ? d.summary : undefined,
   };
 }

@@ -1,4 +1,5 @@
 "use client";
+import { firstName } from "@/lib/names";
 import { useMemo, useState } from "react";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useData } from "@/components/providers/DataProvider";
@@ -215,7 +216,7 @@ export function GroupPanel({ gid }: { gid: string }) {
                   onClick={() => sendInvite({ uid: f.uid, email: people[f.uid]?.email }, people[f.uid]?.displayName ?? "friend")}
                   className="flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs font-bold ring-1 ring-line hover:ring-accent"
                 >
-                  <Avatar name={people[f.uid]?.displayName ?? "?"} photoURL={people[f.uid]?.photoURL} uid={f.uid} size={20} />+ {people[f.uid]?.displayName ?? "…"}
+                  <Avatar name={people[f.uid]?.displayName ?? "?"} photoURL={people[f.uid]?.photoURL} uid={f.uid} size={20} />+ {firstName(people[f.uid]?.displayName) || "…"}
                 </button>
               ))}
             </div>

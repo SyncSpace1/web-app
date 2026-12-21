@@ -11,6 +11,7 @@ import { ColorPicker } from "@/components/ui/ColorPicker";
 import { SHARED_COLOR } from "@/components/calendar/useOccurrences";
 import { updateProfile } from "@/lib/firestore/users";
 import { TYPE_PALETTE } from "@/lib/firestore/eventTypes";
+import { firstName } from "@/lib/names";
 import { focusQuick } from "@/lib/quick";
 import { Avatar, Button, Empty, PanelHeader, Section, Toggle, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
@@ -148,7 +149,7 @@ export function FriendsPanel() {
                     <div className="flex items-center gap-2">
                       <Avatar name={p?.displayName ?? "…"} photoURL={p?.photoURL} uid={f.uid} />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-bold">{p?.displayName ?? "…"}</div>
+                        <div className="truncate text-sm font-bold" title={p?.displayName}>{firstName(p?.displayName) || "…"}</div>
                         <div className="truncate text-xs text-muted">{p?.email}</div>
                       </div>
                       <label className="flex items-center gap-1.5 text-xs font-bold text-muted" title="Show their calendar on yours">

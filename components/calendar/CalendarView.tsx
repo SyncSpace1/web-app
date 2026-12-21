@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { DayStepper } from "./DayStepper";
-import { useCalendar, viewLabel, VIEWS, type View } from "@/components/providers/CalendarProvider";
+import { firstName } from "@/lib/names";
+import { useCalendar, viewLabel, VIEWS, type AgentView, type View } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { addDays, fmtDate } from "@/lib/dates";
 import { useOccurrences } from "./useOccurrences";
@@ -44,6 +45,13 @@ function useFriendLevels(uids: string, me: string): Record<string, Visibility> {
   return levels;
 }
 
+/** The assistant button, by what the calendar shows now. Filled = only the assistant's, tinted = both. */
+const AGENT_VIEW_TEXT: Record<AgentView, string> = {
+  mine: "Showing your calendar. Show only your assistant's tasks",
+  assistant: "Showing only your assistant's tasks. Show yours and your assistant's",
+  both: "Showing yours and your assistant's. Show only your calendar",
+};
+
 export function CalendarView() {
   const cal = useCalendar();
   const { groupMap, friends, groups, groupLevels } = useData();
@@ -58,7 +66,7 @@ export function CalendarView() {
       : levelForViewer(user.uid, preview.id, { defaultLevel: profile.defaultVisibility, friends, groups, groupLevels });
   const overlayIds = useMemo(() => friends.map((f) => f.uid).filter((u) => friendOverlays.has(u)), [friends, friendOverlays]);
   const win = useLoadWindow(view, range.start, range.end);
-  const { occurrences, loading } = useOccurrences(win.start, win.end, { friends: overlayIds, notifyGroupChanges: true });
+  const { occurrences, loading } = useOccurrences(win.start, win.end, { friends: overlayIds, notifyGroupChanges: true, agent: true });
 
   const group = heatGroupId ? groupMap.get(heatGroupId) ?? null : null;
   const heatGroup = group;
@@ -71,7 +79,7 @@ export function CalendarView() {
   const busy = useMemberBusy(heatPeople, win.start, win.end);
   const friendBusy = friendId ? busy[friendId] : undefined;
   const friendNames = useUsers(friends.map((f) => f.uid));
-  const friendName = (friendId && friendNames[friendId]?.displayName) || "Your friend";
+  const friendName = (friendId && firstName(friendNames[friendId]?.displayName)) || "Your friend";
   // Events the two of us share are on their calendar too; their published copy may leave them out.
   const together = useMemo(() => (friendId ? occurrences.filter((o) => o.owner === "shared" && o.participants?.includes(friendId)) : []), [occurrences, friendId]);
   const names = useUsers(heatGroup?.memberIds ?? []);
@@ -95,18 +103,22 @@ export function CalendarView() {
   }, [heatGroup, busy, excludedMembers, names, view, friendId, friendView, friendBusy, friendName, together]);
 
   const open = (occ: Occurrence) => cal.setPanel({ mode: "details", occ });
+  const agentOn = profile.agentCalendar?.enabled === true;
+  const agentView = agentOn ? cal.agentView : "mine";
 
   // In group mode, show the group's events plus mine; hide other groups' events to reduce noise.
   const shown = useMemo(() => {
     if (previewLevel) return previewOccurrences(occurrences, previewLevel);
-    if (group) return occurrences.filter((o) => o.owner !== "group" || o.ownerId === group.id);
-    if (!friendId) return occurrences;
+    // Mine, the assistant's, or both. Friends' events follow the friend buttons, not this one.
+    const picked = agentView === "both" ? occurrences : occurrences.filter((o) => o.owner === "friend" || (o.owner === "agent") === (agentView === "assistant"));
+    if (group) return picked.filter((o) => o.owner !== "group" || o.ownerId === group.id);
+    if (!friendId) return picked;
     const same = (a: Occurrence, b: Occurrence) => a.item.title === b.item.title && +a.start === +b.start && +a.end === +b.end;
     // With mine, only their free time shows: two calendars of tiles at once is too much to read.
-    if (friendView === "both") return occurrences.filter((o) => o.owner !== "friend");
+    if (friendView === "both") return picked.filter((o) => o.owner !== "friend");
     const theirs = occurrences.filter((o) => o.owner === "friend" && !together.some((t) => same(t, o))).map((o) => ({ ...o, alone: true }));
     return [...theirs, ...together].sort((a, b) => a.start.getTime() - b.start.getTime() || b.end.getTime() - a.end.getTime());
-  }, [occurrences, group, previewLevel, friendId, friendView, together]);
+  }, [occurrences, agentView, group, previewLevel, friendId, friendView, together]);
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col" aria-label="Calendar">
@@ -141,8 +153,23 @@ export function CalendarView() {
         </IconButton>
       </header>
       {/* Friends and Groups: pick a friend to see their calendar alone, again for yours with their free time, again to go back; or a group for its heatmap, as on the phone. */}
-      {!preview && (friends.length > 0 || groups.length > 0) && (
+      {!preview && (friends.length > 0 || groups.length > 0 || agentOn) && (
         <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-appbar px-3 pb-2.5 text-on-appbar" role="toolbar" aria-label="Friends and groups">
+          {agentOn && (
+            <>
+              <button
+                aria-label={AGENT_VIEW_TEXT[agentView]}
+                title={AGENT_VIEW_TEXT[agentView]}
+                onClick={cal.cycleAgent}
+                className={`flex h-8 w-9 shrink-0 items-center justify-center rounded-[8px] border transition ${
+                  agentView === "assistant" ? "border-accent bg-accent text-on-accent" : agentView === "both" ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"
+                }`}
+              >
+                <Icon name="bot" size={18} />
+              </button>
+              {(friends.length > 0 || groups.length > 0) && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-current/30" />}
+            </>
+          )}
           {friends.length > 0 && <span className="shrink-0 text-sm font-bold">Friends</span>}
           {friends.map((f) => {
             const mode = friendId === f.uid ? friendView : null;
@@ -157,7 +184,7 @@ export function CalendarView() {
                 }`}
               >
                 <Avatar name={friendNames[f.uid]?.displayName ?? "?"} photoURL={friendNames[f.uid]?.photoURL} size={18} />
-                {friendNames[f.uid]?.displayName ?? "…"}
+                {firstName(friendNames[f.uid]?.displayName) || "…"}
                 {mode === "both" && <Icon name="heat" size={13} />}
               </button>
             );

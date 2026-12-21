@@ -2,6 +2,7 @@
 // app reads and writes (see lib/firestore/*, which translate both ways):
 //   users/{uid}/events/{id}         eventType (= type name), color, recurrence, overrides, reminderMin
 //   users/{uid}/eventTypes/{name}   doc id = name
+//   users/{uid}/agentEvents/{id}    the assistant calendar: an event doc + status, brief, notes, summary
 //   groups/{gid}                    members, admins, createdBy, invitedEmails
 //   users/{uid}/friendRequests/{incoming|outgoing}/requests/{otherUid}
 // Any change here must also be made in the Dart code in flutter_app/.
@@ -56,6 +57,40 @@ export interface UserProfile {
   timeFormat?: TimeFormat;
   /** The checkbox new items with a time start with, unless their type says otherwise. Unset = "auto". */
   defaultCheckbox?: Checkbox;
+  /** The assistant (AI agent) calendar. Unset = off. */
+  agentCalendar?: AgentCalendarSettings;
+}
+
+/** users/{uid}.agentCalendar */
+export interface AgentCalendarSettings {
+  /** The whole feature, MCP tools included. */
+  enabled: boolean;
+  /** Event type used when the assistant doesn't pick one. */
+  defaultType?: string;
+}
+
+/** Who ticked an item: through the MCP server ("assistant") or in an app ("me", also when unset). */
+export type CompletedBy = "me" | "assistant";
+
+export type AgentStatus = "planned" | "in_progress" | "done" | "blocked" | "cancelled";
+export const AGENT_STATUSES: AgentStatus[] = ["planned", "in_progress", "done", "blocked", "cancelled"];
+export const AGENT_STATUS_LABELS: Record<AgentStatus, string> = {
+  planned: "Planned",
+  in_progress: "In progress",
+  done: "Done",
+  blocked: "Blocked",
+  cancelled: "Cancelled",
+};
+
+/**
+ * The assistant's own part of an item in users/{uid}/agentEvents/{id}: a note it leaves for its
+ * future self. Stored as top-level fields `status`, `brief`, `notes` and `summary`.
+ */
+export interface AgentInfo {
+  status: AgentStatus;
+  brief: string;
+  notes: { at: Date; text: string }[];
+  summary?: string;
 }
 
 /** users/{uid}/eventTypes/{name}: the doc id is the type's name. */
@@ -98,6 +133,10 @@ export interface Item {
   priority?: number; // 0 none, 1 low, 2 medium, 3 high
   completed: boolean;
   completedAt?: Date | null;
+  /** Who ticked it. Unset = me. */
+  completedBy?: CompletedBy;
+  /** Set on items of the assistant calendar (users/{uid}/agentEvents). */
+  agent?: AgentInfo;
   /** No checkbox on it. Only means something for kind "event". */
   noCheckbox?: boolean;
   /** One day of a repeating item, unticked by hand: it stays open although its end has passed. Not stored. */
@@ -137,6 +176,7 @@ export interface ItemException {
   description?: string;
   location?: string;
   completed?: boolean;
+  completedBy?: CompletedBy;
   priority?: number;
 }
 
@@ -208,6 +248,10 @@ export interface SharedEvent {
   color?: string;
   description?: string;
   location?: string;
+  /** Events shared between friends: the sharedEvents doc it came from. */
+  sharedId?: string;
+  /** Events shared between friends: sharedMark(sharedId, uid) for each person in it. */
+  with?: string[];
 }
 
 /** One rendered instance of an item on the calendar. */
@@ -223,7 +267,8 @@ export interface Occurrence {
   /** Start of this occurrence before any per-occurrence move. */
   originalStart?: Date;
   /** "shared" = an event shared between friends; everyone in it can edit. */
-  owner: "me" | "group" | "friend" | "shared";
+  /** "agent" = the assistant calendar (users/{uid}/agentEvents). */
+  owner: "me" | "group" | "friend" | "shared" | "agent";
   ownerId: string; // uid or gid
   color: string;
   readOnly: boolean;

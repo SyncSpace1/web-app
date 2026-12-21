@@ -18,6 +18,9 @@ const DESC_MAX = 2000; // keeps a month's _full copy well under Firestore's 1 Mi
 
 export const sharedDocId = (month: string, level: SharedLevel) => `${month}_${level}`;
 
+export { sharedMark, withoutStaleShared } from "../sharedMark";
+import { sharedMark } from "../sharedMark";
+
 function monthRange(key: string): [Date, Date] {
   const [y, m] = key.split("-").map(Number);
   return [new Date(y, m - 1, 1), new Date(y, m, 1)];
@@ -58,8 +61,9 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
 
   const blocks: BusyBlock[] = [];
   const events: SharedEvent[] = [];
-  const add = (inst: Instance, busy: boolean, color?: string) => {
+  const add = (inst: Instance, busy: boolean, color?: string, friendShared = false) => {
     if (busy) blocks.push({ s: inst.start, e: inst.end });
+    const id = inst.series.id;
     events.push({
       s: inst.start,
       e: inst.end,
@@ -69,6 +73,7 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
       color,
       description: inst.item.description?.slice(0, DESC_MAX),
       location: inst.item.location,
+      ...(friendShared ? { sharedId: id, with: (inst.series.participants ?? []).map((p) => sharedMark(id, p)) } : {}),
     });
   };
   for (const inst of expandItems(mine.items, mine.exceptions, start, end)) {
@@ -82,10 +87,11 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
   });
 
   // Events shared between friends count for everyone in them.
-  for (const inst of expandItems(sharedAll.items, sharedAll.exceptions, start, end)) add(inst, inst.item.showAs !== "free");
+  for (const inst of expandItems(sharedAll.items, sharedAll.exceptions, start, end)) add(inst, inst.item.showAs !== "free", undefined, true);
 
   const ts = (d: Date) => Timestamp.fromDate(d);
-  const titles = events.map((e) => ({ s: ts(e.s), e: ts(e.e), title: e.title, allDay: e.allDay, free: e.free, ...(e.color ? { color: e.color } : {}) }));
+  const link = (e: SharedEvent) => (e.sharedId ? { sharedId: e.sharedId, with: e.with ?? [] } : {});
+  const titles = events.map((e) => ({ s: ts(e.s), e: ts(e.e), title: e.title, allDay: e.allDay, free: e.free, ...(e.color ? { color: e.color } : {}), ...link(e) }));
   const full = events.map((e) => ({
     s: ts(e.s),
     e: ts(e.e),
@@ -93,6 +99,7 @@ export async function rebuildSharedMonth(uid: string, key: string): Promise<void
     allDay: e.allDay,
     free: e.free,
     ...(e.color ? { color: e.color } : {}),
+    ...link(e),
     ...(e.description ? { description: e.description } : {}),
     ...(e.location ? { location: e.location } : {}),
   }));
@@ -185,6 +192,8 @@ export function subscribeSharedEvents(uid: string, level: "titles" | "full", mon
               color: e.color ? normalizeColor(e.color) : undefined,
               description: (e.description as string) ?? undefined,
               location: (e.location as string) ?? undefined,
+              sharedId: typeof e.sharedId === "string" ? e.sharedId : undefined,
+              with: Array.isArray(e.with) ? (e.with as unknown[]).filter((x): x is string => typeof x === "string") : undefined,
             }))
             .filter((e) => e.s && e.e),
         );
@@ -198,4 +207,54 @@ export function subscribeSharedEvents(uid: string, level: "titles" | "full", mon
     ),
   );
   return () => unsubs.forEach((u) => u());
+}
+
+/**
+ * Rebuilds my copies when an event shared between friends that I'm in is added, changed or
+ * deleted, whoever did it: my copy lists those events too, and only my own apps can write it.
+ * Months covered by the old and the new times are both rebuilt; a repeating event rebuilds the
+ * months the copies keep (last month through a year ahead).
+ */
+export function watchSharedForRebuild(uid: string): Unsubscribe {
+  const known = new Map<string, string[]>();
+  let first = true;
+  const monthsOf = (data: Record<string, unknown>): string[] => {
+    const now = new Date();
+    const s = toDate(data.start);
+    if (data.recurrence || data.rrule || !s) {
+      return Array.from({ length: 14 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() + i - 1, 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      });
+    }
+    const e = toDate(data.end) ?? s;
+    const out: string[] = [];
+    for (let d = new Date(s.getFullYear(), s.getMonth(), 1); d <= e; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    }
+    return out;
+  };
+  return onSnapshot(
+    query(collection(db(), "sharedEvents"), where("participants", "array-contains", uid)),
+    (snap) => {
+      const months = new Set<string>();
+      for (const ch of snap.docChanges()) {
+        const before = known.get(ch.doc.id) ?? [];
+        if (ch.type === "removed") {
+          known.delete(ch.doc.id);
+          before.forEach((m) => months.add(m));
+          monthsOf(ch.doc.data()).forEach((m) => months.add(m));
+          continue;
+        }
+        const now = monthsOf(ch.doc.data());
+        known.set(ch.doc.id, now);
+        if (first) continue;
+        before.forEach((m) => months.add(m));
+        now.forEach((m) => months.add(m));
+      }
+      first = false;
+      if (months.size) scheduleSharedRebuild(uid, [...months]);
+    },
+    (e) => console.warn("[SyncSpace] shared events watch failed", e),
+  );
 }

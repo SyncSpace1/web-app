@@ -4,6 +4,7 @@ import { useDrag } from "@/components/providers/DragProvider";
 import { TaskPanel } from "@/components/panel/TaskPanel";
 import { EventEditor } from "@/components/panel/EventEditor";
 import { EventDetails } from "@/components/panel/EventDetails";
+import { AgentDetails } from "@/components/panel/AgentDetails";
 import { FriendsPanel } from "@/components/panel/FriendsPanel";
 import { GroupsPanel } from "@/components/panel/GroupsPanel";
 import { GroupPanel } from "@/components/panel/GroupPanel";
@@ -27,10 +28,15 @@ export function ContextPanel() {
       body = <TaskPanel />;
       break;
     case "new":
-      body = <EventEditor key={`${panel.draft.start.getTime()}-${panel.draft.allDay}-${panel.draft.kind ?? "event"}`} occ={null} draft={panel.draft} onDone={() => setPanel({ mode: "tasks" })} />;
+      body = <EventEditor key={`${panel.draft.start.getTime()}-${panel.draft.allDay}-${panel.draft.kind ?? "event"}-${!!panel.draft.forAgent}`} occ={null} draft={panel.draft} onDone={() => setPanel({ mode: "tasks" })} />;
       break;
     case "details":
-      body = <EventDetails key={`${panel.occ.key}-${panel.editing}`} occ={panel.occ} editing={panel.editing} />;
+      body =
+        panel.occ.owner === "agent" ? (
+          <AgentDetails key={panel.occ.key} occ={panel.occ} />
+        ) : (
+          <EventDetails key={`${panel.occ.key}-${panel.editing}`} occ={panel.occ} editing={panel.editing} />
+        );
       break;
     case "habits":
       body = <HabitsPanel />;

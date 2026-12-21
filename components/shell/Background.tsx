@@ -7,7 +7,7 @@ import { useData } from "@/components/providers/DataProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useOccurrences } from "@/components/calendar/useOccurrences";
-import { scheduleSharedRebuild } from "@/lib/firestore/shared";
+import { scheduleSharedRebuild, watchSharedForRebuild } from "@/lib/firestore/shared";
 import { syncAccess } from "@/lib/firestore/sharing";
 import { addMonths, fmtTime, monthKey } from "@/lib/dates";
 import { useOpenLink } from "./OpenLink";
@@ -121,6 +121,9 @@ export function Background() {
     const now = new Date();
     scheduleSharedRebuild(user.uid, [monthKey(now), monthKey(addMonths(now, 1)), monthKey(addMonths(now, 2))]);
   }, [user.uid]);
+
+  // A friend added, moved or deleted an event I'm in: my copy lists it too, so rebuild it.
+  useEffect(() => watchSharedForRebuild(user.uid), [user.uid]);
 
   // "Counts as busy" changed on an event type: every busy copy in reach may change.
   const busySig = eventTypes.map((t) => `${t.id}:${t.countsAsBusy ? 1 : 0}`).sort().join(",");

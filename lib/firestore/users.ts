@@ -15,7 +15,7 @@ import {
 } from "firebase/firestore";
 import type { User } from "firebase/auth";
 import { db } from "../firebase";
-import { DEFAULT_NOTIFICATION_PREFS, type UserProfile } from "../types";
+import { DEFAULT_NOTIFICATION_PREFS, type AgentCalendarSettings, type UserProfile } from "../types";
 import { asCheckbox } from "../completion";
 import { asVisibility, toDate } from "./convert";
 
@@ -37,8 +37,29 @@ export function profileFromDoc(uid: string, d: Record<string, unknown> | undefin
     defaultCheckbox: asCheckbox(data.defaultCheckbox),
     calendarDays: typeof data.calendarDays === "number" ? data.calendarDays : undefined,
     friendColors: data.friendColors && typeof data.friendColors === "object" ? (data.friendColors as Record<string, string>) : undefined,
+    agentCalendar: agentSettingsFrom(data.agentCalendar),
   };
 }
+
+/** users/{uid}.agentCalendar, read leniently; unset or malformed = off. */
+export function agentSettingsFrom(v: unknown): AgentCalendarSettings | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  return {
+    enabled: o.enabled === true,
+    defaultType: typeof o.defaultType === "string" && o.defaultType ? o.defaultType : undefined,
+  };
+}
+
+/** Saves users/{uid}.agentCalendar whole (Firestore takes no undefined inside a map). */
+export async function setAgentSettings(uid: string, settings: AgentCalendarSettings): Promise<void> {
+  const data: Record<string, unknown> = { enabled: settings.enabled };
+  if (settings.defaultType) data.defaultType = settings.defaultType;
+  await updateDoc(doc(db(), "users", uid), { agentCalendar: data });
+}
+
+/** The assistant calendar is switched on. */
+export const agentOn = (p: Pick<UserProfile, "agentCalendar">): boolean => p.agentCalendar?.enabled === true;
 
 /**
  * Creates the user doc on first sign-in, and back-fills the fields the new model

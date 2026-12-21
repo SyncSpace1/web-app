@@ -42,9 +42,11 @@ export function layoutDay(occs: Occurrence[], dayStart: Date): Placed[] {
       flush();
       clusterEnd = -1;
     }
-    const used = new Set(cluster.filter((c) => c.e > it.s).map((c) => c.col));
-    let col = 0;
-    while (used.has(col)) col++;
+    // One step in from the deepest card still running when this one starts, so every card in a
+    // chain of overlaps stacks on the one before it (5–6, 5:30–8, 6–9 step 0, 1, 2). Reusing the
+    // lowest free column instead would drop 6–9 back to the edge, under 5:30–8.
+    const running = cluster.filter((c) => c.e > it.s);
+    const col = running.length ? Math.max(...running.map((c) => c.col)) + 1 : 0;
     cluster.push({ ...it, col });
     clusterEnd = Math.max(clusterEnd, it.e);
   }

@@ -12,7 +12,7 @@ import { dropRange } from "./dropMath";
 import { canTick, isDone } from "@/lib/completion";
 import { layoutDay } from "./layout";
 import { usePeek } from "./Peek";
-import { heatSlotsFor, HEAT_SLOT_MIN, type MemberBusy } from "./useHeatmap";
+import { heatSegmentsFor, type MemberBusy } from "./useHeatmap";
 import { Icon } from "@/components/ui/Icon";
 import { PriorityBadge } from "@/components/ui/Priority";
 import { SharedFaces } from "@/components/ui/ui";
@@ -55,7 +55,7 @@ const indexOf = (base: Date, d: Date) => Math.round((startOfDay(d).getTime() - b
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onOpen, loading }: Props) {
-  const { draft, setPanel, heatGroupId, openDay, panel } = useCalendar();
+  const { draft, setPanel, heatGroupId, drawForAgent, openDay, panel } = useCalendar();
   const { drag, refresh } = useDrag();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -225,7 +225,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
             range = { start: st, end: new Date(st.getTime() + 60 * 60_000) };
           }
           // Defer so we don't update another component during this state update.
-          setTimeout(() => setPanel({ mode: "new", draft: { start: range.start, end: range.end, allDay: false, groupId: heatGroupId } }), 0);
+          setTimeout(() => setPanel({ mode: "new", draft: { start: range.start, end: range.end, allDay: false, groupId: heatGroupId, forAgent: drawForAgent } }), 0);
         }
         return null;
       });
@@ -365,7 +365,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     style={colStyle(i)}
                     onClick={(e) => {
                       if (e.target !== e.currentTarget) return;
-                      setPanel({ mode: "new", draft: { start: startOfDay(d), end: addDays(startOfDay(d), 1), allDay: true, groupId: heatGroupId } });
+                      setPanel({ mode: "new", draft: { start: startOfDay(d), end: addDays(startOfDay(d), 1), allDay: true, groupId: heatGroupId, forAgent: drawForAgent } });
                     }}
                     className={`space-y-0.5 ${list.length > ALLDAY_MAX ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"} border-l border-line-soft p-0.5 transition ${target ? "bg-accent/20" : isDraft ? "bg-accent/15" : ""}`}
                   >
@@ -494,7 +494,7 @@ function PreviewBlock({ day, start, end }: { day: Date; start: Date; end: Date }
 }
 
 const HeatColumn = memo(function HeatColumn({ day, heat }: { day: Date; heat: HeatProps }) {
-  const slots = heatSlotsFor(day, heat.busy, heat.included);
+  const slots = heatSegmentsFor(day, heat.busy, heat.included);
   if (!heat.included.length) return null;
   return (
     <div className="absolute inset-0">
@@ -510,8 +510,8 @@ const HeatColumn = memo(function HeatColumn({ day, heat }: { day: Date; heat: He
             }
             className="absolute left-0 right-0"
             style={{
-              top: minToPx(i * HEAT_SLOT_MIN),
-              height: minToPx(HEAT_SLOT_MIN),
+              top: minToPx(s.startMin),
+              height: minToPx(s.endMin - s.startMin),
               // Same curve as the phone: darker = more people free. One friend is only ever free or not: a light tint.
               background: frac > 0 ? `rgb(var(--heat) / ${s.total === 1 ? 0.19 : (0.05 + 0.4 * frac * frac).toFixed(3)})` : undefined,
             }}
@@ -577,10 +577,11 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
       <div className={`flex h-full ${short ? "items-center gap-1 px-1.5" : "flex-col px-1.5 py-1"}`}>
         <div className="flex min-w-0 items-center gap-1">
           {canTick(o) && <TaskDot occ={o} />}
-          {o.readOnly && !friend && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
+          {o.readOnly && !friend && o.owner !== "agent" && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
           {o.series.rrule && <Icon name="repeat" size={10} className="shrink-0 opacity-70" />}
           <span className={`min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
           {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
+          {o.owner === "agent" && <Icon name="bot" size={12} className="shrink-0 opacity-80" />}
           <PriorityBadge priority={o.item.priority} size={10} />
           <OthersFaces occ={o} size={15} />
         </div>
@@ -664,6 +665,7 @@ function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence;
     >
       {canTick(occ) && <TaskDot occ={occ} />}
       {continues && "← "}
+      {occ.owner === "agent" && <Icon name="bot" size={11} className="shrink-0 opacity-80" />}
       <span className="truncate">{occ.item.title}</span>
       <PriorityBadge priority={occ.item.priority} size={9} />
       <OthersFaces occ={occ} size={13} />
@@ -695,5 +697,8 @@ export function tileStyle(o: Occurrence): React.CSSProperties {
     // The tint sits on an opaque base so a stacked tile doesn't show the one underneath through it.
     return { background: `linear-gradient(${o.color}29, ${o.color}29), var(--bg)`, color: "var(--text)", border: `1.2px solid ${o.color}cc` };
   }
-  return { background: o.color, color: textColorFor(o.color) };
+  const fg = textColorFor(o.color);
+  // The assistant's notes: filled like mine, with a dashed edge (and a bot icon on the tile).
+  if (o.owner === "agent") return { background: o.color, color: fg, border: `1.5px dashed ${fg === "#fff" ? "#ffffffb3" : "#111111a0"}` };
+  return { background: o.color, color: fg };
 }

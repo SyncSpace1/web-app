@@ -1,5 +1,5 @@
 "use client";
-// A small card with the details of an event that sits behind another one, shown beside its day
+// A small card with the details of an event that sits behind another one, shown right beside it
 // while the pointer rests on it. It only informs: nothing on the calendar moves, and clicks go
 // straight through it.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,29 +13,16 @@ const W = 220;
 const H = 92; // room kept for it; a long title makes it at most this tall
 const GAP = 8;
 
-/** Where it covers the least of the other events: beside the day, as level with the tile as it can be. */
+/**
+ * Directly to the right of the hovered tile, level with its top; directly to its left when the
+ * right side has no room. It only moves up or down to stay on screen.
+ */
 function place(tile: HTMLElement): { left: number; top: number } {
-  const day = (tile.closest("[data-slot-day]") ?? tile).getBoundingClientRect();
   const own = tile.getBoundingClientRect();
-  const others = [...document.querySelectorAll(".ss-event")].map((e) => e.getBoundingClientRect());
-  const beside = [day.right + GAP, day.left - GAP - W].filter((x) => x >= GAP && x + W <= innerWidth - GAP);
-  // One day fills the screen: use the day's own free space.
-  const lefts = beside.length ? beside : [Math.min(day.right, innerWidth) - W - GAP, Math.max(day.left, 0) + GAP];
-  const level = Math.max(GAP, Math.min(own.top, innerHeight - H - GAP));
-  let best = { left: lefts[0], top: level, cost: Infinity };
-  for (const left of lefts) {
-    for (let dy = -240; dy <= 240; dy += 20) {
-      const top = level + dy;
-      if (top < GAP || top + H > innerHeight - GAP) continue;
-      let covered = 0;
-      for (const r of others) {
-        covered += Math.max(0, Math.min(r.right, left + W) - Math.max(r.left, left)) * Math.max(0, Math.min(r.bottom, top + H) - Math.max(r.top, top));
-      }
-      const cost = covered + Math.abs(dy) * 4;
-      if (cost < best.cost) best = { left, top, cost };
-    }
-  }
-  return best;
+  const right = own.right + GAP;
+  const left = right + W <= innerWidth - GAP ? right : Math.max(GAP, own.left - GAP - W);
+  const top = Math.max(GAP, Math.min(own.top, innerHeight - H - GAP));
+  return { left, top };
 }
 
 /** Handlers for the tile, and the card while it shows. */

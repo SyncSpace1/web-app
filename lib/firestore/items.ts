@@ -14,6 +14,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
   type CollectionReference,
   type DocumentData,
   type Unsubscribe,
@@ -22,6 +23,7 @@ import { auth, db } from "../firebase";
 import type { Item, ItemException } from "../types";
 import { exceptionsFromDoc, itemFromDoc, itemToDoc } from "./convert";
 import { typeColor } from "./typeColors";
+import { agentCol, newAgentDoc, type NewAgentItem } from "./agent";
 import { addDays, monthsBetween, addMonths } from "../dates";
 import { occurrenceKeyFor, parseOptions, remainderFrom, truncateBefore } from "../recurrence";
 import { itemDurationMs } from "../expand";
@@ -229,6 +231,16 @@ export async function updateItem(scope: Scope, prev: Item, patch: Partial<Item>)
 
 export async function deleteItem(scope: Scope, item: Item): Promise<void> {
   await deleteDoc(doc(itemsCol(scope), item.id));
+  touchBusy(scope, item);
+}
+
+/** Hands one of my items to the assistant: it leaves my calendar for the assistant's, both or neither. */
+export async function moveToAgent(uid: string, item: Item, input: NewAgentItem): Promise<void> {
+  const scope: Scope = { type: "user", uid };
+  const batch = writeBatch(db());
+  batch.set(doc(agentCol(uid)), newAgentDoc(uid, input));
+  batch.delete(doc(itemsCol(scope), item.id));
+  await batch.commit();
   touchBusy(scope, item);
 }
 
