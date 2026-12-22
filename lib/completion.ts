@@ -33,8 +33,8 @@ export function isDone(o: { item: Pick<Item, "kind" | "noCheckbox" | "completed"
   return autoCompletes(o.item) && !o.item.keptOpen && !!o.item.start && o.end <= now;
 }
 
-/** Only my own items can be ticked: a tick on a group or shared event would count for everyone in it. */
-export const canTick = (o: Pick<Occurrence, "owner" | "readOnly" | "item">): boolean => o.owner === "me" && !o.readOnly && checkboxOf(o.item) !== "none";
+/** My own items and my assistant's can be ticked: a tick on a group or shared event would count for everyone in it. */
+export const canTick = (o: Pick<Occurrence, "owner" | "readOnly" | "item">): boolean => (o.owner === "me" || o.owner === "agent") && !o.readOnly && checkboxOf(o.item) !== "none";
 
 /** How long an item takes: its time on the calendar, else its estimate. */
 export const lengthMin = (t: Item): number => (t.start && t.end && !t.allDay ? Math.max(5, Math.round((t.end.getTime() - t.start.getTime()) / 60_000)) : (t.durationMin ?? 30));

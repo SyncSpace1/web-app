@@ -1,20 +1,21 @@
 "use client";
-// One item of the assistant calendar: a note the AI left for its future self, or work I gave it. Shows its status,
-// brief, running notes and closing summary. I can change its title, time, type and brief, tick it
-// off (it then counts as done by me), reopen it or delete it. The notes and summary are the
-// assistant's, written through the MCP server.
-import { useState } from "react";
+// One item of the assistant calendar: work for the AI, whether it booked it itself or I did. I can
+// change everything the AI can: when it happens, its status, the brief, the running notes and the
+// closing summary. Ticking it off here counts as done by me.
+import { useEffect, useState } from "react";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { useMe } from "@/components/providers/AuthProvider";
-import { useDialog } from "@/components/providers/DialogProvider";
-import { useToast } from "@/components/providers/ToastProvider";
-import { deleteAgentItem, setAgentDone, updateAgentItem } from "@/lib/firestore/agent";
+import { useItemActions } from "@/components/calendar/useItemActions";
+import { DEFAULT_EVENT_COLOR } from "@/components/calendar/useOccurrences";
+import { addAgentNote, changeAgentNote, subscribeAgentItem, updateAgentItem } from "@/lib/firestore/agent";
+import { normalizeColor } from "@/lib/firestore/eventTypes";
 import { fmtDate, fmtRange, fmtTime } from "@/lib/dates";
-import { Button, Field, PanelHeader } from "@/components/ui/ui";
+import { Button, PanelHeader } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { RichText } from "@/components/ui/RichText";
-import { AGENT_STATUS_LABELS, type AgentStatus, type Occurrence } from "@/lib/types";
+import { AGENT_STATUS_LABELS, AGENT_STATUSES, type AgentStatus, type Item, type Occurrence } from "@/lib/types";
+import { EventEditor } from "./EventEditor";
 
 const STATUS_COLORS: Record<AgentStatus, string> = {
   planned: "var(--muted)",
@@ -24,123 +25,116 @@ const STATUS_COLORS: Record<AgentStatus, string> = {
   cancelled: "var(--muted)",
 };
 
-/** "2026-12-19T09:30" for a datetime-local input, in local time. */
-function toInput(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
+/** The same limits as the AI's own notes and summary (lib/mcp/agent.ts). */
+const NOTE_MAX = 4000;
+const SUMMARY_MAX = 8000;
 
-export function AgentDetails({ occ }: { occ: Occurrence }) {
-  const { setPanel, closePanel } = useCalendar();
-  const { typeMap, eventTypes } = useData();
+export function AgentDetails({ occ, editing }: { occ: Occurrence; editing?: boolean }) {
+  const { setPanel, refreshOpen, closePanel } = useCalendar();
+  const { typeMap } = useData();
   const { user } = useMe();
-  const dialog = useDialog();
-  const toast = useToast();
-  const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const actions = useItemActions();
+  // Followed live: the AI can be adding to it, and it can be dragged, while it's open.
+  const [live, setLive] = useState<Item | null>(null);
+  useEffect(() => subscribeAgentItem(user.uid, occ.item.id, setLive, (e) => console.warn("[SyncSpace] assistant item not followed", e)), [user.uid, occ.item.id]);
+  const color = (live?.typeId && typeMap.get(live.typeId)?.color) || (live?.color ? normalizeColor(live.color) : DEFAULT_EVENT_COLOR);
+  // Into the panel itself, so the keyboard shortcuts act on it as it is now.
+  useEffect(() => {
+    if (live?.start && live !== occ.item) refreshOpen({ ...occ, item: live, series: live, start: live.start, end: live.end ?? live.start, color });
+  }, [live, occ, color, refreshOpen]);
+
   const it = occ.item;
-  const agent = it.agent!;
-  const back = closePanel;
   const type = it.typeId ? typeMap.get(it.typeId) : undefined;
+  const agent = it.agent!;
 
-  const run = async (fn: () => Promise<void>, done?: string) => {
-    setBusy(true);
-    try {
-      await fn();
-      if (done) toast(done);
-      return true;
-    } catch (e) {
-      console.warn("[SyncSpace] assistant item change failed", e);
-      toast("Couldn't save that. Try again.");
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  if (editing) return <EventEditor occ={occ} onDone={(o) => (o ? setPanel({ mode: "details", occ }) : closePanel())} />;
 
-  if (editing) return <AgentEditor occ={occ} onDone={() => setEditing(false)} eventTypes={eventTypes} run={run} uid={user.uid} />;
-
-  const toggleDone = async () => {
-    const next = !it.completed;
-    if (!(await run(() => setAgentDone(user.uid, it, next)))) return;
-    const item = { ...it, completed: next, completedBy: undefined, completedAt: next ? new Date() : null, agent: { ...agent, status: (next ? "done" : "in_progress") as AgentStatus } };
-    setPanel({ mode: "details", occ: { ...occ, item, series: item } });
-  };
+  const setStatus = (status: AgentStatus) => status !== agent.status && actions.guard(() => updateAgentItem(user.uid, it, { status }));
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Assistant" subtitle="On your assistant's calendar" onClose={back} />
-      <div className="ss-slide-in min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        <div className="flex items-start gap-3">
-          <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-tick border border-dashed border-text/40" style={{ background: occ.color }} />
-          <div className="min-w-0">
-            <h3 className={`break-words text-xl font-bold leading-tight ${it.completed ? "line-through opacity-60" : ""}`}>{it.title}</h3>
-            <p className="mt-1 text-sm text-muted">{fmtRange(occ.start, occ.end, it.allDay)}</p>
-          </div>
+      <PanelHeader title="Assistant" subtitle="On your assistant's calendar" onClose={closePanel} />
+      <div className="ss-slide-in min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 pt-1">
+        <div className="rounded-md p-4" style={{ background: `color-mix(in srgb, ${occ.color} 24%, transparent)`, boxShadow: `inset 4px 0 0 ${occ.color}` }}>
+          <h3 className={`break-words text-xl font-bold leading-tight ${it.completed ? "line-through opacity-60" : ""}`}>{it.title}</h3>
+          <p className="mt-1.5 text-sm font-semibold">{fmtRange(occ.start, occ.end, it.allDay)}</p>
+          {type && (
+            <p className="mt-1 flex items-center gap-2 text-sm text-muted">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: type.color }} />
+              {type.name}
+            </p>
+          )}
         </div>
 
-        <dl className="space-y-2.5 text-sm">
-          <div className="flex items-center gap-2.5">
-            <Icon name="bot" size={16} className="shrink-0 text-muted" />
-            <span className="rounded-tile px-2 py-0.5 text-xs font-semibold" style={{ color: STATUS_COLORS[agent.status], boxShadow: `inset 0 0 0 1.5px ${STATUS_COLORS[agent.status]}` }}>
-              {AGENT_STATUS_LABELS[agent.status]}
-            </span>
-            {it.completed && <span className="text-muted">by {it.completedBy === "assistant" ? "the assistant" : "you"}</span>}
-          </div>
-          {type && (
-            <div className="flex items-center gap-2.5">
-              <Icon name="tasks" size={16} className="shrink-0 text-muted" />
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: type.color }} />
-              <span>{type.name}</span>
-            </div>
-          )}
-        </dl>
+        <Button variant={it.completed ? "outline" : "primary"} className="w-full" onClick={() => actions.toggleComplete(occ, !it.completed)}>
+          <Icon name="check" size={16} /> {it.completed ? "Mark as not done" : "Mark as done"}
+        </Button>
 
-        <Block title="Brief">{agent.brief ? <RichText text={agent.brief} className="text-sm" /> : <p className="text-sm text-muted">No brief.</p>}</Block>
+        <section>
+          <h4 className="mb-1.5 text-xs font-semibold text-muted">Status</h4>
+          <div role="radiogroup" aria-label="Status" className="flex flex-wrap gap-1.5">
+            {AGENT_STATUSES.map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={s === agent.status} onClick={() => setStatus(s)} className={`ss-chip ${s === agent.status ? "ss-chip-on" : ""}`}>
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: STATUS_COLORS[s] }} />
+                {AGENT_STATUS_LABELS[s]}
+              </button>
+            ))}
+          </div>
+          {it.completed && <p className="mt-1.5 text-xs text-muted">Done by {it.completedBy === "assistant" ? "the assistant" : "you"}.</p>}
+        </section>
+
+        <Block title="Brief">{agent.brief ? <RichText text={agent.brief} className="text-sm" /> : <p className="text-sm text-muted">No brief. Edit it to say what needs doing.</p>}</Block>
 
         <Block title={`Notes${agent.notes.length ? ` (${agent.notes.length})` : ""}`}>
-          {agent.notes.length === 0 ? (
-            <p className="text-sm text-muted">No notes yet.</p>
-          ) : (
-            <ol className="space-y-2.5">
-              {agent.notes.map((n, i) => (
-                <li key={i} className="border-l-2 border-line pl-2.5">
-                  <div className="text-2xs font-semibold tabular-nums text-muted">
-                    {fmtDate(n.at, { month: "short", day: "numeric" })}, {fmtTime(n.at)}
-                  </div>
-                  <RichText text={n.text} className="text-sm" />
+          {agent.notes.length > 0 && (
+            <ol className="mb-3 space-y-2.5">
+              {agent.notes.map((n) => (
+                <li key={`${n.at.getTime()}-${n.text}`} className="border-l-2 border-line pl-2.5">
+                  <Written
+                    label="note"
+                    text={n.text}
+                    max={NOTE_MAX}
+                    heading={`${fmtDate(n.at, { month: "short", day: "numeric" })}, ${fmtTime(n.at)}`}
+                    onSave={(text) => actions.guard(() => changeAgentNote(user.uid, it, n, text))}
+                    onRemove={() => actions.guard(() => changeAgentNote(user.uid, it, n, null))}
+                  />
                 </li>
               ))}
             </ol>
           )}
+          <Written label="note" add="Add a note" max={NOTE_MAX} onSave={(text) => actions.guard(() => addAgentNote(user.uid, it, text))} />
         </Block>
 
-        {agent.summary && (
-          <Block title="Summary">
-            <RichText text={agent.summary} className="text-sm" />
-          </Block>
-        )}
+        <Block title="Summary">
+          <Written
+            key={agent.summary ? "summary" : "none"}
+            label="summary"
+            add="Add a summary"
+            text={agent.summary}
+            max={SUMMARY_MAX}
+            onSave={(summary) => actions.guard(() => updateAgentItem(user.uid, it, { summary }))}
+            onRemove={() => actions.guard(() => updateAgentItem(user.uid, it, { summary: "" }))}
+          />
+        </Block>
       </div>
 
-      <div className="space-y-2 p-4">
-        <Button variant={it.completed ? "outline" : "primary"} className="w-full" onClick={toggleDone} disabled={busy}>
-          <Icon name="check" size={16} /> {it.completed ? "Reopen" : "Mark as done"}
+      <div className="flex gap-2 p-4">
+        <Button className="flex-1" variant="outline" onClick={() => setPanel({ mode: "details", occ, editing: true })}>
+          <Icon name="edit" size={15} /> Edit
         </Button>
-        <div className="flex gap-2">
-          <Button className="flex-1" onClick={() => setEditing(true)} disabled={busy}>
-            <Icon name="edit" size={15} /> Edit
-          </Button>
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={async () => {
-              if (!(await dialog.confirm(`Delete "${it.title}"?`, { body: "Its notes and summary go with it.", confirmLabel: "Delete", danger: true }))) return;
-              if (await run(() => deleteAgentItem(user.uid, it), "Deleted")) back();
-            }}
-          >
-            <Icon name="trash" size={15} /> Delete
-          </Button>
-        </div>
+        <Button variant="outline" aria-label="Duplicate (Ctrl+D)" title="Duplicate (Ctrl+D)" onClick={() => actions.duplicate(occ)}>
+          <Icon name="copy" size={15} />
+        </Button>
+        <Button
+          variant="danger"
+          aria-label="Delete"
+          title="Delete"
+          onClick={async () => {
+            if (await actions.remove(occ)) closePanel();
+          }}
+        >
+          <Icon name="trash" size={15} />
+        </Button>
       </div>
     </div>
   );
@@ -155,76 +149,84 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function AgentEditor({
-  occ,
-  onDone,
-  eventTypes,
-  run,
-  uid,
+/** A piece of the log, changed where it stands. Without `text` it's a button that opens an empty box. */
+function Written({
+  label,
+  text,
+  add,
+  heading,
+  max,
+  onSave,
+  onRemove,
 }: {
-  occ: Occurrence;
-  onDone: () => void;
-  eventTypes: { id: string; name: string }[];
-  run: (fn: () => Promise<void>, done?: string) => Promise<boolean>;
-  uid: string;
+  label: string;
+  text?: string;
+  add?: string;
+  heading?: string;
+  max: number;
+  onSave: (text: string) => Promise<boolean>;
+  onRemove?: () => Promise<boolean>;
 }) {
-  const { setPanel } = useCalendar();
-  const it = occ.item;
-  const [title, setTitle] = useState(it.title);
-  const [start, setStart] = useState(toInput(occ.start));
-  const [end, setEnd] = useState(toInput(occ.end));
-  const [typeId, setTypeId] = useState(it.typeId ?? "");
-  const [brief, setBrief] = useState(it.agent?.brief ?? "");
-  const s = new Date(start);
-  const e = new Date(end);
-  const valid = title.trim() && !isNaN(s.getTime()) && !isNaN(e.getTime()) && e > s;
-
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const save = async () => {
-    if (!valid) return;
-    const patch = { title: title.trim(), start: s, end: e, typeId: typeId || null, brief };
-    if (!(await run(() => updateAgentItem(uid, it, patch), "Saved"))) return;
-    const item = { ...it, title: patch.title, start: s, end: e, typeId: patch.typeId, agent: { ...it.agent!, brief } };
-    setPanel({ mode: "details", occ: { ...occ, item, series: item, start: s, end: e } });
+    if (!draft?.trim() || busy) return;
+    setBusy(true);
+    if (await onSave(draft.trim())) setDraft(null);
+    setBusy(false);
   };
 
-  return (
-    <div className="flex h-full flex-col">
-      <PanelHeader title="Edit assistant item" onClose={onDone} />
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-        <Field label="Title">
-          <input className="ss-input" value={title} onChange={(ev) => setTitle(ev.target.value)} autoFocus />
-        </Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Starts">
-            <input type="datetime-local" className="ss-input" value={start} onChange={(ev) => setStart(ev.target.value)} />
-          </Field>
-          <Field label="Ends">
-            <input type="datetime-local" className="ss-input" value={end} onChange={(ev) => setEnd(ev.target.value)} />
-          </Field>
+  if (draft !== null)
+    return (
+      <div className="space-y-2">
+        <textarea
+          autoFocus
+          className="ss-input min-h-24"
+          aria-label={text ? `Edit ${label}` : `New ${label}`}
+          maxLength={max}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              save();
+            } else if (e.key === "Escape") {
+              e.stopPropagation();
+              setDraft(null);
+            }
+          }}
+        />
+        <div className="flex gap-2">
+          <Button size="sm" onClick={save} loading={busy} disabled={!draft.trim()}>
+            Save
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+            Cancel
+          </Button>
         </div>
-        <Field label="Event type">
-          <select className="ss-input" value={typeId} onChange={(ev) => setTypeId(ev.target.value)}>
-            <option value="">No type</option>
-            {eventTypes.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Brief: what the assistant should do">
-          <textarea className="ss-input min-h-32" value={brief} onChange={(ev) => setBrief(ev.target.value)} />
-        </Field>
-        {!valid && <p className="text-xs text-muted">It needs a title, and its end must come after its start.</p>}
       </div>
-      <div className="flex gap-2 p-4">
-        <Button className="flex-1" onClick={save} disabled={!valid}>
-          <Icon name="check" size={15} /> Save
-        </Button>
-        <Button variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+    );
+  if (!text)
+    return (
+      <button type="button" onClick={() => setDraft("")} className="ss-chip">
+        <Icon name="plus" size={13} /> {add}
+      </button>
+    );
+  const body = <RichText text={text} className="text-sm" />;
+  return (
+    <div>
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 flex-1">{heading ? <span className="text-2xs font-semibold tabular-nums text-muted">{heading}</span> : body}</div>
+        <button type="button" aria-label={`Edit ${label}`} title={`Edit ${label}`} onClick={() => setDraft(text)} className="rounded-tile p-1 text-muted hover:bg-text/10 hover:text-text">
+          <Icon name="edit" size={13} />
+        </button>
+        {onRemove && (
+          <button type="button" aria-label={`Delete ${label}`} title={`Delete ${label}`} onClick={onRemove} className="rounded-tile p-1 text-muted hover:bg-danger/20 hover:text-danger">
+            <Icon name="trash" size={13} />
+          </button>
+        )}
       </div>
+      {heading && body}
     </div>
   );
 }

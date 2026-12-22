@@ -82,6 +82,11 @@ export const AGENT_STATUS_LABELS: Record<AgentStatus, string> = {
   cancelled: "Cancelled",
 };
 
+export interface AgentNote {
+  at: Date;
+  text: string;
+}
+
 /**
  * The assistant's own part of an item in users/{uid}/agentEvents/{id}: a note it leaves for its
  * future self. Stored as top-level fields `status`, `brief`, `notes` and `summary`.
@@ -89,7 +94,7 @@ export const AGENT_STATUS_LABELS: Record<AgentStatus, string> = {
 export interface AgentInfo {
   status: AgentStatus;
   brief: string;
-  notes: { at: Date; text: string }[];
+  notes: AgentNote[];
   summary?: string;
 }
 

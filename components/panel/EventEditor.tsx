@@ -19,7 +19,7 @@ import type { Checkbox, Item, Occurrence, ShowAs } from "@/lib/types";
 import type { Scope } from "@/lib/firestore/items";
 import { firstName } from "@/lib/names";
 import { agentOn } from "@/lib/firestore/users";
-import { createAgentItem } from "@/lib/firestore/agent";
+import { createAgentItem, updateAgentItem } from "@/lib/firestore/agent";
 import { moveToAgent } from "@/lib/firestore/items";
 import { useToast } from "@/components/providers/ToastProvider";
 
@@ -78,10 +78,11 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const isNew = !occ;
 
   /** Assigned to the AI: it goes on the assistant calendar, with only the fields that one has. */
-  const canAssign = agentOn(profile) && (!occ || (occ.owner === "me" && !occ.readOnly && !occ.series.rrule && !occ.item.completed));
+  const agentItem = occ?.owner === "agent";
+  const canAssign = agentOn(profile) && !occ?.item.completed && (!occ || agentItem || (occ.owner === "me" && !occ.readOnly && !occ.series.rrule));
   const agentType = eventTypes.find((t) => t.id === profile.agentCalendar?.defaultType)?.id ?? "";
   const startsAssigned = canAssign && !!draft?.forAgent;
-  const [assigned, setAssigned] = useState(startsAssigned);
+  const [assigned, setAssigned] = useState(startsAssigned || agentItem);
   // The assistant's items have a time of day, so a whole day drawn for it starts at 9.
   const drawnDay = startsAssigned && !!draft?.allDay;
   const initialStart = occ ? occ.start : drawnDay ? nineOn(draft!.start) : draft!.start;
@@ -93,7 +94,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   /** The checkbox picked by hand or already saved; null follows the type's setting, then mine. */
   const [boxPick, setBoxPick] = useState<Checkbox | null>(seed ? checkboxOf(seed) : null);
   const [title, setTitle] = useState(seed?.title ?? "");
-  const [description, setDescription] = useState(seed?.description ?? "");
+  const [description, setDescription] = useState(seed?.agent?.brief ?? seed?.description ?? "");
   const [location, setLocation] = useState(seed?.location ?? "");
   const [allDay, setAllDay] = useState(seed?.allDay ?? (!drawnDay && draft?.allDay) ?? false);
   const [onCalendar, setOnCalendar] = useState(!unscheduledTask && !(isNew && draft?.unscheduled));
@@ -122,7 +123,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
     titleRef.current?.focus();
   }, []);
 
-  const forAgent = canAssign && assigned;
+  const forAgent = assigned && (canAssign || agentItem);
   /** The chip flips between me and the assistant; flipping back restores what the assistant can't have. */
   const mine = useRef<{ onCalendar: boolean; target: string; sharedWith: string[]; typeId: string; allDay: { start: Date; end: Date } | null } | null>(null);
   const assign = (on: boolean) => {
@@ -209,10 +210,11 @@ export function EventEditor({ occ, draft, onDone }: Props) {
     if (forAgent) {
       const place = location.trim();
       const brief = [description.trim(), place && `Location: ${place}`].filter(Boolean).join("\n\n");
-      const work = { title: title.trim(), start: from, end: to, typeId: typeId || null, brief };
-      const ok = await actions.guard(() => (occ ? moveToAgent(user.uid, occ.series, work) : createAgentItem(user.uid, work)));
+      const work = { title: title.trim(), start: from, end: to, timeZone: zone, typeId: typeId || null, brief };
+      const ok = await actions.guard(() => (agentItem ? updateAgentItem(user.uid, occ.item, work) : occ ? moveToAgent(user.uid, occ.series, work) : createAgentItem(user.uid, work)));
       setSaving(false);
       if (!ok) return;
+      if (agentItem) return onDone(occ);
       toast("Assigned to your assistant", agentView === "mine" ? { body: "Choose Assistant above the calendar to see its tasks." } : undefined);
       return onDone();
     }
@@ -238,7 +240,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       if (allDay && scheduled) data.durationMin = durationMin;
       data.dueDate = dueDate;
     }
-    if (isNew) {
+    if (isNew || agentItem) {
       data.completed = false;
       data.exdates = [];
     }
@@ -318,7 +320,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             )}
           </div>
           <p className="text-2xs text-muted" aria-live="polite">
-            {forAgent ? (isNew ? "Goes on your assistant's calendar. It picks the work up from the start time." : "Saving moves it to your assistant's calendar. Its reminder, priority and due date don't go with it.") : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
+            {agentItem && !forAgent ? "Saving moves it to your calendar. What the assistant wrote down goes into its notes." : forAgent ? (isNew || agentItem ? "Goes on your assistant's calendar. It picks the work up from the start time." : "Saving moves it to your assistant's calendar. Its reminder, priority and due date don't go with it.") : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
           </p>
         </Group>
 
@@ -591,7 +593,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
           Cancel
         </Button>
         <Button type="submit" className="flex-1" loading={saving} disabled={!title.trim() || invalid} title="Save (Ctrl+Enter)">
-          {isNew ? "Create" : forAgent ? "Move to assistant" : "Save changes"}
+          {isNew ? "Create" : forAgent === agentItem ? "Save changes" : forAgent ? "Move to assistant" : "Move to my calendar"}
         </Button>
       </div>
     </form>

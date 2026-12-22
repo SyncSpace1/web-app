@@ -12,10 +12,11 @@ import {
   type Scope,
   scopeKey,
 } from "@/lib/firestore/items";
+import { createAgentItem, deleteAgentItem, setAgentDone, updateAgentItem } from "@/lib/firestore/agent";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
-import { addDays, startOfDay } from "@/lib/dates";
+import { addDays, fmtDate, startOfDay } from "@/lib/dates";
 import { autoCompletes, checkboxOf, isDone, lengthMin } from "@/lib/completion";
 import { sameRule } from "@/lib/recurrence";
 import type { Item, Occurrence } from "@/lib/types";
@@ -23,6 +24,12 @@ import type { Item, Occurrence } from "@/lib/types";
 export function scopeOf(occ: Pick<Occurrence, "owner" | "ownerId">, me: string): Scope {
   if (occ.owner === "shared") return { type: "shared", uid: me };
   return occ.owner === "group" ? { type: "group", gid: occ.ownerId } : { type: "user", uid: occ.ownerId };
+}
+
+/** The assistant's log, kept as text when its item becomes one of mine. */
+function agentLog(item: Item): string {
+  const a = item.agent!;
+  return [a.summary && `Summary: ${a.summary}`, ...a.notes.map((n) => `${fmtDate(n.at, { month: "short", day: "numeric" })}: ${n.text}`)].filter(Boolean).join("\n\n");
 }
 
 /** What this occurrence shows now; a single-occurrence change is saved on top of it. */
@@ -69,6 +76,11 @@ export function useItemActions() {
   const moveOccurrence = useCallback(
     async (occ: Occurrence, start: Date, end: Date, allDay = occ.item.allDay) => {
       if (occ.readOnly) return;
+      if (occ.owner === "agent") {
+        const move = (s: Date, e: Date) => updateAgentItem(user.uid, occ.item, { start: s, end: e });
+        if (await guard(() => move(start, end))) toast("Moved", { body: occ.item.title, action: { label: "Undo", run: () => guard(() => move(occ.start, occ.end)) } });
+        return;
+      }
       const scope = scopeOf(occ, user.uid);
       const series = occ.series;
       if (!occ.occurrenceKey || !series.rrule) {
@@ -142,6 +154,7 @@ export function useItemActions() {
     async (occOrTask: Occurrence | Item, completed: boolean) => {
       if ("series" in occOrTask) {
         const occ = occOrTask;
+        if (occ.owner === "agent") return guard(() => setAgentDone(user.uid, occ.item, completed));
         const scope = scopeOf(occ, user.uid);
         if (occ.occurrenceKey && occ.series.rrule) {
           return guard(() => updateOccurrence(scope, occ.series, occ.occurrenceKey!, occ.originalStart!, { completed }, current(occ)));
@@ -195,6 +208,10 @@ export function useItemActions() {
   const remove = useCallback(
     async (occ: Occurrence): Promise<boolean> => {
       if (occ.readOnly) return false;
+      if (occ.owner === "agent") {
+        if (!(await confirm(`Delete “${occ.item.title}”?`, { body: "It goes from your assistant's calendar, with its notes and summary.", confirmLabel: "Delete", danger: true }))) return false;
+        return guard(() => deleteAgentItem(user.uid, occ.item));
+      }
       const scope = scopeOf(occ, user.uid);
       if (occ.occurrenceKey && occ.series.rrule) {
         const which = await askScope("Delete");
@@ -224,6 +241,14 @@ export function useItemActions() {
         return guard(() => createItem(target, { ...data, createdBy: user.uid }));
       }
       if (occ.readOnly) return false;
+      if (occ.owner === "agent") {
+        // Taken back from the assistant: what it wrote down comes along as text.
+        const description = [data.description, agentLog(occ.item)].filter(Boolean).join("\n\n") || undefined;
+        return guard(async () => {
+          await createItem(target, { ...data, description, createdBy: user.uid });
+          await deleteAgentItem(user.uid, occ.item);
+        });
+      }
       const scope = scopeOf(occ, user.uid);
       const series = occ.series;
       const moved = scopeKeyOf(scope) !== scopeKeyOf(target);
@@ -274,6 +299,12 @@ export function useItemActions() {
   const duplicate = useCallback(
     async (occ: Occurrence): Promise<boolean> => {
       if (occ.owner === "friend") return false;
+      if (occ.owner === "agent") {
+        const it = occ.item;
+        const copied = await guard(() => createAgentItem(user.uid, { title: it.title, start: occ.start, end: occ.end, typeId: it.typeId ?? null, brief: it.agent?.brief ?? "" }));
+        if (copied) toast("Duplicated", { body: it.title });
+        return copied;
+      }
       const scope = scopeOf(occ, user.uid);
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { id, createdAt, updatedAt, exdates, overrides, completed, completedAt, keptOpen, source, sharedWith, participants, owner, ownerName, rrule, recurrenceEnd, ...copy } = occ.item as Item & Record<string, unknown>;

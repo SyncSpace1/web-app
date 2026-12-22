@@ -198,7 +198,7 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
         participants: it.participants,
       });
     }
-    // The assistant's notes: never repeating, opened in their own panel, not dragged around.
+    // The assistant's notes: never repeating, and opened in their own panel.
     for (const inst of showAgent ? expandItems(agent, new Map(), s, e) : []) {
       out.push({
         key: `a:${inst.item.id}`,
@@ -209,7 +209,7 @@ export function useOccurrences(start: Date, end: Date, opts: { friends?: string[
         owner: "agent",
         ownerId: user.uid,
         color: (inst.item.typeId && typeMap.get(inst.item.typeId)?.color) || (inst.item.color ? normalizeColor(inst.item.color) : DEFAULT_EVENT_COLOR),
-        readOnly: true,
+        readOnly: false,
         free: false,
       });
     }

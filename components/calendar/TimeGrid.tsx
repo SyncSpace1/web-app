@@ -580,7 +580,7 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
       <div className={`flex h-full ${short ? "items-center gap-1.5 px-2" : "flex-col px-2 py-1.5"}`}>
         <div className="flex min-w-0 items-center gap-1.5">
           {canTick(o) && <TaskDot occ={o} />}
-          {o.readOnly && !friend && o.owner !== "agent" && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
+          {o.readOnly && !friend && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
           {o.series.rrule && <Icon name="repeat" size={10} className="shrink-0 opacity-70" />}
           <span className={`min-w-0 flex-1 truncate text-xs font-bold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
           {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
@@ -612,10 +612,10 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
 }
 
 /**
- * Behind me: ticked off, or over with nothing to tick. Those fade to a tint of their colour, so
+ * Behind me: ticked off, called off, or over with nothing to tick. Those fade to a tint of their colour, so
  * what is still ahead (or still waiting for a tick) is what stands out.
  */
-export const isBehind = (o: Occurrence) => (canTick(o) ? isDone(o) : o.item.completed || o.end.getTime() <= Date.now());
+export const isBehind = (o: Occurrence) => (canTick(o) ? isDone(o) || o.item.agent?.status === "cancelled" : o.item.completed || o.end.getTime() <= Date.now());
 
 /** Checkbox on a tile: click it to mark the item done (or not done) without opening it. */
 export function TaskDot({ occ }: { occ: Occurrence }) {

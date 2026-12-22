@@ -27,9 +27,10 @@ export function dropRange(p: DragPayload, h: Hover): DropRange | null {
       const s = addDays(startOfDay(h.day), p.type === "month-move" ? -p.grabDayOffset : 0);
       return { start: s, end: addDays(s, days), allDay: true };
     }
-    if (p.type === "month-move") {
+    // The assistant's items always have a time of day.
+    if (p.type === "month-move" || occ.owner === "agent") {
       // Keep the time of day, change the date.
-      const s = atMinutes(addDays(h.day, -p.grabDayOffset), minutesOfDay(occ.start));
+      const s = atMinutes(addDays(h.day, p.type === "month-move" ? -p.grabDayOffset : 0), minutesOfDay(occ.start));
       return { start: s, end: new Date(s.getTime() + (occ.end.getTime() - occ.start.getTime())), allDay: false };
     }
     return { start: startOfDay(h.day), end: addDays(startOfDay(h.day), 1), allDay: true };
