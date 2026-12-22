@@ -657,7 +657,7 @@ export class Calendar {
       const bad = withFriends.filter((u) => !friends.some((f) => f.uid === u));
       if (bad.length) throw new ToolError(`Not your friend(s): ${bad.join(", ")}. Call list_friends for ids.`);
       const others = [...new Set(withFriends.filter((u) => u !== this.uid))];
-      if (others.length > 29) throw new ToolError("A shared event can include at most 29 friends.");
+      if (others.length > 1) throw new ToolError("An event can be shared with one friend only. For more people, use a group.");
       Object.assign(data, { eventType: null, owner: this.uid, ownerName: (await this.profile()).name, participants: [this.uid, ...others], sharedWith: others });
     }
     const docId = await this.fs.create(home.kind === "shared" ? "sharedEvents" : `users/${this.uid}/events`, data);

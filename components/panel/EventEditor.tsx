@@ -555,7 +555,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
         </Group>
 
         {canShare && (
-          <Group title="Share with friends">
+          <Group title="Share with a friend">
             <div className="flex flex-wrap gap-1.5">
               {friends.map((f) => {
                 const on = sharedWith.includes(f.uid);
@@ -565,7 +565,8 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                     key={f.uid}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => setSharedWith(on ? sharedWith.filter((u) => u !== f.uid) : [...sharedWith, f.uid])}
+                    // One friend an event: picking another swaps them.
+                    onClick={() => setSharedWith(on ? [] : [f.uid])}
                     className={`ss-chip pl-1.5 ${on ? "ss-chip-on" : ""}`}
                   >
                     <Avatar name={name} photoURL={friendNames[f.uid]?.photoURL} size={20} />
@@ -575,7 +576,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                 );
               })}
             </div>
-            <p className="text-2xs text-muted">Friends you pick see this event in full and can edit it, like a group event. A shared event has no type; it takes the colour you give each friend (Friends tab).</p>
+            <p className="text-2xs text-muted">One friend can be in an event. They see it in full and can edit it; for more people, use a group. A shared event has no type; it takes the colour you give that friend (Friends tab).</p>
           </Group>
         )}
 
