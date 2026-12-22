@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMe } from "@/components/providers/AuthProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { acceptFriendRequest, removeFriend, respondFriendRequest, sendFriendRequest, setFriendVisibility } from "@/lib/firestore/friends";
-import { searchUsers, type PublicUser } from "@/lib/firestore/users";
+import { findUserByEmail, isEmail } from "@/lib/firestore/users";
 import { ColorPicker } from "@/components/ui/ColorPicker";
 import { SHARED_COLOR } from "@/components/calendar/useOccurrences";
 import { updateProfile } from "@/lib/firestore/users";
@@ -23,31 +23,11 @@ export function FriendsPanel() {
   const { setPanelOpen, friendOverlays, toggleFriendOverlay } = useCalendar();
   const { confirm } = useDialog();
   const toast = useToast();
-  const [q, setQ] = useState("");
-  const [results, setResults] = useState<PublicUser[] | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [email, setEmail] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [notFound, setNotFound] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const people = useUsers([...friends.map((f) => f.uid), ...incoming.map((r) => r.from), ...outgoing.map((r) => r.to)]);
-
-  useEffect(() => {
-    const term = q.trim();
-    if (term.length < 2) {
-       
-      setResults(null);
-      return;
-    }
-    setSearching(true);
-    const t = setTimeout(async () => {
-      try {
-        setResults(await searchUsers(term, user.uid));
-      } catch (e) {
-        toast("Search failed", { body: errorMessage(e), tone: "error" });
-      } finally {
-        setSearching(false);
-      }
-    }, 300);
-    return () => clearTimeout(t);
-  }, [q, user.uid, toast]);
 
   const run = async (id: string, fn: () => Promise<unknown>, done?: string) => {
     setBusyId(id);
@@ -64,48 +44,59 @@ export function FriendsPanel() {
   const friendIds = new Set(friends.map((f) => f.uid));
   const pendingTo = new Set(outgoing.map((r) => r.to));
 
+  /** Sends a request to whoever has exactly this email. Nobody is suggested or listed. */
+  const addByEmail = async () => {
+    if (!isEmail(email) || adding) return;
+    setAdding(true);
+    setNotFound(false);
+    try {
+      const r = await findUserByEmail(email);
+      if (!r || r.uid === user.uid) return setNotFound(true);
+      if (friendIds.has(r.uid)) return toast(`You're already friends with ${firstName(r.displayName)}`);
+      if (pendingTo.has(r.uid)) return toast("Already requested");
+      const res = await sendFriendRequest({ uid: user.uid, displayName: profile.displayName, email: profile.email }, { uid: r.uid, displayName: r.displayName, email: r.email });
+      toast(res === "accepted" ? `You and ${r.displayName} are now friends!` : res === "exists" ? "Already requested" : `Request sent to ${r.displayName}`, { tone: "success" });
+      setEmail("");
+    } catch (e) {
+      toast("That didn't work", { body: errorMessage(e), tone: "error" });
+    } finally {
+      setAdding(false);
+    }
+  };
+
   return (
     <div className="flex h-full flex-col">
       <PanelHeader title="Friends" subtitle="Share your availability with people you trust" onClose={() => setPanelOpen(false)} />
-      <div className="border-b border-line p-3">
-        <div className="relative">
-          <Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input className="ss-input !pl-9" placeholder="Find people by name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" data-quick="friend" />
-          {searching && <span className="ss-spinner absolute right-3 top-1/2 -translate-y-1/2 text-muted" />}
+      <form
+        className="border-b border-line p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          addByEmail();
+        }}
+      >
+        <div className="flex gap-2">
+          <input
+            className="ss-input min-w-0 flex-1"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            placeholder="Their full email address"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setNotFound(false);
+            }}
+            aria-label="Friend's email address"
+            data-quick="friend"
+          />
+          <Button type="submit" loading={adding} disabled={!isEmail(email)}>
+            Add friend
+          </Button>
         </div>
-        {results && (
-          <ul className="mt-2 space-y-1">
-            {results.length === 0 && !searching && <li className="px-2 py-2 text-sm text-muted">No one found. Try their full email address.</li>}
-            {results.map((r) => (
-              <li key={r.uid} className="flex items-center gap-2 rounded-[8px] px-2 py-1.5 hover:bg-raised">
-                <Avatar name={r.displayName} photoURL={r.photoURL} uid={r.uid} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-bold">{r.displayName}</div>
-                  <div className="truncate text-xs text-muted">{r.email}</div>
-                </div>
-                {friendIds.has(r.uid) ? (
-                  <span className="text-xs font-bold text-muted">Friends</span>
-                ) : pendingTo.has(r.uid) ? (
-                  <span className="text-xs font-bold text-muted">Requested</span>
-                ) : (
-                  <Button
-                    size="sm"
-                    loading={busyId === r.uid}
-                    onClick={() =>
-                      run(r.uid, async () => {
-                        const res = await sendFriendRequest({ uid: user.uid, displayName: profile.displayName, email: profile.email }, { uid: r.uid, displayName: r.displayName, email: r.email });
-                        toast(res === "accepted" ? `You and ${r.displayName} are now friends!` : res === "exists" ? "Already requested" : `Request sent to ${r.displayName}`, { tone: "success" });
-                      })
-                    }
-                  >
-                    Add
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+        <p className="mt-1.5 text-[11px] text-muted" aria-live="polite">
+          {notFound ? "No SyncSpace account uses that email. Check it, or ask them to sign up first." : "Type their whole email address, exactly. You can't search for people."}
+        </p>
+      </form>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {incoming.length > 0 && (
@@ -139,7 +130,7 @@ export function FriendsPanel() {
               <div className="ss-skeleton h-14" />
             </div>
           ) : friends.length === 0 ? (
-            <Empty action={<Button size="sm" onClick={() => focusQuick("friend")}>Find people</Button>}>No friends yet. Search by name or email to add someone.</Empty>
+            <Empty action={<Button size="sm" onClick={() => focusQuick("friend")}>Add a friend</Button>}>No friends yet. Add someone by their full email address.</Empty>
           ) : (
             <ul className="space-y-2">
               {friends.map((f) => {
