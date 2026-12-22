@@ -122,7 +122,7 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
         )}
       </div>
 
-      <div className="space-y-2 border-t border-line p-3">
+      <div className="space-y-2 p-4">
         <Button variant={it.completed ? "outline" : "primary"} className="w-full" onClick={toggleDone} disabled={busy}>
           <Icon name="check" size={16} /> {it.completed ? "Reopen" : "Mark as done"}
         </Button>
@@ -217,7 +217,7 @@ function AgentEditor({
         </Field>
         {!valid && <p className="text-xs text-muted">It needs a title, and its end must come after its start.</p>}
       </div>
-      <div className="flex gap-2 border-t border-line p-3">
+      <div className="flex gap-2 p-4">
         <Button className="flex-1" onClick={save} disabled={!valid}>
           <Icon name="check" size={15} /> Save
         </Button>

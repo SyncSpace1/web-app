@@ -95,7 +95,7 @@ export function SearchDialog() {
         role="dialog"
         aria-modal="true"
         aria-label="Search"
-        className="ss-fade-in flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-md bg-bg shadow-pop"
+        className="ss-fade-in flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-lg bg-bg shadow-pop"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape") close();
@@ -119,7 +119,7 @@ export function SearchDialog() {
             }}
             placeholder="Search events, tasks and people"
             aria-label="Search events, tasks and people"
-            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
+            className="min-w-0 flex-1 bg-transparent text-base outline-none! placeholder:text-muted"
           />
           <kbd className="rounded-tick bg-raised px-1.5 py-0.5 text-2xs font-semibold text-muted">Esc</kbd>
         </div>

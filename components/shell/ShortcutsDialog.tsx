@@ -22,7 +22,7 @@ export function ShortcutsDialog() {
   if (!helpOpen) return null;
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onMouseDown={() => setHelpOpen(false)}>
-      <div role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()} className="ss-card ss-fade-in max-h-[85vh] w-full max-w-lg overflow-y-auto bg-rail p-5">
+      <div role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()} className="rounded-lg bg-raised shadow-pop ss-fade-in max-h-[85vh] w-full max-w-lg overflow-y-auto bg-rail p-5">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xl font-bold">Keyboard shortcuts</h2>
           <IconButton label="Close" onClick={() => setHelpOpen(false)}>

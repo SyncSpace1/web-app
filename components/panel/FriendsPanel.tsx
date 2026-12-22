@@ -8,6 +8,7 @@ import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { acceptFriendRequest, removeFriend, respondFriendRequest, sendFriendRequest, setFriendVisibility } from "@/lib/firestore/friends";
 import { findUserByEmail, isEmail } from "@/lib/firestore/users";
 import { ColorPicker } from "@/components/ui/ColorPicker";
+import { useFriendStatus } from "@/components/calendar/useFriendStatus";
 import { SHARED_COLOR } from "@/components/calendar/useOccurrences";
 import { updateProfile } from "@/lib/firestore/users";
 import { TYPE_PALETTE } from "@/lib/firestore/eventTypes";
@@ -27,6 +28,9 @@ export function FriendsPanel() {
   const [adding, setAdding] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** The friend whose settings are open. */
+  const [openId, setOpenId] = useState<string | null>(null);
+  const status = useFriendStatus(friends.map((f) => f.uid));
   const people = useUsers([...friends.map((f) => f.uid), ...incoming.map((r) => r.from), ...outgoing.map((r) => r.to)]);
 
   const run = async (id: string, fn: () => Promise<unknown>, done?: string) => {
@@ -66,9 +70,9 @@ export function FriendsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Friends" subtitle="Share your availability with people you trust" onClose={() => setPanelOpen(false)} />
+      <PanelHeader title="Friends" onClose={() => setPanelOpen(false)} />
       <form
-        className="px-4 pb-2 pt-1"
+        className="px-5 pb-2"
         onSubmit={(e) => {
           e.preventDefault();
           addByEmail();
@@ -100,7 +104,7 @@ export function FriendsPanel() {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {incoming.length > 0 && (
-          <Section title={`Requests · ${incoming.length}`}>
+          <Section title="Wants to be friends">
             <ul className="space-y-1.5">
               {incoming.map((r) => {
                 const p = people[r.from];
@@ -108,7 +112,7 @@ export function FriendsPanel() {
                   <li key={r.id} className="ss-card ss-fade-in flex items-center gap-2 p-3">
                     <Avatar name={p?.displayName ?? r.fromName ?? "?"} photoURL={p?.photoURL} uid={r.from} />
                     <div className="min-w-0 flex-1 text-sm">
-                      <b>{p?.displayName ?? r.fromName ?? "Someone"}</b> wants to be friends
+                      <b>{p?.displayName ?? r.fromName ?? "Someone"}</b>
                     </div>
                     <Button size="sm" loading={busyId === r.id} onClick={() => run(r.id, () => acceptFriendRequest(r, user.uid), "Friend added 🎉")}>
                       Accept
@@ -123,7 +127,7 @@ export function FriendsPanel() {
           </Section>
         )}
 
-        <Section title={`Friends · ${friends.length}`}>
+        <Section title="Your friends">
           {!loaded.friends ? (
             <div className="space-y-2">
               <div className="ss-skeleton h-14" />
@@ -132,57 +136,65 @@ export function FriendsPanel() {
           ) : friends.length === 0 ? (
             <Empty icon="friends" title="No friends yet" action={<Button size="sm" onClick={() => focusQuick("friend")}>Add a friend</Button>}>Add someone by their full email address.</Empty>
           ) : (
-            <ul className="space-y-2">
+            <ul className="-mx-2">
               {friends.map((f) => {
                 const p = people[f.uid];
+                const name = p?.displayName ?? "this friend";
+                const open = openId === f.uid;
                 return (
-                  <li key={f.uid} className="ss-card p-3">
-                    <div className="flex items-center gap-2">
-                      <Avatar name={p?.displayName ?? "…"} photoURL={p?.photoURL} uid={f.uid} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold" title={p?.displayName}>{firstName(p?.displayName) || "…"}</div>
-                        <div className="truncate text-xs text-muted">{p?.email}</div>
+                  <li key={f.uid} className={open ? "ss-card my-1" : ""}>
+                    <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : f.uid)} className="ss-row flex w-full items-center gap-3 px-2 py-2 text-left">
+                      <Avatar name={p?.displayName ?? "…"} photoURL={p?.photoURL} uid={f.uid} size={38} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold" title={p?.displayName}>{firstName(p?.displayName) || "…"}</span>
+                        <span className="block truncate text-xs text-muted">{open ? p?.email : status[f.uid]?.text || p?.email}</span>
+                      </span>
+                      <Icon name="down" size={16} className={`shrink-0 text-muted transition ${open ? "rotate-180" : ""}`} />
+                    </button>
+                    {open && (
+                      <div className="ss-fade-in space-y-3 px-3 pb-3 pt-1 text-sm">
+                        <label className="flex items-center justify-between gap-3">
+                          <span>Show on my calendar</span>
+                          <Toggle checked={friendOverlays.has(f.uid)} onChange={() => toggleFriendOverlay(f.uid)} label={`Show ${name} on my calendar`} />
+                        </label>
+                        <label className="flex items-center justify-between gap-3">
+                          <span>They can see</span>
+                          <select
+                            className="ss-input !w-auto max-w-[190px] !py-1.5"
+                            value={f.visibility ?? ""}
+                            onChange={(e) => run(f.uid, () => setFriendVisibility(user.uid, f.uid, (e.target.value || null) as Visibility | null))}
+                            aria-label={`What ${name} can see`}
+                          >
+                            <option value="">Default ({VISIBILITY_LABELS[profile.defaultVisibility]})</option>
+                            {VISIBILITY_LEVELS.map((v) => (
+                              <option key={v} value={v}>
+                                {VISIBILITY_LABELS[v]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <div className="flex items-center justify-between gap-3">
+                          <span>Colour of events you share</span>
+                          <ColorPicker
+                            label={`Colour for events shared with ${name}`}
+                            colors={TYPE_PALETTE}
+                            value={profile.friendColors?.[f.uid] ?? SHARED_COLOR}
+                            onChange={(col) => updateProfile(user.uid, { friendColors: { ...(profile.friendColors ?? {}), [f.uid]: col } })}
+                            size={22}
+                          />
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={async () => {
+                            if (await confirm(`Remove ${name}?`, { body: "You'll stop sharing calendars with each other.", confirmLabel: "Remove", danger: true }))
+                              run(f.uid, () => removeFriend(user.uid, f.uid));
+                          }}
+                        >
+                          Remove friend
+                        </Button>
                       </div>
-                      <label className="flex items-center gap-1.5 text-xs font-semibold text-muted" title="Show their calendar on yours">
-                        <Icon name="calendar" size={14} />
-                        <Toggle checked={friendOverlays.has(f.uid)} onChange={() => toggleFriendOverlay(f.uid)} label={`Show ${p?.displayName ?? "friend"} on my calendar`} />
-                      </label>
-                    </div>
-                    <div className="mt-2 flex items-center gap-2">
-                      <span className="text-xs text-muted">Colour of shared events</span>
-                      <ColorPicker
-                        label={`Colour for events shared with ${p?.displayName ?? "this friend"}`}
-                        colors={TYPE_PALETTE}
-                        value={profile.friendColors?.[f.uid] ?? SHARED_COLOR}
-                        onChange={(c) => updateProfile(user.uid, { friendColors: { ...(profile.friendColors ?? {}), [f.uid]: c } })}
-                        size={20}
-                      />
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="text-xs text-muted">They can see</span>
-                      <select
-                        className="ss-input !w-auto !py-1 !text-xs"
-                        value={f.visibility ?? ""}
-                        onChange={(e) => run(f.uid, () => setFriendVisibility(user.uid, f.uid, (e.target.value || null) as Visibility | null))}
-                        aria-label={`What ${p?.displayName ?? "this friend"} can see`}
-                      >
-                        <option value="">Default ({VISIBILITY_LABELS[profile.defaultVisibility]})</option>
-                        {VISIBILITY_LEVELS.map((v) => (
-                          <option key={v} value={v}>
-                            {VISIBILITY_LABELS[v]}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        className="ml-auto text-xs font-semibold text-muted hover:text-danger"
-                        onClick={async () => {
-                          if (await confirm(`Remove ${p?.displayName ?? "this friend"}?`, { body: "You'll stop sharing calendars with each other.", confirmLabel: "Remove", danger: true }))
-                            run(f.uid, () => removeFriend(user.uid, f.uid));
-                        }}
-                      >
-                        Remove
-                      </button>
-                    </div>
+                    )}
                   </li>
                 );
               })}

@@ -49,12 +49,12 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
   return (
     <div className="flex h-full flex-col">
       <PanelHeader title={late ? "Overdue" : "Details"} onClose={back} />
-      <div className="ss-slide-in min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        <div className="flex items-start gap-3">
-          <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-tick" style={{ background: occ.color }} />
+      <div className="ss-slide-in min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 pt-1">
+        {/* What it is and when, in its own colour, as on the calendar. */}
+        <div className="rounded-md p-4" style={{ background: `color-mix(in srgb, ${occ.color} 24%, transparent)`, boxShadow: `inset 4px 0 0 ${occ.color}` }}>
           <div className="min-w-0">
             <h3 className={`break-words text-xl font-bold leading-tight ${it.completed ? "line-through opacity-60" : ""}`}>{it.title}</h3>
-            {!unscheduled && <p className="mt-1 text-sm text-muted">{fmtRange(occ.start, occ.end, it.allDay)}</p>}
+            {!unscheduled && <p className="mt-1.5 text-sm font-semibold">{fmtRange(occ.start, occ.end, it.allDay)}</p>}
             {zone && (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                 <Icon name="clock" size={12} /> {fmtRange(wallInZone(occ.start, zone), wallInZone(occ.end, zone), false).replace(/^.* · /, "")} {tzShortName(zone, occ.start)} · {zone.replace(/_/g, " ")}
@@ -74,9 +74,9 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           </Button>
         )}
 
-        <dl className="space-y-2.5 text-sm">
+        <dl className="space-y-3 text-sm">
           {type && <Row icon="tasks" label={type.name} swatch={type.color} />}
-          {group && <Row icon="groups" label={`${group.name} · group event`} swatch={group.color} />}
+          {group && <Row icon="groups" label={`${group.name} (group event)`} swatch={group.color} />}
           {occ.owner === "friend" && occ.sharedBy && <Row icon="friends" label={`Shared with you by ${occ.sharedBy}`} />}
           {occ.owner === "friend" && !occ.sharedBy && (
             <Row icon="friends" label={`${people[occ.ownerId]?.displayName ?? "Friend"}'s calendar`} avatars={[{ name: people[occ.ownerId]?.displayName ?? "?", photoURL: people[occ.ownerId]?.photoURL }]} />
@@ -98,13 +98,13 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           {it.source?.provider === "google" && <Row icon="google" label="Imported from Google Calendar (read-only)" />}
         </dl>
 
-        {it.description && <RichText text={it.description} className="rounded-sm bg-bg p-3 text-sm" />}
+        {it.description && <RichText text={it.description} className="ss-card p-4 text-sm" />}
         {occ.redacted === "busy" && <p className="text-sm text-muted">They share only free/busy time with you.</p>}
         {occ.redacted === "titles" && <p className="text-sm text-muted">They share titles only with you.</p>}
       </div>
 
       {!occ.readOnly && (
-        <div className="flex gap-2 border-t border-line p-3">
+        <div className="flex gap-2 p-4">
           <Button className="flex-1" onClick={() => setPanel({ mode: "details", occ, editing: true })}>
             <Icon name="edit" size={15} /> Edit
           </Button>
@@ -113,16 +113,18 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           </Button>
           <Button
             variant="danger"
+            aria-label="Delete"
+            title="Delete"
             onClick={async () => {
               if (await actions.remove(occ)) back();
             }}
           >
-            <Icon name="trash" size={15} /> Delete
+            <Icon name="trash" size={15} />
           </Button>
         </div>
       )}
       {occ.readOnly && occ.owner === "friend" && (
-        <p className="flex items-center gap-2 border-t border-line p-3 text-xs text-muted">
+        <p className="flex items-center gap-2 px-5 py-4 text-xs text-muted">
           <Icon name="lock" size={13} /> Only {occ.sharedBy ?? people[occ.ownerId]?.displayName ?? "your friend"} can change this event.
         </p>
       )}

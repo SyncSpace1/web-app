@@ -9,11 +9,11 @@ export const Button = forwardRef<
   React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: BtnVariant; loading?: boolean; size?: "sm" | "md" }
 >(function Button({ variant = "primary", loading, size = "md", className = "", children, disabled, ...rest }, ref) {
   const base = "inline-flex items-center justify-center gap-2 rounded-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed";
-  const sizes = size === "sm" ? "px-2.5 py-1 text-xs" : "px-4 py-2 text-sm";
+  const sizes = size === "sm" ? "h-8 px-3 text-xs" : "h-10 px-4 text-sm";
   const variants: Record<BtnVariant, string> = {
     primary: "bg-accent text-on-accent hover:brightness-110 active:brightness-95",
-    ghost: "text-text hover:bg-container/60",
-    outline: "bg-container/70 text-text hover:bg-container",
+    ghost: "text-text hover:bg-text/10",
+    outline: "bg-text/10 text-text hover:bg-text/15",
     danger: "bg-danger/15 text-danger hover:bg-danger/25",
   };
   return (
@@ -29,7 +29,7 @@ export function IconButton({ label, className = "", children, active, ...rest }:
     <button
       aria-label={label}
       title={label}
-      className={`inline-flex h-8 w-8 items-center justify-center rounded-sm transition hover:bg-container/70 ${active ? "bg-container/70" : ""} ${className}`}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-sm transition hover:bg-text/10 ${active ? "bg-text/10" : ""} ${className}`}
       {...rest}
     >
       {children}
@@ -55,7 +55,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition disabled:opacity-40 ${checked ? "bg-accent" : "bg-container"}`}
+      className={`relative h-5 w-9 shrink-0 rounded-full transition disabled:opacity-40 ${checked ? "bg-accent" : "bg-text/20"}`}
     >
       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? "left-[18px]" : "left-0.5"}`} />
     </button>
@@ -64,7 +64,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 
 export function Segmented<T extends string>({ value, options, onChange, size = "md", fill = false }: { value: T; options: { value: T; label: string; title?: string }[]; onChange: (v: T) => void; size?: "sm" | "md"; /** Stretch across the row, tabs sharing the width. */ fill?: boolean }) {
   return (
-    <div role="tablist" className={`${fill ? "flex w-full" : "inline-flex"} rounded-sm bg-bg p-0.5`}>
+    <div role="tablist" className={`${fill ? "flex w-full" : "inline-flex"} rounded-full bg-text/[0.07] p-0.5`}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -73,8 +73,8 @@ export function Segmented<T extends string>({ value, options, onChange, size = "
           aria-selected={value === o.value}
           title={o.title}
           onClick={() => onChange(o.value)}
-          className={`rounded-[6px] font-semibold transition ${fill ? "flex-1" : ""} ${size === "sm" ? "px-2 py-0.5 text-xs" : "px-3 py-1 text-sm"} ${
-            value === o.value ? "bg-accent/25 text-text" : "text-muted hover:text-text"
+          className={`whitespace-nowrap rounded-full font-semibold transition ${fill ? "flex-1" : ""} ${size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm"} ${
+            value === o.value ? "bg-text text-bg" : "text-muted hover:text-text"
           }`}
         >
           {o.label}
@@ -148,10 +148,10 @@ export function SharedFaces({ uids, size = 14, max = 3 }: { uids: string[]; size
 
 export function PanelHeader({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose?: () => void; children?: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2 px-4 pb-2 pt-3">
+    <div className="flex items-start gap-2 pb-3 pl-5 pr-3 pt-5">
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-xl font-bold leading-tight">{title}</h2>
-        {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 truncate text-sm text-muted">{subtitle}</p>}
       </div>
       {children}
       {onClose && (
@@ -163,11 +163,11 @@ export function PanelHeader({ title, subtitle, onClose, children }: { title: str
   );
 }
 
-export function Section({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
+export function Section({ title, children, action }: { title?: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="px-4 py-3">
+    <section className="px-5 py-3">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-xs font-bold text-muted">{title}</h3>
+        <h3 className="text-sm font-bold">{title}</h3>
         {action}
       </div>
       {children}
@@ -179,7 +179,7 @@ export function Section({ title, children, action }: { title: string; children: 
 export function Empty({ icon, title, children, action }: { icon: IconName; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center px-4 py-6 text-center">
-      <span aria-hidden className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-container/60 text-muted">
+      <span aria-hidden className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-text/[0.08] text-muted">
         <Icon name={icon} size={26} />
       </span>
       <h4 className="text-base font-semibold">{title}</h4>

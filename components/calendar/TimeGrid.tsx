@@ -23,7 +23,7 @@ export const HOUR_PX = 60; // same as the phone
 const DAY_PX = HOUR_PX * 24;
 const minToPx = (m: number) => (m / 60) * HOUR_PX;
 const GUTTER = 66;
-const HEADER_H = 60;
+const HEADER_H = 58;
 /** Virtual strip length in days (~±5.5 years around `base`); re-centred when you get near an end. */
 const TOTAL = 4000;
 const HALF = TOTAL / 2;
@@ -322,7 +322,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
       >
         <div style={{ width: GUTTER + stripW }}>
           {/* Day headers (sticky top) */}
-          <div className="sticky top-0 z-40 flex border-b border-line bg-bg">
+          <div className="sticky top-0 z-40 flex bg-bg">
             <div className="sticky left-0 z-10 shrink-0 bg-bg" style={{ width: GUTTER, height: HEADER_H }} />
             <div className="relative" style={{ width: stripW, height: HEADER_H }}>
               {days.map(({ i, d, key }) => {
@@ -332,14 +332,14 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     key={key}
                     style={colStyle(i)}
                     onClick={() => openDay(d)}
-                    className="group flex flex-col items-center justify-center hover:bg-raised/50"
+                    className="group flex flex-col items-center justify-center gap-0.5"
                     title="Start on this day"
                   >
-                    <span className={`text-2xs font-semibold ${isToday ? "text-accent" : "text-muted"}`}>
+                    <span className={`text-xs ${isToday ? "font-bold" : "text-muted"}`}>
                       {fmtDate(d, { weekday: "short" })}
-                      {d.getDate() === 1 && ` · ${fmtDate(d, { month: "short" })}`}
+                      {d.getDate() === 1 && `, ${fmtDate(d, { month: "short" })}`}
                     </span>
-                    <span className={`mt-0.5 flex h-8 min-w-8 items-center justify-center rounded-full px-1 text-xl font-bold ${isToday ? "bg-accent text-on-accent" : "group-hover:bg-container"}`}>
+                    <span className={`flex h-8 min-w-8 items-center justify-center rounded-full px-1 text-xl font-bold tabular-nums transition ${isToday ? "bg-accent text-on-accent" : "group-hover:bg-text/10"}`}>
                       {d.getDate()}
                     </span>
                   </button>
@@ -349,8 +349,8 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
           </div>
 
           {/* All-day row (sticky below the headers) */}
-          <div className="sticky z-40 flex border-b border-line bg-bg" style={{ top: HEADER_H }}>
-            <div className="sticky left-0 z-10 flex shrink-0 items-start justify-end bg-bg pr-2 pt-1.5 text-2xs font-semibold text-muted transition-[height] duration-200 ease-out motion-reduce:transition-none" style={{ width: GUTTER, height: allDayH }}>
+          <div className="sticky z-40 flex border-b border-[var(--rule)] bg-bg" style={{ top: HEADER_H }}>
+            <div className="sticky left-0 z-10 flex shrink-0 items-start justify-end bg-bg pr-2.5 pt-1.5 text-2xs text-muted transition-[height] duration-200 ease-out motion-reduce:transition-none" style={{ width: GUTTER, height: allDayH }}>
               All day
             </div>
             <div className="relative overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none" style={{ width: stripW, height: allDayH }}>
@@ -367,7 +367,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                       if (e.target !== e.currentTarget) return;
                       setPanel({ mode: "new", draft: { start: startOfDay(d), end: addDays(startOfDay(d), 1), allDay: true, groupId: heatGroupId, forAgent: drawForAgent } });
                     }}
-                    className={`space-y-0.5 ${list.length > ALLDAY_MAX ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"} border-l border-line-soft p-0.5 transition ${target ? "bg-accent/20" : isDraft ? "bg-accent/15" : ""}`}
+                    className={`space-y-0.5 ${list.length > ALLDAY_MAX ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"} p-0.5 transition ${target ? "bg-accent/20" : isDraft ? "bg-accent/15" : ""}`}
                   >
                     {list.map((o) => (
                       <AllDayChip key={o.key} occ={o} day={d} onOpen={onOpen} dragging={draggingKey === o.key} selected={selectedKey === o.key} />
@@ -383,7 +383,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
             <div className="sticky left-0 z-30 shrink-0 bg-bg" style={{ width: GUTTER, height: DAY_PX }}>
               <div className="relative h-full">
                 {Array.from({ length: 23 }, (_, h) => h + 1).map((h) => (
-                  <div key={h} className="absolute right-2 -translate-y-1/2 text-2xs font-semibold text-muted" style={{ top: minToPx(h * 60) }}>
+                  <div key={h} className="absolute right-2.5 -translate-y-1/2 text-2xs tabular-nums text-muted" style={{ top: minToPx(h * 60) }}>
                     {fmtHour(h)}
                   </div>
                 ))}
@@ -407,7 +407,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     onPointerDown={onGridPointerDown}
                     onPointerMove={onColumnPointerMove}
                     onPointerLeave={onColumnPointerLeave}
-                    className={`ss-hours cursor-crosshair border-l border-line-soft ${isToday ? "bg-accent/[0.03]" : ""}`}
+                    className={`ss-hours cursor-crosshair border-l border-[var(--rule)] ${isToday ? "bg-text/[0.035]" : ""}`}
                     style={{ ...colStyle(i), scrollSnapAlign: "start", ["--hour-h" as string]: `${HOUR_PX}px` }}
                   >
                     {heat && <HeatColumn day={d} heat={heat} />}
@@ -436,7 +436,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
         </div>
       </div>
       {loading && (
-        <div className="pointer-events-none absolute right-4 top-[72px] z-50 flex items-center gap-2 rounded-sm bg-raised/90 px-2 py-1 text-xs text-muted">
+        <div className="pointer-events-none absolute right-4 top-[72px] z-50 flex items-center gap-2 rounded-full bg-raised/90 px-2 py-1 text-xs text-muted">
           <span className="ss-spinner !h-3 !w-3" /> Loading
         </div>
       )}
@@ -468,7 +468,7 @@ function RangeBlock({ day, start, end, label }: { day: Date; start: Date; end: D
   if (!c) return null;
   return (
     <div
-      className="pointer-events-none absolute left-0.5 right-0.5 z-10 rounded-sm border-2 border-accent bg-accent/25 shadow-[0_0_0_4px_rgb(var(--heat)/0.12)]"
+      className="pointer-events-none absolute left-0.5 right-0.5 z-10 rounded-tile border-2 border-accent bg-accent/25 shadow-[0_0_0_4px_rgb(var(--heat)/0.12)]"
       style={{ top: minToPx(c.top), height: Math.max(minToPx(c.height), 12) }}
     >
       {label && sameDay(day, start) && (
@@ -485,7 +485,7 @@ function PreviewBlock({ day, start, end }: { day: Date; start: Date; end: Date }
   if (!c) return null;
   return (
     <div
-      className="pointer-events-none absolute left-0.5 right-0.5 z-30 rounded-sm border-2 border-dashed border-accent bg-accent/35 shadow-pop"
+      className="pointer-events-none absolute left-0.5 right-0.5 z-30 rounded-tile border-2 border-dashed border-accent bg-accent/35 shadow-pop"
       style={{ top: minToPx(c.top), height: Math.max(minToPx(c.height), 14) }}
     >
       {sameDay(day, start) && <div className="px-1.5 py-0.5 text-2xs font-semibold">{fmtTime(start)} – {fmtTime(end)}</div>}
@@ -562,9 +562,9 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
         arm({ type: "move", occ: o, grabOffsetMin: Math.max(0, grabOffsetMin) }, e, () => onOpen(o));
       }}
       aria-current={selected || undefined}
-      className={`ss-event group absolute overflow-hidden rounded-sm text-left ${stacked ? "ss-event-stacked" : ""} ${selected ? "ss-event-selected" : ""} ${dimmed ? "ss-event-dim" : ""} ${
+      className={`ss-event group absolute overflow-hidden rounded-tile text-left ${stacked ? "ss-event-stacked" : ""} ${selected ? "ss-event-selected" : ""} ${dimmed ? "ss-event-dim" : ""} ${
         o.readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
-      } ${dragging ? "opacity-30" : ""} ${doneLook(o)}`}
+      } ${dragging ? "opacity-30" : ""}`}
       style={{
         top: minToPx(p.top) + 1,
         height: Math.max(minToPx(p.height) - 2, 16),
@@ -574,22 +574,23 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
         ...tileStyle(o),
       }}
     >
-      <div className={`flex h-full ${short ? "items-center gap-1 px-1.5" : "flex-col px-1.5 py-1"}`}>
-        <div className="flex min-w-0 items-center gap-1">
+      <div className={`flex h-full ${short ? "items-center gap-1.5 px-2" : "flex-col px-2 py-1.5"}`}>
+        <div className="flex min-w-0 items-center gap-1.5">
           {canTick(o) && <TaskDot occ={o} />}
           {o.readOnly && !friend && o.owner !== "agent" && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
           {o.series.rrule && <Icon name="repeat" size={10} className="shrink-0 opacity-70" />}
-          <span className={`min-w-0 flex-1 truncate text-xs font-semibold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
+          <span className={`min-w-0 flex-1 truncate text-xs font-bold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
           {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
           {o.owner === "agent" && <Icon name="bot" size={12} className="shrink-0 opacity-80" />}
           <PriorityBadge priority={o.item.priority} size={10} />
           <OthersFaces occ={o} size={15} />
         </div>
-        <span className={`truncate text-2xs opacity-75 ${short ? "shrink-0" : "mt-0.5"}`}>
+        <span className={`truncate text-2xs tabular-nums opacity-80 ${short ? "shrink-0" : "mt-0.5"}`}>
           {fmtTime(o.start)}
           {!short && ` – ${fmtTime(o.end)}`}
-          {!short && o.item.location ? ` · ${o.item.location}` : ""}
-        </span>
+          </span>
+        {/* The place gets its own line once there is room for one. */}
+        {p.height >= 60 && o.item.location && <span className="truncate text-2xs opacity-80">{o.item.location}</span>}
       </div>
       {!o.readOnly && (
         <div
@@ -607,8 +608,11 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
   );
 }
 
-/** Faded once done; less so for one that ticked itself off, which is most of the past. */
-export const doneLook = (o: Occurrence) => (o.item.completed ? "opacity-60" : canTick(o) && isDone(o) ? "opacity-75" : "");
+/**
+ * Behind me: ticked off, or over with nothing to tick. Those fade to a tint of their colour, so
+ * what is still ahead (or still waiting for a tick) is what stands out.
+ */
+export const isBehind = (o: Occurrence) => (canTick(o) ? isDone(o) : o.item.completed || o.end.getTime() <= Date.now());
 
 /** Checkbox on a tile: click it to mark the item done (or not done) without opening it. */
 export function TaskDot({ occ }: { occ: Occurrence }) {
@@ -638,9 +642,9 @@ export function TaskDot({ occ }: { occ: Occurrence }) {
           actions.toggleComplete(occ, !done);
         }
       }}
-      className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-tick border-[1.5px] border-current ${done ? "bg-current" : ""} ${canToggle ? "cursor-pointer hover:scale-110" : ""}`}
+      className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4.5px] border-[1.5px] border-current ${done ? "bg-current" : ""} ${canToggle ? "cursor-pointer hover:scale-110" : ""}`}
     >
-      {done && <span style={{ color: occ.color }} className="flex"><Icon name="check" size={9} strokeWidth={4} /></span>}
+      {done && <span style={{ color: occ.owner === "friend" || isBehind(occ) || occ.free ? "var(--bg)" : occ.color }} className="flex"><Icon name="check" size={9} strokeWidth={4} /></span>}
     </span>
   );
 }
@@ -660,7 +664,7 @@ function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence;
         arm({ type: "month-move", occ, grabDayOffset }, e, () => onOpen(occ));
       }}
       onClick={() => occ.readOnly && onOpen(occ)}
-      className={`flex cursor-pointer items-center gap-1 truncate rounded-sm px-1.5 py-0.5 text-2xs font-semibold transition-[box-shadow,opacity] duration-200 ease-out ${selected ? "ring-2 ring-text ring-offset-1 ring-offset-bg" : ""} ${dragging ? "opacity-30" : ""} ${doneLook(occ)} ${occ.item.completed ? "line-through" : ""}`}
+      className={`flex cursor-pointer items-center gap-1.5 truncate rounded-[6px] px-1.5 py-0.5 text-2xs font-semibold transition-[box-shadow,opacity] duration-200 ease-out ${selected ? "ring-2 ring-text ring-offset-1 ring-offset-bg" : ""} ${dragging ? "opacity-30" : ""} ${occ.item.completed ? "line-through" : ""}`}
       style={tileStyle(occ)}
     >
       {canTick(occ) && <TaskDot occ={occ} />}
@@ -697,6 +701,8 @@ export function tileStyle(o: Occurrence): React.CSSProperties {
     // The tint sits on an opaque base so a stacked tile doesn't show the one underneath through it.
     return { background: `linear-gradient(${o.color}29, ${o.color}29), var(--bg)`, color: "var(--text)", border: `1.2px solid ${o.color}cc` };
   }
+  // The tint sits on an opaque base, as above.
+  if (isBehind(o)) return { background: `color-mix(in srgb, ${o.color} 30%, var(--bg))`, color: "color-mix(in srgb, var(--text) 85%, transparent)", ...(o.owner === "agent" ? { border: `1.5px dashed ${o.color}` } : {}) };
   const fg = textColorFor(o.color);
   // The assistant's notes: filled like mine, with a dashed edge (and a bot icon on the tile).
   if (o.owner === "agent") return { background: o.color, color: fg, border: `1.5px dashed ${fg === "#fff" ? "#ffffffb3" : "#111111a0"}` };

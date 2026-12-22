@@ -82,11 +82,11 @@ export function GroupPanel({ gid }: { gid: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title={group.name} subtitle={`${group.memberIds.length} members · availability heatmap on`} onClose={() => cal.setPanel({ mode: "groups" })}>
+      <PanelHeader title={group.name} subtitle={`${group.memberIds.length} members`} onClose={() => cal.setPanel({ mode: "groups" })}>
         <span className="mt-1 h-3 w-3 rounded-full" style={{ background: group.color }} />
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Section title="Heatmap">
+        <Section>
           {viewIsMonth ? (
             <p className="text-sm text-muted">
               Switch to{" "}
@@ -102,7 +102,7 @@ export function GroupPanel({ gid }: { gid: string }) {
                 <div className="h-2.5 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, rgb(var(--heat) / 0), rgb(var(--heat) / .62))" }} />
                 <span>Everyone free</span>
               </div>
-              <p className="mt-2 text-xs text-muted">Darker = more people free. Drag across the heatmap to plan a group event.</p>
+              <p className="mt-2 text-xs text-muted">The darker it is, the more people are free. Drag across the calendar to plan something together.</p>
             </>
           )}
         </Section>
@@ -134,10 +134,10 @@ export function GroupPanel({ gid }: { gid: string }) {
                   <li key={s.start.toISOString()}>
                     <button
                       onClick={() => cal.setPanel({ mode: "new", draft: { start: s.start, end: s.end, allDay: false, groupId: gid } })}
-                      className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-raised"
+                      className="flex w-full items-center gap-2 ss-row px-2 py-2 text-left text-sm"
                     >
-                      <span className="w-24 shrink-0 font-semibold">{fmtDate(s.start, { weekday: "short", day: "numeric" })}</span>
-                      <span className="flex-1 text-muted">
+                      <span className="w-14 shrink-0 font-semibold">{fmtDate(s.start, { weekday: "short", day: "numeric" })}</span>
+                      <span className="flex-1 whitespace-nowrap text-muted">
                         {fmtTime(s.start)} – {fmtTime(s.end)}
                       </span>
                       <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.free === s.total ? "bg-accent text-on-accent" : "bg-container"}`}>
@@ -151,14 +151,14 @@ export function GroupPanel({ gid }: { gid: string }) {
           </Section>
         )}
 
-        <Section title={`Members · ${group.memberIds.length}`}>
+        <Section title="Members">
           <ul className="space-y-1">
             {group.memberIds.map((m) => {
               const p = people[m];
               const admin = group.adminIds.includes(m);
               const b = busy[m];
               return (
-                <li key={m} className="group/m flex items-center gap-2 rounded-sm px-1.5 py-1.5 hover:bg-raised">
+                <li key={m} className="group/m flex items-center ss-row gap-2 px-1.5 py-1.5">
                   <Toggle checked={!cal.excludedMembers.has(m)} onChange={() => cal.toggleMember(m)} label={`Include ${p?.displayName ?? "member"} in heatmap`} />
                   <Avatar name={p?.displayName ?? "…"} photoURL={p?.photoURL} uid={m} size={26} />
                   <div className="min-w-0 flex-1">

@@ -125,7 +125,7 @@ export function BookingsPanel() {
               Create a public page where visitors pick a free time and send you their name and email. It only ever shows when you&apos;re free, never what you&apos;re doing.
             </p>
             <Field label="Your link">
-              <div className="flex items-center gap-1 rounded-sm ring-1 ring-line focus-within:ring-accent">
+              <div className="flex items-center gap-1 rounded-sm bg-text/[0.07] focus-within:shadow-[0_0_0_2px_var(--accent)]">
                 <span className="pl-3 text-xs text-muted">{origin.replace(/^https?:\/\//, "")}/book/</span>
                 <input className="min-w-0 flex-1 bg-transparent py-2 pr-3 text-sm outline-none" placeholder="your-name" value={slug} onChange={(e) => setSlug(cleanSlug(e.target.value))} />
               </div>

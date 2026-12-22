@@ -146,8 +146,8 @@ export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }
   };
 
   return (
-    <div className="rounded-sm bg-[var(--field)] ring-1 ring-line focus-within:ring-accent">
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1" role="toolbar" aria-label="Formatting">
+    <div className="ss-card focus-within:shadow-[0_0_0_2px_var(--accent)]">
+      <div className="flex flex-wrap items-center gap-0.5 border-b border-[var(--rule)] px-1.5 py-1" role="toolbar" aria-label="Formatting">
         {TOOLS.map((t, i) =>
           t === "|" ? (
             <span key={`sep${i}`} aria-hidden className="mx-0.5 h-4 w-px bg-line" />
@@ -171,7 +171,7 @@ export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }
         </button>
       </div>
       {linkOpen && (
-        <div className="flex items-center gap-1.5 border-b border-line px-2 py-1.5">
+        <div className="flex items-center gap-1.5 border-b border-[var(--rule)] px-2 py-1.5">
           <input
             autoFocus
             className="ss-input h-8 flex-1 py-1 text-xs"

@@ -48,10 +48,20 @@ interface Props {
 /** A titled group of fields, so every part of the form lines up the same way. */
 function Group({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`space-y-3 ${className}`}>
-      {title && <h3 className="text-2xs font-bold text-muted">{title}</h3>}
+    <section className={`space-y-2.5 ${className}`}>
+      {title && <h3 className="text-sm font-bold">{title}</h3>}
       {children}
     </section>
+  );
+}
+
+/** One property of the item: its name on the left, its value on the right. */
+function Prop({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex min-h-11 items-center gap-2.5 px-3 text-sm">
+      <span className="shrink-0 text-muted">{label}</span>
+      <span className="flex min-w-0 flex-1 justify-end">{children}</span>
+    </label>
   );
 }
 
@@ -260,12 +270,12 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       }}
     >
       <PanelHeader title={isNew ? "New item" : "Edit item"} subtitle={!isNew ? item?.title : undefined} onClose={() => onDone(occ)} />
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-5">
         <Group>
           <input
             ref={titleRef}
-            className="ss-input !py-2.5 !text-base !font-semibold"
-            placeholder="What's happening, or what needs doing?"
+            className="ss-title-input"
+            placeholder="What's the plan?"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             aria-label="Title"
@@ -309,7 +319,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
 
         <Group>
           {scheduled ? (
-            <div className="space-y-3 rounded-md bg-bg p-3">
+            <div className="ss-card space-y-3 p-3">
               {!forAgent && (
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold">All day</span>
@@ -357,11 +367,12 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-2">
-                  <Field label="Starts">
-                    <div className="flex gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-11 shrink-0 text-sm text-muted">Starts</span>
                       <input
                         type="date"
-                        className="ss-input min-w-0 flex-1"
+                        className="ss-input min-w-0 flex-1 px-2.5!"
                         aria-label="Start day"
                         value={toDateInput(start)}
                         onChange={(e) => {
@@ -369,14 +380,15 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                           if (d) setWhen("start", d, minutesOfDay(start));
                         }}
                       />
-                      <TimeInput className="w-28" label="Start time" value={minutesOfDay(start)} onChange={(m) => setWhen("start", startOfDay(start), m)} />
+                      <TimeInput className="w-[92px]" label="Start time" value={minutesOfDay(start)} onChange={(m) => setWhen("start", startOfDay(start), m)} />
                     </div>
-                  </Field>
-                  <Field label="Ends">
-                    <div className="flex gap-2">
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-11 shrink-0 text-sm text-muted">Ends</span>
                       <input
                         type="date"
-                        className={`ss-input min-w-0 flex-1 ${invalid ? "!border-danger" : ""}`}
+                        className={`ss-input min-w-0 flex-1 px-2.5! ${invalid ? "!border-danger" : ""}`}
                         aria-label="End day"
                         value={toDateInput(end)}
                         onChange={(e) => {
@@ -384,9 +396,9 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                           if (d) setWhen("end", d, minutesOfDay(end));
                         }}
                       />
-                      <TimeInput className="w-28" label="End time" invalid={invalid} value={minutesOfDay(end)} onChange={(m) => setWhen("end", startOfDay(end), m)} />
+                      <TimeInput className="w-[92px]" label="End time" invalid={invalid} value={minutesOfDay(end)} onChange={(m) => setWhen("end", startOfDay(end), m)} />
                     </div>
-                  </Field>
+                  </div>
                   {invalid && <p className="text-xs font-semibold text-danger">The end needs to be after the start.</p>}
                   <Field label="Time zone">
                     <select className="ss-input" value={tz} onChange={(e) => setTz(e.target.value)} aria-label="Time zone">
@@ -406,52 +418,10 @@ export function EventEditor({ occ, draft, onDone }: Props) {
               )}
               {!forAgent && <RepeatEditor value={rrule} onChange={setRrule} start={start} />}
             </div>
-          ) : (
-            <Field label="Estimated time">
-              <select className="ss-input" value={durationMin} onChange={(e) => setDurationMin(Number(e.target.value))}>
-                {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => (
-                  <option key={m} value={m}>
-                    {m < 60 ? `${m} min` : `${m / 60} h`}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-
-          {!forAgent && (
-            <div className={checkbox === "self" && dueDate ? "grid grid-cols-2 gap-2" : ""}>
-              {checkbox === "self" && dueDate && (
-                <Field label="Due">
-                  <input type="date" className="ss-input" value={toDateInput(dueDate)} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
-                </Field>
-              )}
-              <Field label="Priority">
-                <select className="ss-input" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
-                  {PRIORITY_LABELS.map((label, i) => (
-                    <option key={label} value={i}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-          )}
+          ) : null}
         </Group>
 
-        <Group title="Details">
-          {!forAgent && (
-            <Field label="Calendar">
-              <select className="ss-input" value={target} onChange={(e) => setTarget(e.target.value)} disabled={unscheduledTask}>
-                <option value="me">My calendar</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name} (group)
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-
+        <Group>
           {!isGroup && !sharing && (
             <Field label="Type">
               {newType === null ? (
@@ -488,10 +458,73 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             </Field>
           )}
 
-          {!forAgent && (
-            <Field label="Location">
-              <input className="ss-input" placeholder="Add a place" value={location} onChange={(e) => setLocation(e.target.value)} />
-            </Field>
+          {!(forAgent && scheduled) && (
+            <div className="ss-card divide-y divide-[var(--rule)]">
+              {!scheduled && (
+                <Prop label="Takes">
+                  <select className="ss-prop" value={durationMin} onChange={(e) => setDurationMin(Number(e.target.value))} aria-label="Estimated time">
+                    {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => (
+                      <option key={m} value={m}>
+                        {m < 60 ? `${m} min` : `${m / 60} h`}
+                      </option>
+                    ))}
+                  </select>
+                </Prop>
+              )}
+              {!forAgent && (
+                <>
+                  <Prop label="Calendar">
+                    <select className="ss-prop" value={target} onChange={(e) => setTarget(e.target.value)} disabled={unscheduledTask}>
+                      <option value="me">My calendar</option>
+                      {groups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name} (group)
+                        </option>
+                      ))}
+                    </select>
+                  </Prop>
+                  {checkbox === "self" && dueDate && (
+                    <Prop label="Due">
+                      <input type="date" className="ss-prop" value={toDateInput(dueDate)} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
+                    </Prop>
+                  )}
+                  <Prop label="Priority">
+                    <select className="ss-prop" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
+                      {PRIORITY_LABELS.map((label, i) => (
+                        <option key={label} value={i}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </Prop>
+                  <Prop label="Location">
+                    <input className="ss-prop w-full" placeholder="Add a place" value={location} onChange={(e) => setLocation(e.target.value)} />
+                  </Prop>
+                  {scheduled && (
+                    <Prop label="Reminder">
+                      <select className="ss-prop" value={reminder} onChange={(e) => setReminder(e.target.value)}>
+                        {REMINDER_OPTIONS.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.value === "default" ? `Default (${profile.defaultReminderMin} min)` : o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </Prop>
+                  )}
+                  <Prop label="Show as">
+                    <select className="ss-prop" value={showAs} onChange={(e) => setShowAs(e.target.value as ShowAsChoice)} title="Free events never block time in the busy view or group heatmap">
+                      <option value="">
+                        {isGroup
+                          ? "Busy (default)"
+                          : `Follow type (${(typeId && eventTypes.find((t) => t.id === typeId)?.countsAsBusy === false) ? "free" : "busy"})`}
+                      </option>
+                      <option value="busy">Busy</option>
+                      <option value="free">Free</option>
+                    </select>
+                  </Prop>
+                </>
+              )}
+            </div>
           )}
           <div>
             <span className="ss-label">{forAgent ? "Brief: what the assistant should do" : "Notes"}</span>
@@ -532,37 +565,8 @@ export function EventEditor({ occ, draft, onDone }: Props) {
           </Group>
         )}
 
-        {!forAgent && (
-          <Group title="Reminders & availability">
-            <div className="grid grid-cols-2 gap-2">
-              {scheduled && (
-                <Field label="Reminder">
-                  <select className="ss-input" value={reminder} onChange={(e) => setReminder(e.target.value)}>
-                    {REMINDER_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.value === "default" ? `Default (${profile.defaultReminderMin} min)` : o.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-              <Field label="Show as" className={scheduled ? "" : "col-span-2"}>
-                <select className="ss-input" value={showAs} onChange={(e) => setShowAs(e.target.value as ShowAsChoice)}>
-                  <option value="">
-                    {isGroup
-                      ? "Busy (default)"
-                      : `Follow type (${(typeId && eventTypes.find((t) => t.id === typeId)?.countsAsBusy === false) ? "free" : "busy"})`}
-                  </option>
-                  <option value="busy">Busy</option>
-                  <option value="free">Free</option>
-                </select>
-              </Field>
-            </div>
-            <p className="text-2xs text-muted">Free events never block time in the busy view or group heatmap.</p>
-          </Group>
-        )}
       </div>
-      <div className="flex gap-2 border-t border-line p-3">
+      <div className="flex gap-2 p-4">
         <Button type="button" variant="ghost" onClick={() => onDone(occ)} title="Cancel (Esc)">
           Cancel
         </Button>
@@ -683,7 +687,7 @@ function RepeatEditor({ value, onChange, start }: { value: string | null; onChan
         </p>
       )}
       {(custom || presetIdx < 0) && value && showable && (
-        <div className="space-y-3 rounded-md bg-bg p-3">
+        <div className="space-y-3 rounded-sm bg-text/5 p-3">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted">Every</span>
             <input

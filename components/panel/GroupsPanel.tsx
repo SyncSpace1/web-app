@@ -6,13 +6,14 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { acceptInvite, createGroup, respondInvite } from "@/lib/firestore/groups";
 import { DEFAULT_TYPE_COLOR, TYPE_PALETTE } from "@/lib/firestore/eventTypes";
-import { Avatar, Button, Empty, PanelHeader, Section } from "@/components/ui/ui";
+import { Avatar, Button, Empty, PanelHeader, Section, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 
 export function GroupsPanel() {
   const { user } = useMe();
   const { groups, invites, loaded } = useData();
   const { setPanel, setPanelOpen } = useCalendar();
+  const people = useUsers([...new Set(groups.flatMap((g) => g.memberIds.slice(0, 3)))]);
   const toast = useToast();
   const [name, setName] = useState("");
   const [color, setColor] = useState(DEFAULT_TYPE_COLOR);
@@ -36,10 +37,10 @@ export function GroupsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Groups" subtitle="Plan together and see when everyone's free" onClose={() => setPanelOpen(false)} />
+      <PanelHeader title="Groups" subtitle="See when everyone's free" onClose={() => setPanelOpen(false)} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {invites.length > 0 && (
-          <Section title={`Invites · ${invites.length}`}>
+          <Section title="Invites">
             <ul className="space-y-1.5">
               {invites.map((inv) => (
                 <li key={inv.id} className="ss-card ss-fade-in p-3">
@@ -83,12 +84,12 @@ export function GroupsPanel() {
           ) : groups.length === 0 ? (
             <Empty icon="groups" title="No groups yet">Make a group below to see when everyone is free.</Empty>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="-mx-2">
               {groups.map((g) => (
                 <li key={g.id}>
                   <button
                     onClick={() => setPanel({ mode: "group", gid: g.id })}
-                    className="flex w-full items-center gap-3 ss-card p-3 text-left transition hover:brightness-105"
+                    className="ss-row flex w-full items-center gap-3 px-2 py-2 text-left"
                   >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm text-sm font-semibold text-[#111]" style={{ background: g.color }}>
                       {g.name.charAt(0).toUpperCase()}
@@ -97,17 +98,16 @@ export function GroupsPanel() {
                       <div className="truncate text-sm font-semibold">{g.name}</div>
                       <div className="text-xs text-muted">
                         {g.memberIds.length} member{g.memberIds.length === 1 ? "" : "s"}
-                        {g.adminIds.includes(user.uid) ? " · admin" : ""}
+                        {g.adminIds.includes(user.uid) ? ", you run it" : ""}
                       </div>
                     </div>
                     <div className="flex -space-x-2">
                       {g.memberIds.slice(0, 3).map((m) => (
-                        <span key={m} className="flex rounded-full ring-2 ring-raised">
-                          <Avatar name={m} uid={m} size={22} />
+                        <span key={m} className="flex rounded-full ring-2 ring-bg">
+                          <Avatar name={people[m]?.displayName ?? "…"} photoURL={people[m]?.photoURL} uid={m} size={24} />
                         </span>
                       ))}
                     </div>
-                    <Icon name="heat" size={16} className="text-muted" />
                   </button>
                 </li>
               ))}

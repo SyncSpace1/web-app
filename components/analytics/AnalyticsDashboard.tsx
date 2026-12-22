@@ -154,8 +154,8 @@ export function AnalyticsDashboard() {
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setAnalyticsOpen(false)}>
-      <div role="dialog" aria-modal="true" aria-label="Insights" className="ss-slide-in flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-md bg-bg shadow-pop">
-        <header className="flex items-center gap-3 border-b border-line px-5 py-3">
+      <div role="dialog" aria-modal="true" aria-label="Insights" className="ss-slide-in flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-lg bg-bg shadow-pop">
+        <header className="flex items-center gap-3 px-5 pb-2 pt-4">
           <Icon name="chart" className="text-muted" />
           <h2 className="flex-1 text-xl font-bold">Insights</h2>
           <Segmented<Range>
