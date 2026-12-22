@@ -123,11 +123,8 @@ export function CalendarView() {
 
   return (
     <section className="ss-sheet flex h-full min-w-0 flex-1 flex-col" aria-label="Calendar">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 pb-2 pl-3 pr-3 pt-3">
-        <IconButton label={cal.panelOpen ? "Hide side panel (P)" : "Show side panel (P)"} aria-expanded={cal.panelOpen} className="-mr-1 text-muted hover:text-text" onClick={() => cal.setPanelOpen(!cal.panelOpen)}>
-          <Icon name="panel" className="-scale-x-100" />
-        </IconButton>
-        <h1 className="min-w-0 max-w-full flex-[1_0_auto] truncate text-display font-bold tracking-tight">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 pb-1.5 pl-4 pr-3 pt-2.5">
+        <h1 className="min-w-0 max-w-full flex-[1_0_auto] truncate text-xl font-bold">
           {heading}
           {year && <span className="font-normal text-muted"> {year}</span>}
         </h1>
@@ -185,7 +182,7 @@ export function CalendarView() {
         </Strip>
       )}
       {group && (
-        <Strip icon={view === "month" || heat ? "heat" : null} onClose={() => cal.setPanel({ mode: "home" })} closeLabel="Back to just my calendar">
+        <Strip icon={view === "month" || heat ? "heat" : null} onClose={cal.leaveGroup} closeLabel="Back to just my calendar">
           {view === "month" ? `Switch to the days view to see when ${group.name} is free.` : heat ? `The stronger the colour, the more of ${group.name} is free. Drag to plan something.` : `Checking when ${group.name} is free…`}
         </Strip>
       )}

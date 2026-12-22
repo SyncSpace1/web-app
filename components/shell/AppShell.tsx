@@ -7,7 +7,8 @@ import { DragProvider, type DragPayload, type Hover } from "@/components/provide
 import { CalendarView } from "@/components/calendar/CalendarView";
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { dropRange } from "@/components/calendar/dropMath";
-import { SidePanel } from "./SidePanel";
+import { NavRail } from "./NavRail";
+import { ContextPanel } from "./ContextPanel";
 import { Shortcuts } from "./Shortcuts";
 import { AnalyticsDashboard } from "@/components/analytics/AnalyticsDashboard";
 import { useCalendar } from "@/components/providers/CalendarProvider";
@@ -21,10 +22,11 @@ export function AppShell() {
       <CalendarProvider>
         <DnD>
           <div className="relative flex h-full">
-            <SidePanel />
-            <main className="relative flex min-w-0 flex-1 py-2 pr-2">
+            <main className="relative flex min-w-0 flex-1 py-2 pl-2">
               <CalendarView />
             </main>
+            <ContextPanel />
+            <NavRail />
           </div>
           <Shortcuts />
           <Insights />

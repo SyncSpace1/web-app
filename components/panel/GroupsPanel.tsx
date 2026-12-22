@@ -37,7 +37,7 @@ export function GroupsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Groups" subtitle="See when everyone's free" onBack={closePanel} />
+      <PanelHeader title="Groups" subtitle="See when everyone's free" onClose={closePanel} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {invites.length > 0 && (
           <Section title="Invites">
@@ -133,7 +133,7 @@ export function GroupsPanel() {
                   aria-checked={color === c}
                   aria-label={c}
                   onClick={() => setColor(c)}
-                  className={`h-6 w-6 rounded-full transition ${color === c ? "scale-110 ring-2 ring-text ring-offset-2 ring-offset-rail" : ""}`}
+                  className={`h-6 w-6 rounded-full transition ${color === c ? "scale-110 ring-2 ring-text ring-offset-2 ring-offset-bg" : ""}`}
                   style={{ background: c }}
                 />
               ))}

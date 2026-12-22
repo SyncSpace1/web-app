@@ -89,7 +89,7 @@ export function SettingsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Settings" onBack={closePanel} />
+      <PanelHeader title="Settings" onClose={closePanel} />
       <div className="shrink-0 px-4 pb-2">
         <Segmented value={tab} onChange={setTab} size="sm" options={TAB_OPTIONS} fill />
       </div>

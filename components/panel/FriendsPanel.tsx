@@ -8,20 +8,21 @@ import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { acceptFriendRequest, removeFriend, respondFriendRequest, sendFriendRequest, setFriendVisibility } from "@/lib/firestore/friends";
 import { findUserByEmail, isEmail } from "@/lib/firestore/users";
 import { ColorPicker } from "@/components/ui/ColorPicker";
-import { useFriendStatus } from "@/components/calendar/useFriendStatus";
 import { SHARED_COLOR } from "@/components/calendar/useOccurrences";
 import { updateProfile } from "@/lib/firestore/users";
 import { TYPE_PALETTE } from "@/lib/firestore/eventTypes";
 import { firstName } from "@/lib/names";
 import { focusQuick } from "@/lib/quick";
-import { Avatar, Button, Empty, PanelHeader, Section, Toggle, useUsers } from "@/components/ui/ui";
+import { Avatar, Button, Empty, IconButton, PanelHeader, Section, useUsers } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
+import { Picture, SHOWING, usePeople } from "./people";
 import { VISIBILITY_LABELS, VISIBILITY_LEVELS, type Visibility } from "@/lib/types";
 
 export function FriendsPanel() {
   const { user, profile } = useMe();
   const { friends, incoming, outgoing, loaded } = useData();
-  const { closePanel, friendOverlays, toggleFriendOverlay } = useCalendar();
+  const { closePanel } = useCalendar();
+  const buttons = usePeople().friends;
   const { confirm } = useDialog();
   const toast = useToast();
   const [email, setEmail] = useState("");
@@ -30,7 +31,6 @@ export function FriendsPanel() {
   const [busyId, setBusyId] = useState<string | null>(null);
   /** The friend whose settings are open. */
   const [openId, setOpenId] = useState<string | null>(null);
-  const status = useFriendStatus(friends.map((f) => f.uid));
   const people = useUsers([...friends.map((f) => f.uid), ...incoming.map((r) => r.from), ...outgoing.map((r) => r.to)]);
 
   const run = async (id: string, fn: () => Promise<unknown>, done?: string) => {
@@ -70,7 +70,7 @@ export function FriendsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Friends" onBack={closePanel} />
+      <PanelHeader title="Friends" onClose={closePanel} />
       <form
         className="px-5 pb-2"
         onSubmit={(e) => {
@@ -137,26 +137,29 @@ export function FriendsPanel() {
             <Empty icon="friends" title="No friends yet" action={<Button size="sm" onClick={() => focusQuick("friend")}>Add a friend</Button>}>Add someone by their full email address.</Empty>
           ) : (
             <ul className="-mx-2">
-              {friends.map((f) => {
+              {friends.map((f, i) => {
+                const b = buttons[i];
                 const p = people[f.uid];
                 const name = p?.displayName ?? "this friend";
                 const open = openId === f.uid;
                 return (
                   <li key={f.uid} className={open ? "ss-card my-1" : ""}>
-                    <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : f.uid)} className="ss-row flex w-full items-center gap-3 px-2 py-2 text-left">
-                      <Avatar name={p?.displayName ?? "…"} photoURL={p?.photoURL} uid={f.uid} size={38} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold" title={p?.displayName}>{firstName(p?.displayName) || "…"}</span>
-                        <span className="block truncate text-xs text-muted">{open ? p?.email : status[f.uid]?.text || p?.email}</span>
-                      </span>
-                      <Icon name="down" size={16} className={`shrink-0 text-muted transition ${open ? "rotate-180" : ""}`} />
-                    </button>
+                    <div className={`ss-row flex items-center gap-1 pr-1 ${b.on ? SHOWING : ""}`}>
+                      <button type="button" aria-pressed={!!b.on} aria-label={b.name} title={b.title} onClick={b.onClick} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left">
+                        <Picture p={b} size={38} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">{b.name}</span>
+                          <span className={`block truncate text-xs ${b.on || b.free ? "" : "text-muted"}`}>{b.line || p?.email}</span>
+                        </span>
+                        {b.on && <Icon name={b.on === "only" ? "eye" : "heat"} size={16} className="shrink-0" />}
+                      </button>
+                      <IconButton label={`Settings for ${b.name}`} aria-expanded={open} onClick={() => setOpenId(open ? null : f.uid)}>
+                        <Icon name="down" size={16} className={`text-muted transition ${open ? "rotate-180" : ""}`} />
+                      </IconButton>
+                    </div>
                     {open && (
                       <div className="ss-fade-in space-y-3 px-3 pb-3 pt-1 text-sm">
-                        <label className="flex items-center justify-between gap-3">
-                          <span>Show on my calendar</span>
-                          <Toggle checked={friendOverlays.has(f.uid)} onChange={() => toggleFriendOverlay(f.uid)} label={`Show ${name} on my calendar`} />
-                        </label>
+                        <p className="truncate text-xs text-muted">{p?.email}</p>
                         <label className="flex items-center justify-between gap-3">
                           <span>They can see</span>
                           <select

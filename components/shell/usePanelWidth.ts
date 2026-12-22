@@ -38,7 +38,7 @@ export function usePanelWidth() {
     };
   }, [apply]);
 
-  /** The panel is on the left, so dragging its right edge to the right makes it wider. */
+  /** The panel is on the right, so dragging its left edge to the left makes it wider. */
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
@@ -49,7 +49,7 @@ export function usePanelWidth() {
       const move = (ev: PointerEvent) => {
         if (!moved && Math.abs(ev.clientX - from) < 3) return;
         moved = true;
-        apply(start + ev.clientX - from, false);
+        apply(start + from - ev.clientX, false);
       };
       const end = () => {
         window.removeEventListener("pointermove", move);
@@ -75,7 +75,7 @@ export function usePanelWidth() {
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      const step = e.key === "ArrowLeft" ? -20 : e.key === "ArrowRight" ? 20 : 0;
+      const step = e.key === "ArrowLeft" ? 20 : e.key === "ArrowRight" ? -20 : 0;
       if (!step) return;
       e.preventDefault();
       e.stopPropagation(); // the arrows also page the calendar

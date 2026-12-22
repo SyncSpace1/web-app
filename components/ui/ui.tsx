@@ -146,7 +146,7 @@ export function SharedFaces({ uids, size = 14, max = 3 }: { uids: string[]; size
   );
 }
 
-export function PanelHeader({ title, subtitle, onClose, onBack, children }: { title: string; subtitle?: string; onClose?: () => void; /** A page inside Home: an arrow back to it. */ onBack?: () => void; children?: React.ReactNode }) {
+export function PanelHeader({ title, subtitle, onClose, onBack, children }: { title: string; subtitle?: string; onClose?: () => void; /** Opened from another page: an arrow back to it. */ onBack?: () => void; children?: React.ReactNode }) {
   return (
     <div className={`flex items-start gap-2 pb-3 pr-3 pt-4 ${onBack ? "pl-3" : "pl-5"}`}>
       {onBack && (

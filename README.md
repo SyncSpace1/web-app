@@ -62,7 +62,7 @@ components/
   providers/              Theme, Auth, Toast, Dialog, Data, Calendar (UI state), Drag
   calendar/               TimeGrid (N days), MonthGrid, heatmap, item actions
   panel/                  Tasks, event editor/details, Friends, Groups, Group, Settings
-  shell/                  SidePanel, keyboard shortcuts, background services
+  shell/                  NavRail (icons on the right), ContextPanel beside it, keyboard shortcuts, background services
 ```
 
 ## Data model used

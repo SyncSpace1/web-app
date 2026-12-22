@@ -1,6 +1,6 @@
 "use client";
 // UI state: current view/date, what the context panel shows, the highlighted range, group heatmap.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { addDays, addMonths, startOfDay, startOfMonth, startOfWeek } from "@/lib/dates";
 import { updateProfile } from "@/lib/firestore/users";
 import { useMe } from "./AuthProvider";
@@ -28,8 +28,6 @@ export interface Draft {
 }
 
 export type Panel =
-  /** The month, friends and groups. */
-  | { mode: "home" }
   | { mode: "tasks" }
   | { mode: "habits" }
   | { mode: "new"; draft: Draft }
@@ -55,8 +53,12 @@ interface CalendarState {
   range: { start: Date; end: Date; days: Date[] };
   panel: Panel;
   setPanel: (p: Panel) => void;
-  /** Leaves an event, a form or a page inside Home for whatever was there before it. */
+  /** Back to the page this one was opened from, or puts the panel away. */
   closePanel: () => void;
+  /** Closing goes back to a page rather than putting the panel away. */
+  canGoBack: boolean;
+  /** Back to just my calendar, whatever the panel shows. */
+  leaveGroup: () => void;
   panelOpen: boolean;
   setPanelOpen: (v: boolean) => void;
   draft: Draft | null;
@@ -67,7 +69,6 @@ interface CalendarState {
   excludedMembers: Set<string>;
   toggleMember: (uid: string) => void;
   friendOverlays: Set<string>;
-  toggleFriendOverlay: (uid: string) => void;
   /** With one friend shown: their calendar alone, or with mine and a heatmap of when they're free. */
   friendView: FriendView;
   /**
@@ -104,7 +105,31 @@ export interface PreviewTarget {
   name: string;
 }
 
-const HOME: Panel = { mode: "home" };
+const TASKS: Panel = { mode: "tasks" };
+
+/** What the side panel shows, whether it's out, and the pages closing it goes back through. */
+interface Nav {
+  panel: Panel;
+  open: boolean;
+  under: Panel[];
+}
+
+/** An event or a form: it comes and goes over whatever page was open. */
+const passing = (p: Panel) => p.mode === "new" || p.mode === "details";
+
+/** What stays under `p` when it opens: nothing if the panel was away, so closing puts it away again. */
+function pagesUnder({ panel, open, under }: Nav, p: Panel): Panel[] {
+  if (!open) return [];
+  const pages = passing(panel) ? under : [...under, panel];
+  // One group replaces another.
+  return p.mode === "group" ? pages.filter((u) => u.mode !== "group") : pages;
+}
+
+function back({ panel, under }: Nav): Nav {
+  if (under.length > 0) return { panel: under[under.length - 1], open: true, under: under.slice(0, -1) };
+  // Put away on a page that can be brought out again.
+  return { panel: passing(panel) ? TASKS : panel.mode === "group" ? { mode: "groups" } : panel, open: false, under: [] };
+}
 
 const Ctx = createContext<CalendarState | null>(null);
 const VIEW_KEY = "syncspace.view";
@@ -134,19 +159,8 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
   const dayCount = clampDays(smallDays ?? profile.calendarDays ?? DAYS_DEFAULT);
   const [view, setViewState] = useState<View>("days");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
-  const [panel, setPanelState] = useState<Panel>(HOME);
-  /** The page under an open event or form. */
-  const [under, setUnder] = useState<Panel>(HOME);
-  const [panelOpen, setPanelOpenState] = useState(true);
-  /** The same, for handlers that shouldn't change every time it does. */
-  const isOpen = useRef(true);
-  /** Opened only to show an event or a form, so it folds away again with it. */
-  const lent = useRef(false);
-  const setPanelOpen = useCallback((v: boolean) => {
-    isOpen.current = v;
-    lent.current = false;
-    setPanelOpenState(v);
-  }, []);
+  const [{ panel, open: panelOpen, under }, setNav] = useState<Nav>({ panel: TASKS, open: true, under: [] });
+  const setPanelOpen = useCallback((open: boolean) => setNav((n) => ({ ...n, open, under: open ? n.under : [] })), []);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [heatGroupId, setHeatGroupId] = useState<string | null>(null);
   const [excludedMembers, setExcluded] = useState<Set<string>>(new Set());
@@ -188,25 +202,27 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setPanel = useCallback((p: Panel) => {
-    const passing = p.mode === "new" || p.mode === "details";
-    const fold = passing && (lent.current || !isOpen.current);
-    setPanelState(p);
-    if (!passing) setUnder(p);
-    setPanelOpen(true);
-    lent.current = fold;
+    setNav((n) => ({ panel: p, open: true, under: passing(p) || p.mode === "group" ? pagesUnder(n, p) : [] }));
     setDraft(p.mode === "new" && !p.draft.unscheduled ? p.draft : null);
     if (p.mode === "group") {
       setHeatGroupId(p.gid);
       setFriendOverlays(new Set());
-    }
-    else if (!passing) setHeatGroupId(null);
-  }, [setPanelOpen]);
+    } else if (!passing(p)) setHeatGroupId(null);
+  }, []);
 
   const closePanel = useCallback(() => {
-    const fold = lent.current;
-    setPanel(panel.mode === "new" || panel.mode === "details" ? under : HOME);
-    if (fold) setPanelOpen(false);
-  }, [panel.mode, under, setPanel, setPanelOpen]);
+    if (panel.mode === "group") setHeatGroupId(null);
+    setDraft(null);
+    setNav(back);
+  }, [panel.mode]);
+
+  const leaveGroup = useCallback(() => {
+    setHeatGroupId(null);
+    setNav((n) => {
+      const next = { ...n, under: n.under.filter((p) => p.mode !== "group") };
+      return n.panel.mode === "group" ? back(next) : next;
+    });
+  }, []);
 
   const setDayCount = useCallback(
     (n: number) => {
@@ -234,10 +250,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     setFriendView("only");
     if (uid) {
       // One selection at a time: a friend replaces a group's heatmap.
-      setHeatGroupId(null);
-      const leave = (p: Panel) => (p.mode === "group" ? HOME : p);
-      setPanelState(leave);
-      setUnder(leave);
+      leaveGroup();
     }
   };
 
@@ -255,6 +268,8 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     panel,
     setPanel,
     closePanel,
+    canGoBack: under.length > 0,
+    leaveGroup,
     panelOpen,
     setPanelOpen,
     draft,
@@ -300,15 +315,6 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
       setAgentView(v);
     },
     friendOverlays,
-    toggleFriendOverlay: (uid) => {
-      setFriendView("both");
-      setFriendOverlays((s) => {
-        const n = new Set(s);
-        if (n.has(uid)) n.delete(uid);
-        else n.add(uid);
-        return n;
-      });
-    },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

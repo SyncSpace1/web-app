@@ -23,7 +23,7 @@ export const HOUR_PX = 60; // same as the phone
 const DAY_PX = HOUR_PX * 24;
 const minToPx = (m: number) => (m / 60) * HOUR_PX;
 const GUTTER = 66;
-const HEADER_H = 58;
+const HEADER_H = 36;
 /** Virtual strip length in days (~±5.5 years around `base`); re-centred when you get near an end. */
 const TOTAL = 4000;
 const HALF = TOTAL / 2;
@@ -96,6 +96,8 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || !colW) return;
+    // A scroll still settling would read the new position with the old width, and change the date.
+    if (settleTimer.current) clearTimeout(settleTimer.current);
     el.scrollLeft = reported.current * colW;
     if (!didInitY.current) {
       didInitY.current = true;
@@ -322,7 +324,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
       >
         <div style={{ width: GUTTER + stripW }}>
           {/* Day headers (sticky top) */}
-          <div className="sticky top-0 z-40 flex bg-bg">
+          <div className="sticky top-0 z-40 flex bg-bg shadow-[0_0_0_1px_var(--bg)]">
             <div className="sticky left-0 z-10 shrink-0 bg-bg" style={{ width: GUTTER, height: HEADER_H }} />
             <div className="relative" style={{ width: stripW, height: HEADER_H }}>
               {days.map(({ i, d, key }) => {
@@ -332,14 +334,15 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     key={key}
                     style={colStyle(i)}
                     onClick={() => openDay(d)}
-                    className="group flex flex-col items-center justify-center gap-0.5"
+                    className={`group flex items-center justify-center overflow-hidden whitespace-nowrap ${colW < 56 ? "" : "gap-1"}`}
                     title="Start on this day"
                   >
                     <span className={`text-xs ${isToday ? "font-bold" : "text-muted"}`}>
-                      {fmtDate(d, { weekday: "short" })}
-                      {d.getDate() === 1 && `, ${fmtDate(d, { month: "short" })}`}
+                      {/* Narrow columns have room for one short word. */}
+                      {d.getDate() === 1 && colW < 96 ? "" : fmtDate(d, { weekday: colW < 56 ? "narrow" : "short" })}
+                      {d.getDate() === 1 && `${colW < 96 ? "" : ", "}${fmtDate(d, { month: "short" })}`}
                     </span>
-                    <span className={`flex h-8 min-w-8 items-center justify-center rounded-sm px-1 text-xl font-bold tabular-nums transition ${isToday ? "bg-accent text-on-accent" : "group-hover:bg-text/10"}`}>
+                    <span className={`flex h-6 min-w-6 items-center justify-center rounded-tile px-1 text-sm font-bold tabular-nums transition ${isToday ? "bg-accent text-on-accent" : "group-hover:bg-text/10"}`}>
                       {d.getDate()}
                     </span>
                   </button>

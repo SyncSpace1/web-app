@@ -4,6 +4,7 @@
 // click clears the day).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMe } from "@/components/providers/AuthProvider";
+import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { createHabit, deleteHabit, HABIT_PALETTE, setHabitCount, subscribeHabitCounts, subscribeHabits, updateHabit } from "@/lib/firestore/habits";
@@ -15,6 +16,7 @@ import { HabitGraph, HabitLegend, HabitWeekdays } from "@/components/habits/Habi
 
 export function HabitsPanel() {
   const { user } = useMe();
+  const { closePanel } = useCalendar();
   const toast = useToast();
   const [habits, setHabits] = useState<Habit[] | null>(null);
   const [counts, setCounts] = useState<HabitCounts>({});
@@ -61,7 +63,7 @@ export function HabitsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Habits" subtitle="Fill in a square each day you do it">
+      <PanelHeader title="Habits" subtitle="Fill in a square each day you do it" onClose={closePanel}>
         <IconButton label="New habit" data-quick="habit" onClick={() => setEditing("new")}>
           <Icon name="plus" />
         </IconButton>

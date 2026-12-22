@@ -61,7 +61,7 @@ export function TaskPanel() {
   const { tasks, taskExceptions, loaded, typeMap, agentDone } = useData();
   const dialog = useDialog();
   const { arm, drag } = useDrag();
-  const { setPanel } = useCalendar();
+  const { setPanel, closePanel } = useCalendar();
   const actions = useItemActions();
   const [text, setText] = useState("");
   const [openFolds, setOpenFolds] = useState<Record<string, boolean>>({ todo: true, overdue: true });
@@ -218,7 +218,7 @@ export function TaskPanel() {
 
   return (
     <div className="flex h-full flex-col" data-drop-tasks>
-      <PanelHeader title="To-dos" subtitle="Drag one to a time that suits" />
+      <PanelHeader title="To-dos" subtitle="Drag one to a time that suits" onClose={closePanel} />
       <div className="px-5 pb-3">
         <form
           onSubmit={(e) => {

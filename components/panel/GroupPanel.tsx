@@ -44,10 +44,13 @@ export function GroupPanel({ gid }: { gid: string }) {
   const ready = !!group && group.memberIds.every((m) => busy[m]?.loaded);
   const suggestions = useMemo(() => (group && ready ? bestSlots(cal.range.days, busy, included, duration) : []), [group, ready, cal.range.days, busy, included, duration]);
 
+  // Opened from the list of groups it goes back there; from its picture on the strip it just closes.
+  const leave = cal.canGoBack ? { onBack: cal.closePanel } : { onClose: cal.closePanel };
+
   if (!group) {
     return (
       <div className="flex h-full flex-col">
-        <PanelHeader title="Group" onBack={cal.closePanel} />
+        <PanelHeader title="Group" {...leave} />
         <div className="p-4">
           <Empty icon="groups" title="Group not found">This group no longer exists or you left it.</Empty>
         </div>
@@ -82,7 +85,7 @@ export function GroupPanel({ gid }: { gid: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title={group.name} subtitle={`${group.memberIds.length} members`} onBack={cal.closePanel}>
+      <PanelHeader title={group.name} subtitle={`${group.memberIds.length} members`} {...leave}>
         <span className="mt-1 h-3 w-3 rounded-full" style={{ background: group.color }} />
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -267,7 +270,7 @@ export function GroupPanel({ gid }: { gid: string }) {
                   aria-checked={group.color === c}
                   aria-label={c}
                   onClick={() => run(() => updateGroup(gid, { color: c }))}
-                  className={`h-5 w-5 rounded-full ${group.color.toUpperCase() === c.toUpperCase() ? "ring-2 ring-text ring-offset-2 ring-offset-rail" : ""}`}
+                  className={`h-5 w-5 rounded-full ${group.color.toUpperCase() === c.toUpperCase() ? "ring-2 ring-text ring-offset-2 ring-offset-bg" : ""}`}
                   style={{ background: c }}
                 />
               ))}

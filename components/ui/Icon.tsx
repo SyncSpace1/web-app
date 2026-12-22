@@ -1,6 +1,5 @@
 // Minimal inline icon set (stroke icons, 24px grid).
 const paths: Record<string, React.ReactNode> = {
-  home: (<><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" /><path d="M10 20v-6h4v6" /></>),
   calendar: (<><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></>),
   tasks: (<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m7 10 2 2 4-4M7 16h10" /></>),
   friends: (<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.6c2.4.2 4.2 1.9 5 4.9" /></>),
