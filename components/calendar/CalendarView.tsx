@@ -186,7 +186,7 @@ export function CalendarView() {
       )}
       {group && (
         <Strip icon={view === "month" || heat ? "heat" : null} onClose={() => cal.setPanel({ mode: "home" })} closeLabel="Back to just my calendar">
-          {view === "month" ? `Switch to the days view to see when ${group.name} is free.` : heat ? `The darker it is, the more of ${group.name} is free. Drag to plan something.` : `Checking when ${group.name} is free…`}
+          {view === "month" ? `Switch to the days view to see when ${group.name} is free.` : heat ? `The stronger the colour, the more of ${group.name} is free. Drag to plan something.` : `Checking when ${group.name} is free…`}
         </Strip>
       )}
       {cal.searchOpen && <SearchDialog />}

@@ -102,7 +102,7 @@ export function GroupPanel({ gid }: { gid: string }) {
                 <div className="h-2.5 flex-1 rounded-tile" style={{ background: "linear-gradient(90deg, rgb(var(--heat) / 0), rgb(var(--heat) / .62))" }} />
                 <span>Everyone free</span>
               </div>
-              <p className="mt-2 text-xs text-muted">The darker it is, the more people are free. Drag across the calendar to plan something together.</p>
+              <p className="mt-2 text-xs text-muted">The stronger the colour, the more people are free. Drag across the calendar to plan something together.</p>
             </>
           )}
         </Section>
