@@ -97,7 +97,7 @@
   --field-line: #e9b949;
 }
 
-/* Warm sand with terracotta: the second light theme. */
+/* Warm sand with terracotta. */
 :root[data-theme="Sand"] {
   --scheme: light;
   --bg: #e2d3b9;
@@ -121,6 +121,310 @@
   --field-line: #94784c;
   --lift: rgb(66 48 28 / 0.4);
   --shade: rgb(66 48 28 / 0.14);
+  --vivid: 30%;
+}
+
+/* Aubergine with apricot. */
+:root[data-theme="Plum"] {
+  --bg: #1e1230;
+  --rail: #160c25;
+  --raised: #301f4a;
+  --container: #453063;
+  --line: #453063;
+  --line-soft: #281a3e;
+  --text: #f1e9fb;
+  --muted: #bfaed6;
+  --primary: #f1e9fb;
+  --accent: #ffb385;
+  --on-accent: #1e1230;
+  --heat: 255 179 133;
+  --danger: #ff8f9c;
+  --now: #ffb385;
+  --on-now: #1e1230;
+  --appbar: #301f4a;
+  --on-appbar: #f1e9fb;
+  --field: #301f4a;
+  --field-line: #ffb385;
+}
+
+/* Deep teal with coral. */
+:root[data-theme="Lagoon"] {
+  --bg: #06262c;
+  --rail: #041c21;
+  --raised: #0f3a42;
+  --container: #1b515b;
+  --line: #1b515b;
+  --line-soft: #0b3038;
+  --text: #e2f5f5;
+  --muted: #9cc8cc;
+  --primary: #e2f5f5;
+  --accent: #ff9179;
+  --on-accent: #06262c;
+  --heat: 255 145 121;
+  --danger: #ffa3b1;
+  --now: #ff9179;
+  --on-now: #06262c;
+  --appbar: #0f3a42;
+  --on-appbar: #e2f5f5;
+  --field: #0f3a42;
+  --field-line: #ff9179;
+}
+
+/* Dark chocolate with mint. */
+:root[data-theme="Cocoa"] {
+  --bg: #231814;
+  --rail: #1a110e;
+  --raised: #38281f;
+  --container: #503b2f;
+  --line: #503b2f;
+  --line-soft: #2d2019;
+  --text: #f6ebe2;
+  --muted: #ceb5a4;
+  --primary: #f6ebe2;
+  --accent: #8fdcb8;
+  --on-accent: #231814;
+  --heat: 143 220 184;
+  --danger: #ff9a8a;
+  --now: #8fdcb8;
+  --on-now: #231814;
+  --appbar: #38281f;
+  --on-appbar: #f6ebe2;
+  --field: #38281f;
+  --field-line: #8fdcb8;
+}
+
+/* Soft pink with raspberry. */
+:root[data-theme="Blossom"] {
+  --scheme: light;
+  --bg: #edc9d2;
+  --rail: #e4bac5;
+  --raised: #f6dde3;
+  --container: #dfa9b7;
+  --line: #d39bab;
+  --line-soft: #e2b8c3;
+  --text: #3b1522;
+  --muted: #64293c;
+  --primary: #64293c;
+  --accent: #8c1d4a;
+  --on-accent: #ffffff;
+  --heat: 140 29 74;
+  --danger: #8a1a12;
+  --now: #8c1d4a;
+  --on-now: #ffffff;
+  --appbar: #dc9fb0;
+  --on-appbar: #3b1522;
+  --field: #fbecef;
+  --field-line: #b5607a;
+  --lift: rgb(74 26 44 / 0.4);
+  --shade: rgb(74 26 44 / 0.14);
+  --vivid: 30%;
+}
+
+/* Soft green with a deep green. */
+:root[data-theme="Matcha"] {
+  --scheme: light;
+  --bg: #c8d7b2;
+  --rail: #bbcca3;
+  --raised: #dce7cb;
+  --container: #adc38f;
+  --line: #a3b887;
+  --line-soft: #b9c9a1;
+  --text: #1f2c16;
+  --muted: #3a4d2b;
+  --primary: #3a4d2b;
+  --accent: #2f5a2c;
+  --on-accent: #ffffff;
+  --heat: 47 90 44;
+  --danger: #8a1c1c;
+  --now: #2f5a2c;
+  --on-now: #ffffff;
+  --appbar: #a6bd86;
+  --on-appbar: #1f2c16;
+  --field: #ebf2df;
+  --field-line: #6d8a4c;
+  --lift: rgb(38 54 26 / 0.4);
+  --shade: rgb(38 54 26 / 0.14);
+  --vivid: 30%;
+}
+
+/* Lavender with violet. */
+:root[data-theme="Lilac"] {
+  --scheme: light;
+  --bg: #cfc6e9;
+  --rail: #c1b6e0;
+  --raised: #e1daf4;
+  --container: #b3a4da;
+  --line: #a99ad1;
+  --line-soft: #beb3dd;
+  --text: #251a42;
+  --muted: #43346b;
+  --primary: #43346b;
+  --accent: #51309a;
+  --on-accent: #ffffff;
+  --heat: 81 48 154;
+  --danger: #8c1836;
+  --now: #51309a;
+  --on-now: #ffffff;
+  --appbar: #ab9bd5;
+  --on-appbar: #251a42;
+  --field: #efebfa;
+  --field-line: #7b66b8;
+  --lift: rgb(44 30 82 / 0.4);
+  --shade: rgb(44 30 82 / 0.14);
+  --vivid: 30%;
+}
+
+/* Dark grey with sky blue. */
+:root[data-theme="Slate"] {
+  --bg: #1f242b;
+  --rail: #171b21;
+  --raised: #2e353f;
+  --container: #414b57;
+  --line: #414b57;
+  --line-soft: #282e37;
+  --text: #e9eef4;
+  --muted: #b9c4d0;
+  --primary: #e9eef4;
+  --accent: #7cc7ff;
+  --on-accent: #14202c;
+  --heat: 124 199 255;
+  --danger: #ff9a9a;
+  --now: #7cc7ff;
+  --on-now: #14202c;
+  --appbar: #2e353f;
+  --on-appbar: #e9eef4;
+  --field: #2e353f;
+  --field-line: #7cc7ff;
+}
+
+/* Clean white with cobalt. */
+:root[data-theme="Snow"] {
+  --scheme: light;
+  --bg: #f3f5f8;
+  --rail: #e5e9ef;
+  --raised: #ffffff;
+  --container: #d3dbe6;
+  --line: #cfd7e2;
+  --line-soft: #e2e7ee;
+  --text: #1a2330;
+  --muted: #4a5668;
+  --primary: #4a5668;
+  --accent: #2450b5;
+  --on-accent: #ffffff;
+  --heat: 36 80 181;
+  --danger: #a3182a;
+  --now: #2450b5;
+  --on-now: #ffffff;
+  --appbar: #cbd5e2;
+  --on-appbar: #1a2330;
+  --field: #ffffff;
+  --field-line: #8393a8;
+  --lift: rgb(30 42 62 / 0.4);
+  --shade: rgb(30 42 62 / 0.14);
+  --vivid: 30%;
+}
+
+/* Soft yellow with deep teal. */
+:root[data-theme="Butter"] {
+  --scheme: light;
+  --bg: #f1e2a6;
+  --rail: #e6d592;
+  --raised: #f9efc8;
+  --container: #dcc877;
+  --line: #d3be70;
+  --line-soft: #e4d394;
+  --text: #2c2610;
+  --muted: #55491f;
+  --primary: #55491f;
+  --accent: #0d5553;
+  --on-accent: #ffffff;
+  --heat: 13 85 83;
+  --danger: #8f1d14;
+  --now: #0d5553;
+  --on-now: #ffffff;
+  --appbar: #d6c06a;
+  --on-appbar: #2c2610;
+  --field: #fcf6df;
+  --field-line: #98822f;
+  --lift: rgb(66 54 14 / 0.4);
+  --shade: rgb(66 54 14 / 0.14);
+  --vivid: 30%;
+}
+
+/* Vivid indigo with lemon. */
+:root[data-theme="Indigo"] {
+  --bg: #1d1b56;
+  --rail: #151343;
+  --raised: #2c2a72;
+  --container: #3d3a8c;
+  --line: #3d3a8c;
+  --line-soft: #252365;
+  --text: #ecebff;
+  --muted: #bdbbea;
+  --primary: #ecebff;
+  --accent: #ffe066;
+  --on-accent: #1d1b56;
+  --heat: 255 224 102;
+  --danger: #ff9db0;
+  --now: #ffe066;
+  --on-now: #1d1b56;
+  --appbar: #2c2a72;
+  --on-appbar: #ecebff;
+  --field: #2c2a72;
+  --field-line: #ffe066;
+}
+
+/* Soft peach with berry. */
+:root[data-theme="Peach"] {
+  --scheme: light;
+  --bg: #f6cfb6;
+  --rail: #edc0a4;
+  --raised: #fbe2d2;
+  --container: #e8b091;
+  --line: #deae91;
+  --line-soft: #ebc0a6;
+  --text: #3a1c14;
+  --muted: #63382b;
+  --primary: #63382b;
+  --accent: #7a2450;
+  --on-accent: #ffffff;
+  --heat: 122 36 80;
+  --danger: #8c1616;
+  --now: #7a2450;
+  --on-now: #ffffff;
+  --appbar: #e5a988;
+  --on-appbar: #3a1c14;
+  --field: #fdeee4;
+  --field-line: #b06a48;
+  --lift: rgb(78 38 22 / 0.4);
+  --shade: rgb(78 38 22 / 0.14);
+  --vivid: 30%;
+}
+
+/* Pale mint with deep blue. */
+:root[data-theme="Mint"] {
+  --scheme: light;
+  --bg: #c2e6dc;
+  --rail: #b1dacf;
+  --raised: #dbf2ec;
+  --container: #a0d0c3;
+  --line: #9dcbbf;
+  --line-soft: #b3dacf;
+  --text: #12302b;
+  --muted: #2c4f48;
+  --primary: #2c4f48;
+  --accent: #233c8f;
+  --on-accent: #ffffff;
+  --heat: 35 60 143;
+  --danger: #8c1a24;
+  --now: #233c8f;
+  --on-now: #ffffff;
+  --appbar: #97cbbd;
+  --on-appbar: #12302b;
+  --field: #ebf8f4;
+  --field-line: #5a9586;
+  --lift: rgb(18 60 52 / 0.4);
+  --shade: rgb(18 60 52 / 0.14);
   --vivid: 30%;
 }
 
