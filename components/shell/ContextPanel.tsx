@@ -59,7 +59,7 @@ export function ContextPanel() {
   }
 
   return (
-    <aside aria-label="Context panel" style={{ ["--panel-w" as string]: `${width}px` }} className="ss-slide-in relative flex w-[var(--panel-w)] shrink-0 flex-col border-l border-line bg-rail max-md:absolute max-md:w-[340px] max-md:max-w-full max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:shadow-2xl">
+    <aside aria-label="Context panel" style={{ ["--panel-w" as string]: `${width}px` }} className="ss-slide-in relative flex w-[var(--panel-w)] shrink-0 flex-col border-l border-line bg-rail max-md:absolute max-md:w-[340px] max-md:max-w-full max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:shadow-pop">
       {/* Drag to resize, double-click for the original width. */}
       <div
         role="separator"
@@ -79,9 +79,9 @@ export function ContextPanel() {
       {taskDrag && panel.mode !== "tasks" && (
         <div
           data-drop-tasks
-          className={`absolute inset-0 z-20 flex items-center justify-center bg-rail/90 p-6 text-center text-sm font-extrabold transition ${drag?.hover?.type === "tasks" ? "text-accent" : "text-muted"}`}
+          className={`absolute inset-0 z-20 flex items-center justify-center bg-rail/90 p-6 text-center text-sm font-semibold transition ${drag?.hover?.type === "tasks" ? "text-accent" : "text-muted"}`}
         >
-          <div className={`w-full rounded-[8px] border-2 border-dashed px-4 py-10 ${drag?.hover?.type === "tasks" ? "border-accent bg-accent/15" : "border-line"}`}>
+          <div className={`w-full rounded-sm border-2 border-dashed px-4 py-10 ${drag?.hover?.type === "tasks" ? "border-accent bg-accent/15" : "border-line"}`}>
             Drop here to move it back to your task list
           </div>
         </div>

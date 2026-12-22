@@ -127,7 +127,7 @@ export function CalendarView() {
           <Logo size={30} />
         </span>
         <QuickAdd />
-        <button onClick={cal.today} className="rounded-[8px] border border-current/40 px-3 py-1.5 text-sm font-bold hover:border-current" title="Today (T)">
+        <button onClick={cal.today} className="rounded-sm bg-current/10 px-3 py-1.5 text-sm font-semibold transition hover:bg-current/20" title="Today (T)">
           Today
         </button>
         <div className="flex">
@@ -138,7 +138,7 @@ export function CalendarView() {
             <Icon name="right" />
           </IconButton>
         </div>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-black">{title(view, anchor, range.days)}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-xl font-bold">{title(view, anchor, range.days)}</h1>
         <Segmented
           value={view}
           onChange={cal.setView}
@@ -161,16 +161,14 @@ export function CalendarView() {
                 aria-label={AGENT_VIEW_TEXT[agentView]}
                 title={AGENT_VIEW_TEXT[agentView]}
                 onClick={cal.cycleAgent}
-                className={`flex h-8 w-9 shrink-0 items-center justify-center rounded-[8px] border transition ${
-                  agentView === "assistant" ? "border-accent bg-accent text-on-accent" : agentView === "both" ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"
-                }`}
+                className={`ss-chip ${agentView === "assistant" ? "bg-accent! text-on-accent" : agentView === "both" ? "ss-chip-on" : ""}`}
               >
                 <Icon name="bot" size={18} />
               </button>
               {(friends.length > 0 || groups.length > 0) && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-current/30" />}
             </>
           )}
-          {friends.length > 0 && <span className="shrink-0 text-sm font-bold">Friends</span>}
+          {friends.length > 0 && <span className="shrink-0 text-xs font-semibold opacity-75">Friends</span>}
           {friends.map((f) => {
             const mode = friendId === f.uid ? friendView : null;
             return (
@@ -179,18 +177,16 @@ export function CalendarView() {
                 aria-pressed={!!mode}
                 title={mode === "only" ? "Show my calendar with when they're free" : mode === "both" ? "Back to just my calendar" : friendLevels[f.uid] === "busy" ? "Show when they're free" : "Show only their calendar"}
                 onClick={() => cal.cycleFriend(f.uid, friendLevels[f.uid] === "busy")}
-                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border py-1.5 pl-1.5 pr-3 text-sm font-bold transition ${
-                  mode === "only" ? "border-accent bg-accent text-on-accent" : mode === "both" ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"
-                }`}
+                className={`ss-chip pl-1.5 ${mode === "only" ? "bg-accent! text-on-accent" : mode === "both" ? "ss-chip-on" : ""}`}
               >
-                <Avatar name={friendNames[f.uid]?.displayName ?? "?"} photoURL={friendNames[f.uid]?.photoURL} size={18} />
+                <Avatar name={friendNames[f.uid]?.displayName ?? "?"} photoURL={friendNames[f.uid]?.photoURL} size={20} />
                 {firstName(friendNames[f.uid]?.displayName) || "…"}
                 {mode === "both" && <Icon name="heat" size={13} />}
               </button>
             );
           })}
           {friends.length > 0 && groups.length > 0 && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-current/30" />}
-          {groups.length > 0 && <span className="shrink-0 text-sm font-bold">Groups</span>}
+          {groups.length > 0 && <span className="shrink-0 text-xs font-semibold opacity-75">Groups</span>}
           {groups.map((g) => {
             const on = group?.id === g.id;
             return (
@@ -198,10 +194,10 @@ export function CalendarView() {
                 key={g.id}
                 aria-pressed={on}
                 onClick={() => cal.setPanel(on ? { mode: "tasks" } : { mode: "group", gid: g.id })}
-                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-sm font-bold transition ${on ? "bg-accent/15" : "hover:brightness-125"}`}
-                style={{ borderColor: on ? "var(--accent)" : g.color, color: on ? "var(--accent)" : g.color }}
+                className={`ss-chip ${on ? "ss-chip-on" : ""}`}
               >
-                <Icon name="groups" size={15} />
+                {/* The group's colour as a dot: as text it can't be read on the light themes. */}
+                <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />
                 {g.name}
               </button>
             );
@@ -209,8 +205,8 @@ export function CalendarView() {
         </div>
       )}
       {friendId && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-accent/15 px-3 py-1.5 text-xs">
-          {friendBusy?.loaded ? <Icon name={heat ? "heat" : "eye"} size={13} className="shrink-0 text-accent" /> : <span className="ss-spinner !h-3 !w-3 shrink-0" />}
+        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-raised px-3 py-1.5 text-xs">
+          {friendBusy?.loaded ? <Icon name={heat ? "heat" : "eye"} size={13} className="shrink-0 text-muted" /> : <span className="ss-spinner !h-3 !w-3 shrink-0" />}
           <span className="min-w-0 flex-1 truncate">
             {!friendBusy?.loaded
               ? `Loading ${friendName}'s calendar…`
@@ -225,19 +221,19 @@ export function CalendarView() {
         </div>
       )}
       {group && view !== "month" && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-accent/15 px-3 py-1.5 text-xs">
-          {heat ? <Icon name="heat" size={13} className="shrink-0 text-accent" /> : <span className="ss-spinner !h-3 !w-3 shrink-0" />}
+        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-raised px-3 py-1.5 text-xs">
+          {heat ? <Icon name="heat" size={13} className="shrink-0 text-muted" /> : <span className="ss-spinner !h-3 !w-3 shrink-0" />}
           <span className="min-w-0 flex-1 truncate">{heat ? `Darker = more of ${group.name} is free.` : `Checking when ${group.name} is free…`}</span>
         </div>
       )}
       {cal.searchOpen && <SearchDialog />}
       {preview && previewLevel && (
-        <div className="flex items-center gap-2 border-b border-accent/40 bg-accent/15 px-3 py-1.5 text-sm">
-          <Icon name="eye" size={15} className="text-accent" />
+        <div className="flex items-center gap-2 border-b border-line bg-raised px-3 py-1.5 text-sm">
+          <Icon name="eye" size={15} className="text-muted" />
           <span className="min-w-0 flex-1 truncate">
             Previewing as <b>{preview.name}</b>: {PREVIEW_TEXT[previewLevel]}
           </span>
-          <button className="rounded-[6px] px-2 py-0.5 text-xs font-extrabold text-accent hover:bg-accent/20" onClick={() => cal.setPreview(null)}>
+          <button className="rounded-sm px-2 py-0.5 text-xs font-semibold hover:bg-container" onClick={() => cal.setPreview(null)}>
             Exit preview
           </button>
         </div>

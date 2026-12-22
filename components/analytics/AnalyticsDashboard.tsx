@@ -154,10 +154,10 @@ export function AnalyticsDashboard() {
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setAnalyticsOpen(false)}>
-      <div role="dialog" aria-modal="true" aria-label="Insights" className="ss-slide-in flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-[16px] border border-line bg-rail shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Insights" className="ss-slide-in flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-md bg-bg shadow-pop">
         <header className="flex items-center gap-3 border-b border-line px-5 py-3">
-          <Icon name="chart" className="text-accent" />
-          <h2 className="flex-1 text-lg font-black">Insights</h2>
+          <Icon name="chart" className="text-muted" />
+          <h2 className="flex-1 text-xl font-bold">Insights</h2>
           <Segmented<Range>
             value={range}
             onChange={setRange}
@@ -167,13 +167,13 @@ export function AnalyticsDashboard() {
               { value: "90", label: "90 days" },
             ]}
           />
-          <button aria-label="Close insights" className="rounded-[8px] p-1.5 text-muted hover:bg-container hover:text-text" onClick={() => setAnalyticsOpen(false)}>
+          <button aria-label="Close insights" className="rounded-sm p-1.5 text-muted hover:bg-container hover:text-text" onClick={() => setAnalyticsOpen(false)}>
             <Icon name="close" size={18} />
           </button>
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
-          {error && <p className="rounded-[8px] bg-danger/15 p-3 text-sm font-bold text-danger">Couldn&apos;t load your events. Try again in a moment.</p>}
+          {error && <p className="rounded-sm bg-danger/15 p-3 text-sm font-semibold text-danger">Couldn&apos;t load your events. Try again in a moment.</p>}
           {!stats && !error && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[0, 1, 2, 3].map((i) => (
@@ -202,7 +202,7 @@ export function AnalyticsDashboard() {
                       const color = t?.color ?? "#90A4AE";
                       return (
                         <li key={id} className="flex items-center gap-3 text-sm">
-                          <span className="w-28 shrink-0 truncate font-bold">{id === NO_TYPE ? "No type" : (t?.name ?? id)}</span>
+                          <span className="w-28 shrink-0 truncate font-semibold">{id === NO_TYPE ? "No type" : (t?.name ?? id)}</span>
                           <div className="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-bg">
                             <div className="h-full rounded-full transition-all" style={{ width: `${(h / maxType) * 100}%`, background: color }} />
                           </div>
@@ -220,7 +220,7 @@ export function AnalyticsDashboard() {
                     {stats.byWeekday.map((h, i) => (
                       <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${WEEKDAYS[i]}: ${fmtDuration(Math.round(h * 60))}`}>
                         <div className="w-full rounded-t-[4px] bg-accent transition-all" style={{ height: `${(h / maxWd) * 100}%`, minHeight: h > 0 ? 3 : 0 }} />
-                        <span className="text-[10px] font-bold text-muted">{WEEKDAYS[i]}</span>
+                        <span className="text-2xs font-semibold text-muted">{WEEKDAYS[i]}</span>
                       </div>
                     ))}
                   </div>
@@ -229,11 +229,11 @@ export function AnalyticsDashboard() {
                   <div className="flex h-32 items-end gap-px">
                     {stats.byHour.map((h, i) => (
                       <div key={i} className="flex h-full flex-1 flex-col justify-end" title={`${fmtHour(i)}: ${fmtDuration(Math.round(h * 60))}`}>
-                        <div className="w-full rounded-t-[2px] bg-accent/80 transition-all" style={{ height: `${(h / maxHr) * 100}%`, minHeight: h > 0 ? 2 : 0 }} />
+                        <div className="w-full rounded-t-tick bg-accent/80 transition-all" style={{ height: `${(h / maxHr) * 100}%`, minHeight: h > 0 ? 2 : 0 }} />
                       </div>
                     ))}
                   </div>
-                  <div className="mt-1 flex justify-between text-[10px] font-bold text-muted">
+                  <div className="mt-1 flex justify-between text-2xs font-semibold text-muted">
                     <span>{fmtHour(0)}</span>
                     <span>{fmtHour(6)}</span>
                     <span>{fmtHour(12)}</span>
@@ -278,9 +278,9 @@ export function AnalyticsDashboard() {
 function Kpi({ label, value, hint, danger }: { label: string; value: string; hint?: string; danger?: boolean }) {
   return (
     <div className="ss-card px-3.5 py-3">
-      <div className="text-[11px] font-extrabold uppercase tracking-wider text-muted">{label}</div>
-      <div className="mt-0.5 text-2xl font-black tabular-nums">{value}</div>
-      {hint && <div className={`text-xs ${danger ? "font-bold text-danger" : "text-muted"}`}>{hint}</div>}
+      <div className="text-2xs font-semibold text-muted">{label}</div>
+      <div className="mt-0.5 text-display font-bold tabular-nums">{value}</div>
+      {hint && <div className={`text-xs ${danger ? "font-semibold text-danger" : "text-muted"}`}>{hint}</div>}
     </div>
   );
 }
@@ -288,7 +288,7 @@ function Kpi({ label, value, hint, danger }: { label: string; value: string; hin
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="ss-card p-4">
-      <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-muted">{title}</h3>
+      <h3 className="mb-3 text-xs font-bold text-muted">{title}</h3>
       {children}
     </section>
   );
@@ -302,17 +302,17 @@ function DoneBy({ me, assistant }: { me: number; assistant: number }) {
     <Card title="Done by">
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <div className="flex items-center gap-1.5 text-sm font-bold">
+          <div className="flex items-center gap-1.5 text-sm font-semibold">
             <span className="h-2.5 w-2.5 rounded-full bg-accent" /> You
           </div>
-          <div className="text-3xl font-black tabular-nums">{me}</div>
+          <div className="text-display font-bold tabular-nums">{me}</div>
           <div className="text-xs text-muted">{total ? `${pct(me)}% of tasks done` : "nothing done yet"}</div>
         </div>
         <div>
-          <div className="flex items-center gap-1.5 text-sm font-bold">
+          <div className="flex items-center gap-1.5 text-sm font-semibold">
             <Icon name="bot" size={14} className="text-muted" /> Assistant
           </div>
-          <div className="text-3xl font-black tabular-nums">{assistant}</div>
+          <div className="text-display font-bold tabular-nums">{assistant}</div>
           <div className="text-xs text-muted">{total ? `${pct(assistant)}% of tasks done` : "nothing done yet"}</div>
         </div>
       </div>

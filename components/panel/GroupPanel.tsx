@@ -49,7 +49,7 @@ export function GroupPanel({ gid }: { gid: string }) {
       <div className="flex h-full flex-col">
         <PanelHeader title="Group" onClose={() => cal.setPanel({ mode: "groups" })} />
         <div className="p-4">
-          <Empty>This group no longer exists or you left it.</Empty>
+          <Empty icon="groups" title="Group not found">This group no longer exists or you left it.</Empty>
         </div>
       </div>
     );
@@ -90,7 +90,7 @@ export function GroupPanel({ gid }: { gid: string }) {
           {viewIsMonth ? (
             <p className="text-sm text-muted">
               Switch to{" "}
-              <button className="font-bold text-accent" onClick={() => cal.setView("days")}>
+              <button className="font-semibold underline underline-offset-2" onClick={() => cal.setView("days")}>
                 the days view
               </button>{" "}
               to see when everyone&apos;s free.
@@ -127,20 +127,20 @@ export function GroupPanel({ gid }: { gid: string }) {
                 ))}
               </div>
             ) : suggestions.length === 0 ? (
-              <Empty>No upcoming slots in this view.</Empty>
+              <Empty icon="clock" title="No upcoming slots">Nothing left in the days shown.</Empty>
             ) : (
               <ul className="space-y-1">
                 {suggestions.map((s) => (
                   <li key={s.start.toISOString()}>
                     <button
                       onClick={() => cal.setPanel({ mode: "new", draft: { start: s.start, end: s.end, allDay: false, groupId: gid } })}
-                      className="flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-sm hover:bg-raised"
+                      className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-raised"
                     >
-                      <span className="w-24 shrink-0 font-bold">{fmtDate(s.start, { weekday: "short", day: "numeric" })}</span>
+                      <span className="w-24 shrink-0 font-semibold">{fmtDate(s.start, { weekday: "short", day: "numeric" })}</span>
                       <span className="flex-1 text-muted">
                         {fmtTime(s.start)} – {fmtTime(s.end)}
                       </span>
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${s.free === s.total ? "bg-accent text-on-accent" : "bg-container"}`}>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.free === s.total ? "bg-accent text-on-accent" : "bg-container"}`}>
                         {s.free}/{s.total}
                       </span>
                     </button>
@@ -158,27 +158,27 @@ export function GroupPanel({ gid }: { gid: string }) {
               const admin = group.adminIds.includes(m);
               const b = busy[m];
               return (
-                <li key={m} className="group/m flex items-center gap-2 rounded-[8px] px-1.5 py-1.5 hover:bg-raised">
+                <li key={m} className="group/m flex items-center gap-2 rounded-sm px-1.5 py-1.5 hover:bg-raised">
                   <Toggle checked={!cal.excludedMembers.has(m)} onChange={() => cal.toggleMember(m)} label={`Include ${p?.displayName ?? "member"} in heatmap`} />
                   <Avatar name={p?.displayName ?? "…"} photoURL={p?.photoURL} uid={m} size={26} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1 truncate text-sm font-bold">
+                    <div className="flex items-center gap-1 truncate text-sm font-semibold">
                       {p?.displayName ?? "…"}
                       {m === user.uid && <span className="text-xs font-semibold text-muted">(you)</span>}
-                      {admin && <Icon name="crown" size={12} className="text-accent" />}
+                      {admin && <Icon name="crown" size={12} className="text-muted" />}
                     </div>
-                    {b?.denied && <div className="text-[11px] text-muted">Not sharing availability</div>}
+                    {b?.denied && <div className="text-2xs text-muted">Not sharing availability</div>}
                   </div>
                   {isAdmin && m !== user.uid && (
                     <div className="flex gap-1 opacity-0 transition group-hover/m:opacity-100 focus-within:opacity-100">
                       <button
-                        className="rounded-[6px] px-1.5 py-0.5 text-[11px] font-bold text-muted hover:bg-container hover:text-text"
+                        className="rounded-sm px-1.5 py-0.5 text-2xs font-semibold text-muted hover:bg-container hover:text-text"
                         onClick={() => run(() => (admin ? demoteAdmin(group, m) : promoteToAdmin(gid, m)), admin ? "Admin removed" : "Made admin")}
                       >
                         {admin ? "Demote" : "Make admin"}
                       </button>
                       <button
-                        className="rounded-[6px] px-1.5 py-0.5 text-[11px] font-bold text-muted hover:bg-danger/20 hover:text-danger"
+                        className="rounded-sm px-1.5 py-0.5 text-2xs font-semibold text-muted hover:bg-danger/20 hover:text-danger"
                         onClick={async () => {
                           if (await confirm(`Remove ${p?.displayName ?? "member"} from ${group.name}?`, { confirmLabel: "Remove", danger: true })) run(() => removeMember(group, m));
                         }}
@@ -214,7 +214,7 @@ export function GroupPanel({ gid }: { gid: string }) {
                 <button
                   key={f.uid}
                   onClick={() => sendInvite({ uid: f.uid, email: people[f.uid]?.email }, people[f.uid]?.displayName ?? "friend")}
-                  className="flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs font-bold ring-1 ring-line hover:ring-accent"
+                  className="ss-chip pl-1.5"
                 >
                   <Avatar name={people[f.uid]?.displayName ?? "?"} photoURL={people[f.uid]?.photoURL} uid={f.uid} size={20} />+ {firstName(people[f.uid]?.displayName) || "…"}
                 </button>
@@ -228,7 +228,7 @@ export function GroupPanel({ gid }: { gid: string }) {
                   <Icon name="clock" size={12} />
                   <span className="min-w-0 flex-1 truncate">Invited {p.invitedEmail}</span>
                   {(
-                    <button className="font-bold hover:text-text" onClick={() => run(() => respondInvite(p, "cancelled"))}>
+                    <button className="font-semibold hover:text-text" onClick={() => run(() => respondInvite(p, "cancelled"))}>
                       Cancel
                     </button>
                   )}
@@ -241,7 +241,7 @@ export function GroupPanel({ gid }: { gid: string }) {
         {isAdmin && (
           <Section title="Settings">
             {renaming === null ? (
-              <button className="text-sm font-bold text-accent" onClick={() => setRenaming(group.name)}>
+              <button className="text-sm font-semibold underline decoration-current/40 underline-offset-2" onClick={() => setRenaming(group.name)}>
                 Rename group
               </button>
             ) : (
@@ -275,7 +275,7 @@ export function GroupPanel({ gid }: { gid: string }) {
           </Section>
         )}
       </div>
-      <div className="flex gap-2 border-t border-line p-3">
+      <div className="flex gap-2 p-3">
         <Button className="flex-1" onClick={() => cal.setPanel({ mode: "new", draft: { start: nextHour(), end: new Date(nextHour().getTime() + 3600_000), allDay: false, groupId: gid } })}>
           <Icon name="plus" size={16} /> Group event
         </Button>

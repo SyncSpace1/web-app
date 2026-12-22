@@ -20,7 +20,7 @@ export function PriorityBadge({ priority, size = 10 }: { priority?: number; size
   if (!priority || !PRIORITY_LABELS[priority]) return null;
   const label = `${PRIORITY_LABELS[priority]} priority`;
   return (
-    <span role="img" aria-label={label} title={label} className="flex shrink-0 rounded-[4px] bg-black/60 p-[2px]" style={{ color: PRIORITY_COLORS[priority] }}>
+    <span role="img" aria-label={label} title={label} className="flex shrink-0 rounded-tick bg-black/60 p-[2px]" style={{ color: PRIORITY_COLORS[priority] }}>
       <Icon name="flag" size={size} strokeWidth={3} />
     </span>
   );

@@ -34,19 +34,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             role={t.tone === "error" ? "alert" : "status"}
-            className="ss-fade-in pointer-events-auto flex max-w-md items-start gap-3 rounded-[8px] border border-line bg-raised px-4 py-3 text-sm shadow-2xl shadow-black/40"
+            className="ss-fade-in pointer-events-auto flex max-w-md items-start gap-3 rounded-md bg-raised px-4 py-3 text-sm shadow-pop"
           >
             <span
               className="mt-1 h-2 w-2 shrink-0 rounded-full"
-              style={{ background: t.tone === "error" ? "var(--danger)" : t.tone === "success" ? "#7BD389" : "var(--accent)" }}
+              style={{ background: t.tone === "error" ? "var(--danger)" : t.tone === "success" ? "#7BD389" : "var(--muted)" }}
             />
             <div className="min-w-0 flex-1">
-              <div className="font-bold">{t.title}</div>
+              <div className="font-semibold">{t.title}</div>
               {t.body && <div className="mt-0.5 text-muted">{t.body}</div>}
             </div>
             {t.action && (
               <button
-                className="shrink-0 rounded-[8px] px-2 py-1 font-bold text-accent hover:bg-container"
+                className="shrink-0 rounded-sm px-2 py-1 font-semibold hover:bg-container"
                 onClick={() => {
                   t.action!.run();
                   dismiss(t.id);

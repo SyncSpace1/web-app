@@ -67,7 +67,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
     <div className="flex h-full min-h-0 flex-col">
       <div className="grid shrink-0 grid-cols-7 border-b border-line">
         {days.slice(0, 7).map((d) => (
-          <div key={d.getDay()} className="py-2 text-center text-[11px] font-bold uppercase tracking-wider text-muted">
+          <div key={d.getDay()} className="py-2 text-center text-2xs font-semibold text-muted">
             {fmtDate(d, { weekday: "short" })}
           </div>
         ))}
@@ -93,7 +93,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                 onClick={() => {
                   openDay(d);
                 }}
-                className={`mb-0.5 flex h-6 min-w-6 items-center justify-center self-start rounded-full px-1 text-xs font-extrabold transition ${
+                className={`mb-0.5 flex h-6 min-w-6 items-center justify-center self-start rounded-full px-1 text-xs font-semibold transition ${
                   isToday ? "bg-accent text-on-accent" : inMonth ? "text-text hover:bg-container" : "text-muted hover:bg-container"
                 }`}
                 title="Show from this day"
@@ -115,7 +115,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                       if (o.readOnly) return;
                       arm({ type: "month-move", occ: o, grabDayOffset: 0 }, e, () => onOpen(o));
                     }}
-                    className={`flex cursor-pointer items-center gap-1 truncate rounded-[6px] px-1 py-0.5 text-[11px] hover:bg-container/60 ${draggingKey === o.key ? "opacity-30" : ""} ${
+                    className={`flex cursor-pointer items-center gap-1 truncate rounded-sm px-1 py-0.5 text-2xs hover:bg-container/60 ${draggingKey === o.key ? "opacity-30" : ""} ${
                       `${doneLook(o)} ${o.item.completed ? "line-through" : ""}`
                     }`}
                   >
@@ -123,7 +123,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                     <span className="h-2 w-2 shrink-0 rounded-full" style={o.free ? { boxShadow: `inset 0 0 0 1.5px ${o.color}` } : { background: o.color }} title={o.free ? "Free" : undefined} />
                     <span className="shrink-0 font-semibold text-muted">{fmtTime(o.start)}</span>
                     {o.owner === "agent" && <Icon name="bot" size={11} className="shrink-0 text-muted" />}
-                    <span className="truncate font-bold">{o.item.title}</span>
+                    <span className="truncate font-semibold">{o.item.title}</span>
                     <PriorityBadge priority={o.item.priority} size={9} />
                     <OthersFaces occ={o} size={13} />
                   </div>
@@ -135,7 +135,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                   onClick={() => {
                     openDay(d);
                   }}
-                  className="self-start rounded-[6px] px-1 text-[11px] font-extrabold text-muted hover:bg-container hover:text-text"
+                  className="self-start rounded-sm px-1 text-2xs font-semibold text-muted hover:bg-container hover:text-text"
                 >
                   +{list.length - MAX_CHIPS} more
                 </button>

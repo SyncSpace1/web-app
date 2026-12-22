@@ -75,7 +75,7 @@ export function ColorPicker({ value, colors, onChange, label, size = 24 }: { val
           role="dialog"
           aria-label={label}
           style={{ marginLeft: shift }}
-          className={`ss-fade-in absolute left-0 z-50 grid w-max grid-cols-5 gap-2 rounded-[10px] border border-line bg-raised p-2.5 shadow-2xl ${up ? "bottom-full mb-2" : "top-full mt-2"}`}
+          className={`ss-fade-in absolute left-0 z-50 grid w-max grid-cols-5 gap-2 rounded-md bg-raised p-2.5 shadow-pop ${up ? "bottom-full mb-2" : "top-full mt-2"}`}
         >
           {colors.map((c) => (
             <button

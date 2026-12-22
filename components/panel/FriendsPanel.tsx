@@ -68,7 +68,7 @@ export function FriendsPanel() {
     <div className="flex h-full flex-col">
       <PanelHeader title="Friends" subtitle="Share your availability with people you trust" onClose={() => setPanelOpen(false)} />
       <form
-        className="border-b border-line p-3"
+        className="px-4 pb-2 pt-1"
         onSubmit={(e) => {
           e.preventDefault();
           addByEmail();
@@ -93,7 +93,7 @@ export function FriendsPanel() {
             Add friend
           </Button>
         </div>
-        <p className="mt-1.5 text-[11px] text-muted" aria-live="polite">
+        <p className="mt-1.5 text-2xs text-muted" aria-live="polite">
           {notFound ? "No SyncSpace account uses that email. Check it, or ask them to sign up first." : "Type their whole email address, exactly. You can't search for people."}
         </p>
       </form>
@@ -105,7 +105,7 @@ export function FriendsPanel() {
               {incoming.map((r) => {
                 const p = people[r.from];
                 return (
-                  <li key={r.id} className="ss-fade-in flex items-center gap-2 rounded-[8px] bg-accent/10 px-2 py-2 ring-1 ring-accent/30">
+                  <li key={r.id} className="ss-card ss-fade-in flex items-center gap-2 p-3">
                     <Avatar name={p?.displayName ?? r.fromName ?? "?"} photoURL={p?.photoURL} uid={r.from} />
                     <div className="min-w-0 flex-1 text-sm">
                       <b>{p?.displayName ?? r.fromName ?? "Someone"}</b> wants to be friends
@@ -130,20 +130,20 @@ export function FriendsPanel() {
               <div className="ss-skeleton h-14" />
             </div>
           ) : friends.length === 0 ? (
-            <Empty action={<Button size="sm" onClick={() => focusQuick("friend")}>Add a friend</Button>}>No friends yet. Add someone by their full email address.</Empty>
+            <Empty icon="friends" title="No friends yet" action={<Button size="sm" onClick={() => focusQuick("friend")}>Add a friend</Button>}>Add someone by their full email address.</Empty>
           ) : (
             <ul className="space-y-2">
               {friends.map((f) => {
                 const p = people[f.uid];
                 return (
-                  <li key={f.uid} className="rounded-[8px] border border-line bg-bg p-2.5">
+                  <li key={f.uid} className="ss-card p-3">
                     <div className="flex items-center gap-2">
                       <Avatar name={p?.displayName ?? "…"} photoURL={p?.photoURL} uid={f.uid} />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-bold" title={p?.displayName}>{firstName(p?.displayName) || "…"}</div>
+                        <div className="truncate text-sm font-semibold" title={p?.displayName}>{firstName(p?.displayName) || "…"}</div>
                         <div className="truncate text-xs text-muted">{p?.email}</div>
                       </div>
-                      <label className="flex items-center gap-1.5 text-xs font-bold text-muted" title="Show their calendar on yours">
+                      <label className="flex items-center gap-1.5 text-xs font-semibold text-muted" title="Show their calendar on yours">
                         <Icon name="calendar" size={14} />
                         <Toggle checked={friendOverlays.has(f.uid)} onChange={() => toggleFriendOverlay(f.uid)} label={`Show ${p?.displayName ?? "friend"} on my calendar`} />
                       </label>
@@ -174,7 +174,7 @@ export function FriendsPanel() {
                         ))}
                       </select>
                       <button
-                        className="ml-auto text-xs font-bold text-muted hover:text-danger"
+                        className="ml-auto text-xs font-semibold text-muted hover:text-danger"
                         onClick={async () => {
                           if (await confirm(`Remove ${p?.displayName ?? "this friend"}?`, { body: "You'll stop sharing calendars with each other.", confirmLabel: "Remove", danger: true }))
                             run(f.uid, () => removeFriend(user.uid, f.uid));
@@ -197,7 +197,7 @@ export function FriendsPanel() {
                 <li key={r.id} className="flex items-center gap-2 px-1 py-1 text-sm">
                   <Avatar name={people[r.to]?.displayName ?? r.toName ?? "?"} uid={r.to} size={24} />
                   <span className="min-w-0 flex-1 truncate">{people[r.to]?.displayName ?? r.toName}</span>
-                  <button className="text-xs font-bold text-muted hover:text-text" onClick={() => run(r.id, () => respondFriendRequest(r, "cancelled"))}>
+                  <button className="text-xs font-semibold text-muted hover:text-text" onClick={() => run(r.id, () => respondFriendRequest(r, "cancelled"))}>
                     Cancel
                   </button>
                 </li>

@@ -19,17 +19,17 @@ import { TableKit } from "@tiptap/extension-table";
 const PROSE = [
   "break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
   "[&_p]:my-1 [&_p]:min-h-[1.25em]",
-  "[&_h1]:mb-1 [&_h1]:mt-3 [&_h1]:text-lg [&_h1]:font-black [&_h2]:mb-1 [&_h2]:mt-3 [&_h2]:text-base [&_h2]:font-extrabold [&_h3]:mb-1 [&_h3]:mt-2 [&_h3]:font-extrabold",
+  "[&_h1]:mb-1 [&_h1]:mt-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mb-1 [&_h2]:mt-3 [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-1 [&_h3]:mt-2 [&_h3]:font-bold",
   "[&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_li>p]:my-0",
   "[&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:pl-0 [&_li[data-checked]]:flex [&_li[data-checked]]:items-start [&_li[data-checked]]:gap-2 [&_li[data-checked]>label]:mt-[3px] [&_li[data-checked]>div]:flex-1 [&_li[data-checked=true]>div]:text-muted [&_li[data-checked=true]>div]:line-through",
   "[&_.contains-task-list]:list-none [&_.contains-task-list]:pl-1 [&_.task-list-item_input]:mr-2 [&_input[type=checkbox]]:accent-[var(--accent)]",
-  "[&_a]:text-accent [&_a]:underline",
-  "[&_blockquote]:my-1 [&_blockquote]:border-l-[3px] [&_blockquote]:border-accent/60 [&_blockquote]:pl-3 [&_blockquote]:text-muted",
-  "[&_code]:rounded-[4px] [&_code]:bg-container [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[0.9em]",
-  "[&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-[8px] [&_pre]:bg-container [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0",
+  "[&_a]:underline [&_a]:underline-offset-2",
+  "[&_blockquote]:my-1 [&_blockquote]:border-l-[3px] [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted",
+  "[&_code]:rounded-tick [&_code]:bg-container [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[0.9em]",
+  "[&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-sm [&_pre]:bg-container [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0",
   "[&_hr]:my-3 [&_hr]:border-line",
-  "[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_table]:text-left [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-container [&_th]:px-2 [&_th]:py-1 [&_th]:font-bold [&_td>p]:my-0 [&_th>p]:my-0",
-  "[&_img]:my-1 [&_img]:max-w-full [&_img]:rounded-[6px]",
+  "[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_table]:text-left [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-container [&_th]:px-2 [&_th]:py-1 [&_th]:font-semibold [&_td>p]:my-0 [&_th>p]:my-0",
+  "[&_img]:my-1 [&_img]:max-w-full [&_img]:rounded-sm",
 ].join(" ");
 
 const linkOut: Components = {
@@ -67,12 +67,12 @@ const EDITOR_CLASS = [
 type Tool = { key: string; label: React.ReactNode; title: string; active: (e: Editor) => boolean; run: (e: Editor) => void; className?: string };
 
 const TOOLS: (Tool | "|")[] = [
-  { key: "h", label: "H", title: "Heading (cycles H1, H2, H3, text)", className: "font-black", active: (e) => e.isActive("heading"), run: (e) => {
+  { key: "h", label: "H", title: "Heading (cycles H1, H2, H3, text)", className: "font-semibold", active: (e) => e.isActive("heading"), run: (e) => {
       const level = ([1, 2, 3] as const).find((l) => e.isActive("heading", { level: l }));
       if (level === 3) e.chain().focus().setParagraph().run();
       else e.chain().focus().setHeading({ level: level ? ((level + 1) as 2 | 3) : 1 }).run();
     } },
-  { key: "b", label: "B", title: "Bold (Ctrl+B)", className: "font-black", active: (e) => e.isActive("bold"), run: (e) => e.chain().focus().toggleBold().run() },
+  { key: "b", label: "B", title: "Bold (Ctrl+B)", className: "font-semibold", active: (e) => e.isActive("bold"), run: (e) => e.chain().focus().toggleBold().run() },
   { key: "i", label: "I", title: "Italic (Ctrl+I)", className: "italic", active: (e) => e.isActive("italic"), run: (e) => e.chain().focus().toggleItalic().run() },
   { key: "s", label: "S", title: "Strikethrough (Ctrl+Shift+S)", className: "line-through", active: (e) => e.isActive("strike"), run: (e) => e.chain().focus().toggleStrike().run() },
   { key: "code", label: "</>", title: "Inline code (Ctrl+E)", className: "font-mono", active: (e) => e.isActive("code"), run: (e) => e.chain().focus().toggleCode().run() },
@@ -128,7 +128,7 @@ export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }
   }, [editor, value]);
 
   const btn = (on: boolean) =>
-    `flex h-7 min-w-7 items-center justify-center rounded-[6px] px-1.5 text-xs transition ${on ? "bg-accent/15 text-accent" : "text-muted hover:bg-container hover:text-text"}`;
+    `flex h-7 min-w-7 items-center justify-center rounded-sm px-1.5 text-xs transition ${on ? "bg-accent/25 text-text" : "text-muted hover:bg-container hover:text-text"}`;
   const linkOn = !!editor?.isActive("link");
   const openLink = () => {
     setHref((editor?.getAttributes("link").href as string | undefined) ?? "https://");
@@ -146,7 +146,7 @@ export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }
   };
 
   return (
-    <div className="rounded-[8px] ring-1 ring-line focus-within:ring-accent">
+    <div className="rounded-sm bg-[var(--field)] ring-1 ring-line focus-within:ring-accent">
       <div className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1" role="toolbar" aria-label="Formatting">
         {TOOLS.map((t, i) =>
           t === "|" ? (
@@ -185,7 +185,7 @@ export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }
               } else if (e.key === "Escape") setLinkOpen(false);
             }}
           />
-          <button type="button" className="rounded-[6px] bg-accent px-2.5 py-1 text-xs font-bold text-on-accent" onClick={applyLink}>
+          <button type="button" className="rounded-sm bg-accent px-2.5 py-1 text-xs font-semibold text-on-accent" onClick={applyLink}>
             {!realUrl ? "Remove" : linkOn ? "Update" : "Add"}
           </button>
         </div>

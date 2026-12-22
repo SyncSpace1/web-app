@@ -52,7 +52,7 @@ export function TimeInput({ value, onChange, label, className = "", invalid = fa
         }}
       />
       {open && (
-        <div ref={list} className="ss-fade-in absolute left-0 top-full z-50 mt-1 max-h-56 w-full min-w-28 overflow-y-auto rounded-[10px] border border-line bg-raised p-1 shadow-2xl">
+        <div ref={list} className="ss-fade-in absolute left-0 top-full z-50 mt-1 max-h-56 w-full min-w-28 overflow-y-auto rounded-md bg-raised p-1 shadow-pop">
           {Array.from({ length: 1440 / STEP }, (_, i) => i * STEP).map((m) => (
             <div
               key={m}
@@ -63,7 +63,7 @@ export function TimeInput({ value, onChange, label, className = "", invalid = fa
                 setOpen(false);
                 onChange(m);
               }}
-              className={`cursor-pointer rounded-[6px] px-2 py-1 text-sm font-semibold tabular-nums hover:bg-container ${m === value ? "bg-accent/15 text-accent" : ""}`}
+              className={`cursor-pointer rounded-sm px-2 py-1 text-sm font-semibold tabular-nums hover:bg-container ${m === value ? "bg-accent/25" : ""}`}
             >
               {fmtMinutes(m)}
             </div>

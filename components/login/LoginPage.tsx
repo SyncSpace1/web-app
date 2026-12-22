@@ -29,20 +29,20 @@ export function LoginPage() {
     <main className="relative flex h-full items-center justify-center overflow-hidden bg-bg px-6">
       <LoginBackground />
       <div className="relative z-10 w-full max-w-sm text-center">
-        <div className="mx-auto mb-6 flex w-fit items-center justify-center rounded-[28px] bg-[#1B1D2A] p-5 shadow-2xl ring-1 ring-white/10">
+        <div className="mx-auto mb-6 flex w-fit items-center justify-center rounded-md bg-[#1B1D2A] p-5 shadow-pop">
           <Logo size={96} bounce />
         </div>
-        <h1 className="ss-fade-in text-4xl font-black tracking-tight" style={{ animationDelay: "150ms" }}>
+        <h1 className="ss-fade-in text-display font-bold tracking-tight" style={{ animationDelay: "150ms" }}>
           SyncSpace
         </h1>
-        <p className="ss-fade-in mt-2 text-lg text-muted" style={{ animationDelay: "250ms" }}>
+        <p className="ss-fade-in mt-2 text-xl text-muted" style={{ animationDelay: "250ms" }}>
           {tagline}
         </p>
         <div className="ss-fade-in mt-10 flex flex-col gap-3" style={{ animationDelay: "350ms" }}>
           <button
             onClick={() => go("google")}
             disabled={!!busy}
-            className="group flex h-12 items-center justify-center gap-3 rounded-[8px] bg-white text-[15px] font-extrabold text-[#1f1f1f] shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 disabled:opacity-70"
+            className="group flex h-12 items-center justify-center gap-3 rounded-sm bg-white text-sm font-semibold text-[#1f1f1f] shadow-card transition hover:-translate-y-0.5 hover:shadow-pop active:translate-y-0 disabled:opacity-70"
           >
             {busy === "google" ? <span className="ss-spinner" /> : <GoogleG />}
             Continue with Google
@@ -50,7 +50,7 @@ export function LoginPage() {
           <button
             onClick={() => go("apple")}
             disabled={!!busy}
-            className="flex h-12 items-center justify-center gap-3 rounded-[8px] bg-black text-[15px] font-extrabold text-white shadow-lg ring-1 ring-white/15 transition hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 disabled:opacity-70"
+            className="flex h-12 items-center justify-center gap-3 rounded-sm bg-black text-sm font-semibold text-white shadow-card ring-1 ring-white/15 transition hover:-translate-y-0.5 hover:shadow-pop active:translate-y-0 disabled:opacity-70"
           >
             {busy === "apple" ? <span className="ss-spinner" /> : <AppleLogo />}
             Continue with Apple
@@ -59,7 +59,7 @@ export function LoginPage() {
 
         <div className="mt-4 min-h-[44px]" aria-live="polite">
           {error && (
-            <p className="ss-fade-in rounded-[8px] bg-danger/15 px-3 py-2 text-sm font-semibold text-danger" role="alert">
+            <p className="ss-fade-in rounded-sm bg-danger/15 px-3 py-2 text-sm font-semibold text-danger" role="alert">
               {error}
             </p>
           )}
@@ -71,7 +71,7 @@ export function LoginPage() {
               key={t}
               onClick={() => setTheme(t)}
               aria-pressed={theme === t}
-              className={`rounded-full px-3 py-1 text-xs font-bold transition ${theme === t ? "bg-accent text-on-accent" : "text-muted hover:text-text"}`}
+              className={`ss-chip min-h-7! ${theme === t ? "ss-chip-on" : "bg-transparent! text-muted hover:text-text"}`}
             >
               {t}
             </button>

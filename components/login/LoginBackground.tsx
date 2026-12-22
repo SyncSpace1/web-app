@@ -58,7 +58,7 @@ export function LoginBackground() {
       {BLOCKS.map((b, i) => (
         <div
           key={i}
-          className="absolute rounded-[8px] opacity-[0.22]"
+          className="absolute rounded-sm opacity-[0.22]"
           style={
             {
               left: `${b.x}%`,
@@ -82,7 +82,7 @@ export function LoginBackground() {
       <div className="absolute right-[12%] top-[22%] hidden lg:block">
         <div className="relative h-[72px] w-[150px]">
           <div
-            className="absolute inset-0 flex items-center justify-center rounded-[8px] border-2 border-dashed"
+            className="absolute inset-0 flex items-center justify-center rounded-sm border-2 border-dashed"
             style={{ borderColor: "rgb(var(--heat))", background: "rgb(var(--heat) / .18)", animation: "ss-slot 8s ease-in-out infinite" }}
           >
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--text)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -92,7 +92,7 @@ export function LoginBackground() {
           {BUBBLES.map((b, i) => (
             <div
               key={i}
-              className="absolute left-1/2 top-1/2 -ml-4 -mt-4 flex h-8 w-8 items-center justify-center rounded-full text-xs font-extrabold text-[#111] shadow-lg"
+              className="absolute left-1/2 top-1/2 -ml-4 -mt-4 flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold text-[#111] shadow-card"
               style={
                 {
                   background: b.c,

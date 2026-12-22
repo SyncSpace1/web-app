@@ -62,10 +62,10 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
             role="dialog"
             aria-modal="true"
             aria-label={req.title}
-            className="ss-fade-in w-full max-w-sm rounded-[8px] border border-line bg-raised p-5 shadow-2xl"
+            className="ss-fade-in w-full max-w-sm rounded-md bg-raised p-5 shadow-pop"
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <h2 className="text-base font-extrabold">{req.title}</h2>
+            <h2 className="text-base font-bold">{req.title}</h2>
             {req.body && <p className="mt-2 text-sm text-muted">{req.body}</p>}
             <div className="mt-5 flex flex-col gap-2">
               {req.choices.map((c, i) => (
@@ -73,14 +73,14 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
                   key={c.value}
                   ref={i === 0 ? firstBtn : undefined}
                   onClick={() => close(c.value)}
-                  className={`rounded-[8px] px-4 py-2 text-sm font-bold transition ${
+                  className={`rounded-sm px-4 py-2 text-sm font-semibold transition ${
                     c.danger ? "bg-danger text-white hover:brightness-110" : "bg-accent text-on-accent hover:brightness-110"
                   }`}
                 >
                   {c.label}
                 </button>
               ))}
-              <button onClick={() => close(null)} className="rounded-[8px] px-4 py-2 text-sm font-bold text-muted hover:bg-container hover:text-text">
+              <button onClick={() => close(null)} className="rounded-sm px-4 py-2 text-sm font-semibold text-muted hover:bg-container hover:text-text">
                 Cancel
               </button>
             </div>

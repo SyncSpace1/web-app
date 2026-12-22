@@ -125,7 +125,7 @@ export function BookingsPanel() {
               Create a public page where visitors pick a free time and send you their name and email. It only ever shows when you&apos;re free, never what you&apos;re doing.
             </p>
             <Field label="Your link">
-              <div className="flex items-center gap-1 rounded-[8px] ring-1 ring-line focus-within:ring-accent">
+              <div className="flex items-center gap-1 rounded-sm ring-1 ring-line focus-within:ring-accent">
                 <span className="pl-3 text-xs text-muted">{origin.replace(/^https?:\/\//, "")}/book/</span>
                 <input className="min-w-0 flex-1 bg-transparent py-2 pr-3 text-sm outline-none" placeholder="your-name" value={slug} onChange={(e) => setSlug(cleanSlug(e.target.value))} />
               </div>
@@ -138,16 +138,16 @@ export function BookingsPanel() {
           <>
             <Section title={`Requests${pending.length ? ` · ${pending.length}` : ""}`}>
               {pending.length === 0 ? (
-                <Empty>No new requests.</Empty>
+                <Empty icon="link" title="No new requests">Requests from your booking page show up here.</Empty>
               ) : (
                 <ul className="space-y-2">
                   {pending.map((r) => (
-                    <li key={r.id} className="ss-fade-in rounded-[8px] bg-accent/10 p-3 ring-1 ring-accent/30">
-                      <div className="text-sm font-extrabold">{r.name}</div>
+                    <li key={r.id} className="ss-card ss-fade-in p-3">
+                      <div className="text-sm font-semibold">{r.name}</div>
                       <div className="text-xs text-muted">
                         {fmtDate(r.start, { weekday: "short", month: "short", day: "numeric" })} · {fmtTime(r.start)} – {fmtTime(r.end)}
                       </div>
-                      <a href={`mailto:${r.email}`} className="text-xs text-accent underline">
+                      <a href={`mailto:${r.email}`} className="text-xs text-muted underline">
                         {r.email}
                       </a>
                       {r.message && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{r.message}</p>}
@@ -165,13 +165,13 @@ export function BookingsPanel() {
               )}
               {upcoming.length > 0 && (
                 <div className="mt-3 space-y-1">
-                  <div className="text-xs font-bold text-muted">Confirmed</div>
+                  <div className="text-xs font-semibold text-muted">Confirmed</div>
                   {upcoming.map((r) => (
                     <div key={r.id} className="flex items-center gap-2 text-sm">
                       <span className="min-w-0 flex-1 truncate">
                         <b>{r.name}</b> · {fmtDate(r.start, { month: "short", day: "numeric" })} {fmtTime(r.start)}
                       </span>
-                      <button className="text-xs font-bold text-muted hover:text-danger" onClick={() => removeRequest(r).catch(fail)} aria-label={`Remove ${r.name}'s request`}>
+                      <button className="text-xs font-semibold text-muted hover:text-danger" onClick={() => removeRequest(r).catch(fail)} aria-label={`Remove ${r.name}'s request`}>
                         Clear
                       </button>
                     </div>
@@ -182,7 +182,7 @@ export function BookingsPanel() {
 
             <Section title="Share">
               <label className="mb-3 flex items-center justify-between gap-3 text-sm">
-                <span className="font-bold">Accepting bookings</span>
+                <span className="font-semibold">Accepting bookings</span>
                 <Toggle checked={draft.enabled} onChange={(v) => upd({ enabled: v })} label="Accepting bookings" />
               </label>
               <div className="flex gap-2">
@@ -194,7 +194,7 @@ export function BookingsPanel() {
               <p className="mb-1 mt-3 text-xs text-muted">
                 For your website, add this where your contact form is. The button opens the booking page in a pop-up:
               </p>
-              <pre className="overflow-x-auto rounded-[8px] bg-bg p-2 text-[11px] leading-relaxed">{embedSnippet(page.slug, origin)}</pre>
+              <pre className="overflow-x-auto rounded-sm bg-bg p-2 text-2xs leading-relaxed">{embedSnippet(page.slug, origin)}</pre>
               <Button variant="outline" size="sm" className="mt-2" onClick={() => copy(embedSnippet(page.slug, origin), "Code")}>
                 <Icon name="copy" size={13} /> Copy code
               </Button>
@@ -219,7 +219,7 @@ export function BookingsPanel() {
                   return (
                     <div key={d} className="flex items-center gap-2 text-sm">
                       <Toggle checked={h.on} onChange={(v) => set({ on: v })} label={`${DAY_LABELS[d]} available`} />
-                      <span className="w-12 font-bold">{DAY_LABELS[d].slice(0, 3)}</span>
+                      <span className="w-12 font-semibold">{DAY_LABELS[d].slice(0, 3)}</span>
                       {h.on ? (
                         <>
                           <TimeInput className="w-24" value={hmToMin(h.start)} onChange={(m) => set({ start: minToHm(m) })} label={`${DAY_LABELS[d]} from`} />

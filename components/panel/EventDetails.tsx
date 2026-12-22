@@ -51,9 +51,9 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
       <PanelHeader title={late ? "Overdue" : "Details"} onClose={back} />
       <div className="ss-slide-in min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="flex items-start gap-3">
-          <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-[4px]" style={{ background: occ.color }} />
+          <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-tick" style={{ background: occ.color }} />
           <div className="min-w-0">
-            <h3 className={`break-words text-xl font-black leading-tight ${it.completed ? "line-through opacity-60" : ""}`}>{it.title}</h3>
+            <h3 className={`break-words text-xl font-bold leading-tight ${it.completed ? "line-through opacity-60" : ""}`}>{it.title}</h3>
             {!unscheduled && <p className="mt-1 text-sm text-muted">{fmtRange(occ.start, occ.end, it.allDay)}</p>}
             {zone && (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
@@ -98,7 +98,7 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           {it.source?.provider === "google" && <Row icon="google" label="Imported from Google Calendar (read-only)" />}
         </dl>
 
-        {it.description && <RichText text={it.description} className="rounded-[8px] bg-bg p-3 text-sm" />}
+        {it.description && <RichText text={it.description} className="rounded-sm bg-bg p-3 text-sm" />}
         {occ.redacted === "busy" && <p className="text-sm text-muted">They share only free/busy time with you.</p>}
         {occ.redacted === "titles" && <p className="text-sm text-muted">They share titles only with you.</p>}
       </div>

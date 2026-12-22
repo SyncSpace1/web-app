@@ -1,4 +1,5 @@
 "use client";
+import { Icon, type IconName } from "./Icon";
 import { forwardRef, useEffect, useState } from "react";
 import { getPublicUser, type PublicUser } from "@/lib/firestore/users";
 
@@ -7,12 +8,12 @@ export const Button = forwardRef<
   HTMLButtonElement,
   React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: BtnVariant; loading?: boolean; size?: "sm" | "md" }
 >(function Button({ variant = "primary", loading, size = "md", className = "", children, disabled, ...rest }, ref) {
-  const base = "inline-flex items-center justify-center gap-2 rounded-[8px] font-bold transition disabled:opacity-50 disabled:cursor-not-allowed";
+  const base = "inline-flex items-center justify-center gap-2 rounded-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed";
   const sizes = size === "sm" ? "px-2.5 py-1 text-xs" : "px-4 py-2 text-sm";
   const variants: Record<BtnVariant, string> = {
     primary: "bg-accent text-on-accent hover:brightness-110 active:brightness-95",
     ghost: "text-text hover:bg-container/60",
-    outline: "border border-line text-text hover:border-accent hover:text-accent",
+    outline: "bg-container/70 text-text hover:bg-container",
     danger: "bg-danger/15 text-danger hover:bg-danger/25",
   };
   return (
@@ -28,7 +29,7 @@ export function IconButton({ label, className = "", children, active, ...rest }:
     <button
       aria-label={label}
       title={label}
-      className={`inline-flex h-8 w-8 items-center justify-center rounded-[8px] transition hover:bg-container/70 ${active ? "bg-container text-accent" : "text-text"} ${className}`}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-sm transition hover:bg-container/70 ${active ? "bg-container/70" : ""} ${className}`}
       {...rest}
     >
       {children}
@@ -63,7 +64,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 
 export function Segmented<T extends string>({ value, options, onChange, size = "md", fill = false }: { value: T; options: { value: T; label: string; title?: string }[]; onChange: (v: T) => void; size?: "sm" | "md"; /** Stretch across the row, tabs sharing the width. */ fill?: boolean }) {
   return (
-    <div role="tablist" className={`${fill ? "flex w-full" : "inline-flex"} rounded-[8px] bg-bg p-0.5 ring-1 ring-line`}>
+    <div role="tablist" className={`${fill ? "flex w-full" : "inline-flex"} rounded-sm bg-bg p-0.5`}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -72,8 +73,8 @@ export function Segmented<T extends string>({ value, options, onChange, size = "
           aria-selected={value === o.value}
           title={o.title}
           onClick={() => onChange(o.value)}
-          className={`rounded-[6px] font-bold transition ${fill ? "flex-1" : ""} ${size === "sm" ? "px-2 py-0.5 text-xs" : "px-3 py-1 text-sm"} ${
-            value === o.value ? "bg-accent text-on-accent" : "text-muted hover:text-text"
+          className={`rounded-[6px] font-semibold transition ${fill ? "flex-1" : ""} ${size === "sm" ? "px-2 py-0.5 text-xs" : "px-3 py-1 text-sm"} ${
+            value === o.value ? "bg-accent/25 text-text" : "text-muted hover:text-text"
           }`}
         >
           {o.label}
@@ -94,14 +95,14 @@ export function Avatar({ name, photoURL, size = 28 }: { name: string; photoURL?:
   if (photoURL && !broken)
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={photoURL} alt="" width={size} height={size} referrerPolicy="no-referrer" onError={() => setBroken(true)} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
-  // Initials on an accent tint, the same as the phone's avatars.
+  // Initials on a quiet tint, the same as the phone's avatars.
   return (
     <span
       aria-hidden
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-accent/20 font-extrabold leading-none text-accent"
+      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold leading-none text-text"
       // Trim the font's uneven space above and below the letters so centring the box centres the
       // capitals themselves (Nunito otherwise sits them a little low at small sizes).
-      style={{ width: size, height: size, fontSize: size * 0.36, textBox: "trim-both cap alphabetic" } as React.CSSProperties}
+      style={{ background: "color-mix(in srgb, var(--text) 18%, var(--raised))", width: size, height: size, fontSize: size * 0.36, textBox: "trim-both cap alphabetic" } as React.CSSProperties}
     >
       {initials(name)}
     </span>
@@ -140,16 +141,16 @@ export function SharedFaces({ uids, size = 14, max = 3 }: { uids: string[]; size
           <Avatar name={users[u]?.displayName ?? "?"} photoURL={users[u]?.photoURL} size={size} />
         </span>
       ))}
-      {uids.length > max && <span className="!ml-0.5 text-[9px] font-extrabold opacity-80">+{uids.length - max}</span>}
+      {uids.length > max && <span className="!ml-0.5 text-2xs font-semibold opacity-80">+{uids.length - max}</span>}
     </span>
   );
 }
 
 export function PanelHeader({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose?: () => void; children?: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-2 border-b border-line px-4 py-3">
+    <div className="flex items-center gap-2 px-4 pb-2 pt-3">
       <div className="min-w-0 flex-1">
-        <h2 className="truncate text-base font-extrabold">{title}</h2>
+        <h2 className="truncate text-xl font-bold leading-tight">{title}</h2>
         {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
       </div>
       {children}
@@ -166,7 +167,7 @@ export function Section({ title, children, action }: { title: string; children: 
   return (
     <section className="px-4 py-3">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted">{title}</h3>
+        <h3 className="text-xs font-bold text-muted">{title}</h3>
         {action}
       </div>
       {children}
@@ -174,10 +175,15 @@ export function Section({ title, children, action }: { title: string; children: 
   );
 }
 
-export function Empty({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+/** An empty list: icon, headline, hint and what to do about it, laid out as the phone's EmptyState. */
+export function Empty({ icon, title, children, action }: { icon: IconName; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="ss-card px-3 py-5 text-center text-sm text-muted">
-      {children}
+    <div className="flex flex-col items-center px-4 py-6 text-center">
+      <span aria-hidden className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-container/60 text-muted">
+        <Icon name={icon} size={26} />
+      </span>
+      <h4 className="text-base font-semibold">{title}</h4>
+      {children && <p className="mt-1 text-sm text-muted">{children}</p>}
       {action && <div className="mt-3 flex justify-center">{action}</div>}
     </div>
   );

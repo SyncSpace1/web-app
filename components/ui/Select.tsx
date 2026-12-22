@@ -133,7 +133,7 @@ export function Select<T extends string | number>({
           ref={list}
           id={`${id}-list`}
           role="listbox"
-          className={`ss-fade-in absolute left-0 z-50 max-h-72 min-w-full overflow-y-auto rounded-[10px] border border-line bg-raised p-1 shadow-2xl ${up ? "bottom-full mb-1" : "top-full mt-1"}`}
+          className={`ss-fade-in absolute left-0 z-50 max-h-72 min-w-full overflow-y-auto rounded-md bg-raised p-1 shadow-pop ${up ? "bottom-full mb-1" : "top-full mt-1"}`}
         >
           {options.map((o, i) => (
             <div key={String(o.value)}>
@@ -148,8 +148,8 @@ export function Select<T extends string | number>({
                   e.preventDefault();
                   pick(i);
                 }}
-                className={`flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-[6px] px-2.5 py-1.5 text-sm ${i === active ? "bg-container" : ""} ${
-                  i === selected ? "font-extrabold text-accent" : "text-text"
+                className={`flex cursor-pointer items-center gap-3 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-sm ${i === active ? "bg-container" : ""} ${
+                  i === selected ? "font-semibold text-text" : "text-text"
                 }`}
               >
                 <span className="flex-1">

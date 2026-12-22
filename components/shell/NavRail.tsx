@@ -73,7 +73,7 @@ export function NavRail() {
         );
       })}
       <div className="mt-auto flex flex-col items-center gap-2 pl-2">
-        <button onClick={() => cal.setHelpOpen(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:bg-raised hover:text-accent">
+        <button onClick={() => cal.setHelpOpen(true)} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:bg-raised hover:text-text">
           <Icon name="keyboard" size={19} />
         </button>
       </div>
@@ -113,16 +113,16 @@ function Tab({
       title={title}
       aria-pressed={active}
       aria-label={label}
-      className={`ss-fade-in group relative flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-extrabold transition ${
-        flush ? "rounded-r-[8px]" : "rounded-[8px]"
-      } ${active ? "bg-rail text-accent" : "text-muted hover:bg-raised/60 hover:text-text"}`}
+      className={`ss-fade-in group relative flex flex-col items-center gap-0.5 py-2.5 text-2xs font-semibold transition ${
+        flush ? "rounded-r-sm" : "rounded-sm"
+      } ${active ? "bg-rail text-text" : "text-muted hover:bg-raised/60 hover:text-text"}`}
     >
       {/* Accent bar on the edge shared with the panel. */}
       {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-accent" />}
-      <Icon name={icon} size={20} />
+      <Icon name={icon} size={20} className={active ? "text-accent" : ""} />
       {label}
       {badge > 0 && (
-        <span className="absolute right-1.5 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-black text-on-accent">{badge}</span>
+        <span className="absolute right-1.5 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-text px-1 text-2xs font-semibold text-bg">{badge}</span>
       )}
     </button>
   );

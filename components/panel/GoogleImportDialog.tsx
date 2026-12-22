@@ -59,10 +59,10 @@ export function GoogleImportDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/50 p-4" onMouseDown={() => step !== "importing" && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Import from Google Calendar" className="ss-fade-in flex max-h-[85vh] w-full max-w-md flex-col rounded-[8px] border border-line bg-raised shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Import from Google Calendar" className="ss-fade-in flex max-h-[85vh] w-full max-w-md flex-col rounded-md bg-raised shadow-pop" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-line px-5 py-4">
           <Icon name="google" />
-          <h2 className="flex-1 text-base font-extrabold">Import from Google Calendar</h2>
+          <h2 className="flex-1 text-base font-bold">Import from Google Calendar</h2>
           {step !== "importing" && (
             <button aria-label="Close" onClick={onClose} className="text-muted hover:text-text">
               <Icon name="close" />
@@ -84,7 +84,7 @@ export function GoogleImportDialog({ onClose }: { onClose: () => void }) {
             <div className="space-y-2">
               <p className="text-muted">Pick calendars and name the event type each one becomes.</p>
               {cals.map((c) => (
-                <div key={c.id} className="flex items-center gap-2 rounded-[8px] bg-bg p-2">
+                <div key={c.id} className="flex items-center gap-2 rounded-sm bg-bg p-2">
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-[var(--accent)]"
@@ -118,8 +118,8 @@ export function GoogleImportDialog({ onClose }: { onClose: () => void }) {
           )}
           {step === "done" && result && (
             <div className="py-4 text-center">
-              <div className="text-3xl">🎉</div>
-              <p className="mt-2 font-bold">Imported {result.events} events.</p>
+              <div className="text-display">🎉</div>
+              <p className="mt-2 font-semibold">Imported {result.events} events.</p>
               {result.removed > 0 && <p className="text-muted">Removed {result.removed} that were deleted in Google.</p>}
             </div>
           )}

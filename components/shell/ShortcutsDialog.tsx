@@ -24,7 +24,7 @@ export function ShortcutsDialog() {
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onMouseDown={() => setHelpOpen(false)}>
       <div role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()} className="ss-card ss-fade-in max-h-[85vh] w-full max-w-lg overflow-y-auto bg-rail p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-black">Keyboard shortcuts</h2>
+          <h2 className="text-xl font-bold">Keyboard shortcuts</h2>
           <IconButton label="Close" onClick={() => setHelpOpen(false)}>
             <Icon name="close" size={16} />
           </IconButton>
@@ -33,7 +33,7 @@ export function ShortcutsDialog() {
           {SHORTCUTS.map(([k, d]) => (
             <div key={k} className="contents">
               <dt>
-                <kbd className="rounded-[6px] border border-line bg-bg px-1.5 py-0.5 font-mono text-xs">{k}</kbd>
+                <kbd className="rounded-sm border border-line bg-bg px-1.5 py-0.5 font-mono text-xs">{k}</kbd>
               </dt>
               <dd className="text-muted">{d}</dd>
             </div>

@@ -95,7 +95,7 @@ export function SearchDialog() {
         role="dialog"
         aria-modal="true"
         aria-label="Search"
-        className="ss-fade-in flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-[12px] border border-line bg-rail shadow-2xl"
+        className="ss-fade-in flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-md bg-bg shadow-pop"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape") close();
@@ -121,7 +121,7 @@ export function SearchDialog() {
             aria-label="Search events, tasks and people"
             className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
           />
-          <kbd className="rounded-[4px] bg-raised px-1.5 py-0.5 text-[10px] font-bold text-muted">Esc</kbd>
+          <kbd className="rounded-tick bg-raised px-1.5 py-0.5 text-2xs font-semibold text-muted">Esc</kbd>
         </div>
         <div className="border-b border-line px-3 py-2">
           <Segmented
@@ -150,7 +150,7 @@ export function SearchDialog() {
                   >
                     <Avatar name={people[f.uid]?.displayName ?? "?"} photoURL={people[f.uid]?.photoURL} uid={f.uid} size={32} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-extrabold">{firstName(people[f.uid]?.displayName)}</span>
+                      <span className="block truncate text-sm font-semibold">{firstName(people[f.uid]?.displayName)}</span>
                       <span className="block text-xs text-muted">Show their calendar</span>
                     </span>
                   </button>
@@ -184,11 +184,11 @@ export function SearchDialog() {
                       onMouseEnter={() => setCursor(n)}
                       className={`ss-card flex w-full items-center gap-3 px-3 py-2 text-left transition ${n === cursor ? "ring-1 ring-accent" : ""}`}
                     >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]" style={{ background: `${color}38`, color }}>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md" style={{ background: `${color}38`, color }}>
                         <Icon name={i.start ? "calendar" : "check"} size={17} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className={`block truncate text-sm font-bold ${i.completed ? "line-through opacity-60" : ""}`}>{i.title}</span>
+                        <span className={`block truncate text-sm font-semibold ${i.completed ? "line-through opacity-60" : ""}`}>{i.title}</span>
                         <span className="block truncate text-xs text-muted">
                           {when}
                           {i.typeId ? ` · ${i.typeId}` : ""}

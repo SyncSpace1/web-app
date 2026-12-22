@@ -49,7 +49,7 @@ interface Props {
 function Group({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
   return (
     <section className={`space-y-3 ${className}`}>
-      {title && <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-muted">{title}</h3>}
+      {title && <h3 className="text-2xs font-bold text-muted">{title}</h3>}
       {children}
     </section>
   );
@@ -264,7 +264,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
         <Group>
           <input
             ref={titleRef}
-            className="ss-input !py-2.5 !text-lg !font-extrabold"
+            className="ss-input !py-2.5 !text-base !font-semibold"
             placeholder="What's happening, or what needs doing?"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -302,17 +302,17 @@ export function EventEditor({ occ, draft, onDone }: Props) {
               />
             )}
           </div>
-          <p className="text-[11px] text-muted" aria-live="polite">
+          <p className="text-2xs text-muted" aria-live="polite">
             {forAgent ? (isNew ? "Goes on your assistant's calendar. It picks the work up from the start time." : "Saving moves it to your assistant's calendar. Its reminder, priority and due date don't go with it.") : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
           </p>
         </Group>
 
         <Group>
           {scheduled ? (
-            <div className="space-y-3 rounded-[8px] bg-bg p-3">
+            <div className="space-y-3 rounded-md bg-bg p-3">
               {!forAgent && (
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold">All day</span>
+                  <span className="text-sm font-semibold">All day</span>
                   <Toggle
                     checked={allDay}
                     onChange={(v) => {
@@ -387,7 +387,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                       <TimeInput className="w-28" label="End time" invalid={invalid} value={minutesOfDay(end)} onChange={(m) => setWhen("end", startOfDay(end), m)} />
                     </div>
                   </Field>
-                  {invalid && <p className="text-xs font-bold text-danger">The end needs to be after the start.</p>}
+                  {invalid && <p className="text-xs font-semibold text-danger">The end needs to be after the start.</p>}
                   <Field label="Time zone">
                     <select className="ss-input" value={tz} onChange={(e) => setTz(e.target.value)} aria-label="Time zone">
                       {zones.map((z) => (
@@ -397,7 +397,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                       ))}
                     </select>
                     {tz !== local && (
-                      <p className="mt-1 text-[11px] text-muted">
+                      <p className="mt-1 text-2xs text-muted">
                         {tzShortName(tz, instantFromWall(start, tz))} time. That is {fmtLocal(instantFromWall(start, tz))} for you.
                       </p>
                     )}
@@ -460,7 +460,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                   {eventTypes.map((t) => (
                     <TypeChip key={t.id} active={typeId === t.id} color={t.color} label={t.name} onClick={() => setTypeId(t.id)} />
                   ))}
-                  <button type="button" onClick={() => setNewType("")} className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs font-bold text-muted hover:border-accent hover:text-accent">
+                  <button type="button" onClick={() => setNewType("")} className="ss-chip text-muted">
                     + New type
                   </button>
                 </div>
@@ -511,7 +511,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                     type="button"
                     aria-pressed={on}
                     onClick={() => setSharedWith(on ? sharedWith.filter((u) => u !== f.uid) : [...sharedWith, f.uid])}
-                    className={`flex items-center gap-1.5 rounded-full py-1 pl-1 pr-2.5 text-xs font-bold ring-1 transition ${on ? "bg-accent/15 text-accent ring-accent" : "ring-line hover:ring-container"}`}
+                    className={`ss-chip pl-1.5 ${on ? "ss-chip-on" : ""}`}
                   >
                     <Avatar name={name} photoURL={friendNames[f.uid]?.photoURL} size={20} />
                     {name}
@@ -520,7 +520,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                 );
               })}
             </div>
-            <p className="text-[11px] text-muted">Friends you pick see this event in full and can edit it, like a group event. A shared event has no type; it takes the colour you give each friend (Friends tab).</p>
+            <p className="text-2xs text-muted">Friends you pick see this event in full and can edit it, like a group event. A shared event has no type; it takes the colour you give each friend (Friends tab).</p>
           </Group>
         )}
 
@@ -558,7 +558,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                 </select>
               </Field>
             </div>
-            <p className="text-[11px] text-muted">Free events never block time in the busy view or group heatmap.</p>
+            <p className="text-2xs text-muted">Free events never block time in the busy view or group heatmap.</p>
           </Group>
         )}
       </div>
@@ -595,7 +595,7 @@ function nextHalfHour() {
 
 /** One choice under the title. With `onRemove` it shows a set value and a ✕; without `onClick` it is fixed. */
 function FormChip({ icon, label, title, on = false, onClick, onRemove, removeLabel }: { icon: IconName; label: string; title?: string; on?: boolean; onClick?: () => void; onRemove?: () => void; removeLabel?: string }) {
-  const look = `inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ring-1 ${on ? "bg-accent/15 text-accent ring-accent" : "ring-line"}`;
+  const look = `ss-chip ${on ? "ss-chip-on" : ""}`;
   const body = (
     <>
       <Icon name={icon} size={13} className="shrink-0" />
@@ -604,7 +604,7 @@ function FormChip({ icon, label, title, on = false, onClick, onRemove, removeLab
   );
   if (onClick)
     return (
-      <button type="button" title={title} onClick={onClick} className={`${look} transition hover:ring-accent`}>
+      <button type="button" title={title} onClick={onClick} className={look}>
         {body}
       </button>
     );
@@ -612,7 +612,7 @@ function FormChip({ icon, label, title, on = false, onClick, onRemove, removeLab
     <span title={title} className={look}>
       {body}
       {onRemove && (
-        <button type="button" aria-label={removeLabel} title={removeLabel} onClick={onRemove} className="-mr-1.5 rounded-full p-1 hover:bg-accent/20">
+        <button type="button" aria-label={removeLabel} title={removeLabel} onClick={onRemove} className="-mr-1.5 rounded-full p-1 hover:bg-current/20">
           <Icon name="close" size={11} strokeWidth={3} />
         </button>
       )}
@@ -626,7 +626,7 @@ function TypeChip({ active, color, label, onClick }: { active: boolean; color: s
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ring-1 transition ${active ? "bg-container ring-accent" : "ring-line hover:ring-container"}`}
+      className={`ss-chip ${active ? "ss-chip-on" : ""}`}
     >
       <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
       {label}
@@ -635,7 +635,7 @@ function TypeChip({ active, color, label, onClick }: { active: boolean; color: s
 }
 
 const NTH_CHOICES = [1, 2, 3, 4, -1];
-const chip = (on: boolean) => `rounded-full text-xs font-extrabold transition ${on ? "bg-accent text-on-accent" : "bg-raised text-muted hover:text-text"}`;
+const chip = (on: boolean) => `ss-chip ${on ? "ss-chip-on" : ""}`;
 
 /**
  * "Repeat" for an event starting at `start`. `value` is the stored RRULE, or
@@ -678,12 +678,12 @@ function RepeatEditor({ value, onChange, start }: { value: string | null; onChan
         />
       </div>
       {(custom || presetIdx < 0) && value && !showable && (
-        <p className="rounded-[8px] bg-raised px-3 py-2 text-xs text-muted">
+        <p className="rounded-sm bg-raised px-3 py-2 text-xs text-muted">
           This repeat came from another calendar and uses options SyncSpace can&apos;t edit. It keeps working as it is; pick another option above to replace it.
         </p>
       )}
       {(custom || presetIdx < 0) && value && showable && (
-        <div className="space-y-3 rounded-[8px] bg-bg p-3 ring-1 ring-line">
+        <div className="space-y-3 rounded-md bg-bg p-3">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted">Every</span>
             <input
@@ -801,7 +801,7 @@ function RepeatEditor({ value, onChange, start }: { value: string | null; onChan
               </>
             )}
           </div>
-          {unit && <p className="text-xs font-bold text-accent">{describeRRule(value, start)}</p>}
+          {unit && <p className="text-xs font-semibold text-muted">{describeRRule(value, start)}</p>}
         </div>
       )}
     </div>

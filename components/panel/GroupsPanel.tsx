@@ -42,7 +42,7 @@ export function GroupsPanel() {
           <Section title={`Invites · ${invites.length}`}>
             <ul className="space-y-1.5">
               {invites.map((inv) => (
-                <li key={inv.id} className="ss-fade-in rounded-[8px] bg-accent/10 p-2.5 ring-1 ring-accent/30">
+                <li key={inv.id} className="ss-card ss-fade-in p-3">
                   <div className="text-sm">
                     You&apos;re invited to <b>{inv.groupName ?? "a group"}</b>
                   </div>
@@ -81,20 +81,20 @@ export function GroupsPanel() {
               <div className="ss-skeleton h-12" />
             </div>
           ) : groups.length === 0 ? (
-            <Empty>Make a group below to see when everyone is free.</Empty>
+            <Empty icon="groups" title="No groups yet">Make a group below to see when everyone is free.</Empty>
           ) : (
             <ul className="space-y-1.5">
               {groups.map((g) => (
                 <li key={g.id}>
                   <button
                     onClick={() => setPanel({ mode: "group", gid: g.id })}
-                    className="flex w-full items-center gap-3 rounded-[8px] border border-line bg-bg px-3 py-2.5 text-left transition hover:border-accent"
+                    className="flex w-full items-center gap-3 ss-card p-3 text-left transition hover:brightness-105"
                   >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-sm font-black text-[#111]" style={{ background: g.color }}>
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm text-sm font-semibold text-[#111]" style={{ background: g.color }}>
                       {g.name.charAt(0).toUpperCase()}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-extrabold">{g.name}</div>
+                      <div className="truncate text-sm font-semibold">{g.name}</div>
                       <div className="text-xs text-muted">
                         {g.memberIds.length} member{g.memberIds.length === 1 ? "" : "s"}
                         {g.adminIds.includes(user.uid) ? " · admin" : ""}
@@ -102,7 +102,7 @@ export function GroupsPanel() {
                     </div>
                     <div className="flex -space-x-2">
                       {g.memberIds.slice(0, 3).map((m) => (
-                        <span key={m} className="flex rounded-full ring-2 ring-bg">
+                        <span key={m} className="flex rounded-full ring-2 ring-raised">
                           <Avatar name={m} uid={m} size={22} />
                         </span>
                       ))}

@@ -34,8 +34,8 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
 function Problem({ text }: { text: string }) {
   return (
     <main className="flex h-full items-center justify-center bg-bg px-6">
-      <div className="w-full max-w-md rounded-[16px] bg-raised p-8 text-center shadow-2xl ring-1 ring-white/10">
-        <h1 className="text-2xl font-black">Can&apos;t connect</h1>
+      <div className="w-full max-w-md rounded-md bg-raised p-8 text-center shadow-pop">
+        <h1 className="text-display font-bold">Can&apos;t connect</h1>
         <p className="mt-3 text-muted">{text}</p>
       </div>
     </main>
