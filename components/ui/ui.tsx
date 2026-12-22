@@ -64,7 +64,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 
 export function Segmented<T extends string>({ value, options, onChange, size = "md", fill = false }: { value: T; options: { value: T; label: string; title?: string }[]; onChange: (v: T) => void; size?: "sm" | "md"; /** Stretch across the row, tabs sharing the width. */ fill?: boolean }) {
   return (
-    <div role="tablist" className={`${fill ? "flex w-full" : "inline-flex"} rounded-full bg-text/[0.07] p-0.5`}>
+    <div role="tablist" className={`${fill ? "flex w-full" : "inline-flex"} rounded-sm bg-text/[0.07] p-0.5`}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -73,7 +73,7 @@ export function Segmented<T extends string>({ value, options, onChange, size = "
           aria-selected={value === o.value}
           title={o.title}
           onClick={() => onChange(o.value)}
-          className={`whitespace-nowrap rounded-full font-semibold transition ${fill ? "flex-1" : ""} ${size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm"} ${
+          className={`whitespace-nowrap rounded-tile font-semibold transition ${fill ? "flex-1" : ""} ${size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm"} ${
             value === o.value ? "bg-text text-bg" : "text-muted hover:text-text"
           }`}
         >
@@ -146,16 +146,21 @@ export function SharedFaces({ uids, size = 14, max = 3 }: { uids: string[]; size
   );
 }
 
-export function PanelHeader({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose?: () => void; children?: React.ReactNode }) {
+export function PanelHeader({ title, subtitle, onClose, onBack, children }: { title: string; subtitle?: string; onClose?: () => void; /** A page inside Home: an arrow back to it. */ onBack?: () => void; children?: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-2 pb-3 pl-5 pr-3 pt-5">
+    <div className={`flex items-start gap-2 pb-3 pr-3 pt-4 ${onBack ? "pl-3" : "pl-5"}`}>
+      {onBack && (
+        <IconButton label="Back" className="-mt-0.5" onClick={onBack}>
+          <Icon name="left" />
+        </IconButton>
+      )}
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-xl font-bold leading-tight">{title}</h2>
         {subtitle && <p className="mt-0.5 truncate text-sm text-muted">{subtitle}</p>}
       </div>
       {children}
       {onClose && (
-        <IconButton label="Close panel" onClick={onClose}>
+        <IconButton label="Close" className="-mt-0.5" onClick={onClose}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </IconButton>
       )}
@@ -179,7 +184,7 @@ export function Section({ title, children, action }: { title?: string; children:
 export function Empty({ icon, title, children, action }: { icon: IconName; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center px-4 py-6 text-center">
-      <span aria-hidden className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-text/[0.08] text-muted">
+      <span aria-hidden className="mb-3 flex h-14 w-14 items-center justify-center rounded-md bg-text/[0.08] text-muted">
         <Icon name={icon} size={26} />
       </span>
       <h4 className="text-base font-semibold">{title}</h4>

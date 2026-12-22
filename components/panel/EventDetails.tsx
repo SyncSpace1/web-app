@@ -15,7 +15,7 @@ import type { Occurrence } from "@/lib/types";
 
 
 export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: boolean }) {
-  const { setPanel } = useCalendar();
+  const { setPanel, closePanel } = useCalendar();
   const { typeMap, groupMap } = useData();
   const actions = useItemActions();
   const { user } = useMe();
@@ -23,7 +23,7 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
   const people = useUsers(occ.owner === "friend" ? [occ.ownerId] : occ.item.createdBy ? [occ.item.createdBy] : []);
   const it = occ.item;
   const sharedNames = useUsers(occ.participants ?? []);
-  const back = () => setPanel({ mode: "tasks" });
+  const back = closePanel;
 
   if (editing && !occ.readOnly) {
     return <EventEditor occ={occ} onDone={(o) => (o && o.item.start ? setPanel({ mode: "details", occ: o }) : back())} />;

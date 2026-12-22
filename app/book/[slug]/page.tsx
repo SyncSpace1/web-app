@@ -105,7 +105,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
           <Icon name="check" size={32} strokeWidth={3} />
         </span>
         <h1 className="mt-4 text-display font-bold">Request sent</h1>
-        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-text/9 px-3 py-1 text-sm font-semibold">
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-sm bg-text/9 px-3 py-1 text-sm font-semibold">
           <Icon name="calendar" size={14} />
           {fmtDate(slot.start, { weekday: "long", month: "long", day: "numeric" })}, {fmtTime(slot.start)} – {fmtTime(slot.end)}
         </p>
@@ -139,10 +139,10 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
         </div>
         {page.intro && <p className="mt-4 text-sm">{page.intro}</p>}
         <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-text/9 px-2.5 py-1">
+          <span className="inline-flex items-center gap-1.5 rounded-sm bg-text/9 px-2.5 py-1">
             <Icon name="clock" size={13} /> {page.durationMin} min
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-text/9 px-2.5 py-1 text-muted">
+          <span className="inline-flex items-center gap-1.5 rounded-sm bg-text/9 px-2.5 py-1 text-muted">
             <Icon name="globe" size={13} /> {tz.replace(/_/g, " ")} ({tzShortName(tz, new Date())})
           </span>
         </div>
@@ -221,7 +221,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
             <section className="ss-fade-in space-y-2">
               <Step n={3}>Your details</Step>
               <form onSubmit={submit} className="space-y-3 rounded-md bg-text/5 p-4">
-                <p className="inline-flex items-center gap-1.5 rounded-full bg-text/9 px-3 py-1 text-sm font-semibold">
+                <p className="inline-flex items-center gap-1.5 rounded-sm bg-text/9 px-3 py-1 text-sm font-semibold">
                   <Icon name="calendar" size={14} />
                   {fmtDate(slot.start, { weekday: "short", month: "short", day: "numeric" })}, {fmtTime(slot.start)} – {fmtTime(slot.end)}
                 </p>
@@ -257,7 +257,7 @@ const phoneInput = "ss-input max-sm:text-base!";
 function Step({ n, children }: { n: number; children: React.ReactNode }) {
   return (
     <h2 className="flex items-center gap-2 text-sm font-semibold">
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-text/9 text-2xs">{n}</span>
+      <span className="flex h-5 w-5 items-center justify-center rounded-tile bg-text/9 text-2xs">{n}</span>
       <span>{children}</span>
     </h2>
   );

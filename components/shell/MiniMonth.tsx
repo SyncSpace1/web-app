@@ -49,12 +49,12 @@ export function MiniMonth() {
                 onClick={() => openDay(d)}
                 aria-label={fmtDate(d, { weekday: "long", month: "long", day: "numeric" })}
                 aria-current={isToday ? "date" : undefined}
-                className={`my-px flex h-6 items-center justify-center text-xs tabular-nums ${on ? "bg-text/10" : ""} ${on && (i === 0 || !shown(w[i - 1])) ? "rounded-l-full" : ""} ${
-                  on && (i === 6 || !shown(w[i + 1])) ? "rounded-r-full" : ""
+                className={`my-px flex h-6 items-center justify-center text-xs tabular-nums ${on ? "bg-text/10" : ""} ${on && (i === 0 || !shown(w[i - 1])) ? "rounded-l-tile" : ""} ${
+                  on && (i === 6 || !shown(w[i + 1])) ? "rounded-r-tile" : ""
                 }`}
               >
                 <span
-                  className={`flex h-6 w-6 items-center justify-center rounded-full transition ${
+                  className={`flex h-6 w-6 items-center justify-center rounded-tile transition ${
                     isToday ? "bg-accent font-bold text-on-accent" : d.getMonth() !== month.getMonth() ? "text-muted/60 hover:bg-text/10" : "hover:bg-text/10"
                   }`}
                 >

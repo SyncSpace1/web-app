@@ -203,8 +203,8 @@ export function AnalyticsDashboard() {
                       return (
                         <li key={id} className="flex items-center gap-3 text-sm">
                           <span className="w-28 shrink-0 truncate font-semibold">{id === NO_TYPE ? "No type" : (t?.name ?? id)}</span>
-                          <div className="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-bg">
-                            <div className="h-full rounded-full transition-all" style={{ width: `${(h / maxType) * 100}%`, background: color }} />
+                          <div className="h-3 min-w-0 flex-1 overflow-hidden rounded-tile bg-bg">
+                            <div className="h-full rounded-tile transition-all" style={{ width: `${(h / maxType) * 100}%`, background: color }} />
                           </div>
                           <span className="w-16 shrink-0 text-right tabular-nums text-muted">{fmtDuration(Math.round(h * 60))}</span>
                         </li>
@@ -316,7 +316,7 @@ function DoneBy({ me, assistant }: { me: number; assistant: number }) {
           <div className="text-xs text-muted">{total ? `${pct(assistant)}% of tasks done` : "nothing done yet"}</div>
         </div>
       </div>
-      <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-bg" role="img" aria-label={`You ${me}, assistant ${assistant}`}>
+      <div className="mt-3 flex h-3 overflow-hidden rounded-tile bg-bg" role="img" aria-label={`You ${me}, assistant ${assistant}`}>
         <div className="h-full bg-accent transition-all" style={{ width: `${pct(me)}%` }} />
         <div className="h-full bg-muted/60 transition-all" style={{ width: `${total ? 100 - pct(me) : 0}%` }} />
       </div>

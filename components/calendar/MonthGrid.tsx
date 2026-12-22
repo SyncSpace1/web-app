@@ -93,7 +93,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                 onClick={() => {
                   openDay(d);
                 }}
-                className={`mb-0.5 flex h-6 min-w-6 items-center justify-center self-start rounded-full px-1 text-sm font-bold tabular-nums transition ${
+                className={`mb-0.5 flex h-6 min-w-6 items-center justify-center self-start rounded-tile px-1 text-sm font-bold tabular-nums transition ${
                   isToday ? "bg-accent text-on-accent" : inMonth ? "hover:bg-text/10" : "font-normal text-muted hover:bg-text/10"
                 }`}
                 title="Show from this day"
@@ -115,7 +115,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                       if (o.readOnly) return;
                       arm({ type: "month-move", occ: o, grabDayOffset: 0 }, e, () => onOpen(o));
                     }}
-                    className={`flex cursor-pointer items-center gap-1 truncate rounded-[6px] px-1 py-0.5 text-2xs hover:bg-text/10 ${draggingKey === o.key ? "opacity-30" : ""} ${
+                    className={`flex cursor-pointer items-center gap-1 truncate rounded-tile px-1 py-0.5 text-2xs hover:bg-text/10 ${draggingKey === o.key ? "opacity-30" : ""} ${
                       `${isBehind(o) ? "opacity-60" : ""} ${o.item.completed ? "line-through" : ""}`
                     }`}
                   >
@@ -135,7 +135,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                   onClick={() => {
                     openDay(d);
                   }}
-                  className="self-start rounded-[6px] px-1 text-2xs font-semibold text-muted hover:bg-text/10 hover:text-text"
+                  className="self-start rounded-tile px-1 text-2xs font-semibold text-muted hover:bg-text/10 hover:text-text"
                 >
                   +{list.length - MAX_CHIPS} more
                 </button>

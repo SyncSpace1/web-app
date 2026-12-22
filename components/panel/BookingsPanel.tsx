@@ -15,7 +15,7 @@ import { Icon } from "@/components/ui/Icon";
 export function BookingsPanel() {
   const { user, profile } = useMe();
   const { page, loaded, setPage, requests } = useBooking();
-  const { setPanelOpen, setPanel } = useCalendar();
+  const { setPanel } = useCalendar();
   const toast = useToast();
   const { confirm } = useDialog();
   const [draft, setDraft] = useState<BookingPage | null>(null);
@@ -112,7 +112,7 @@ export function BookingsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Booking page" subtitle="Let anyone book time with you" onClose={() => setPanelOpen(false)} />
+      <PanelHeader title="Booking page" subtitle="Let anyone book time with you" />
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
         {!loaded ? (
           <div className="space-y-2 p-4">
@@ -284,7 +284,7 @@ export function BookingsPanel() {
               <Button className="mt-3 w-full" loading={busy} disabled={!dirty} onClick={save}>
                 Save changes
               </Button>
-              <button className="mt-3 w-full text-center text-xs text-muted underline" onClick={() => setPanel({ mode: "tasks" })}>
+              <button className="mt-3 w-full text-center text-xs text-muted underline" onClick={() => setPanel({ mode: "home" })}>
                 Back to to-dos
               </button>
             </Section>

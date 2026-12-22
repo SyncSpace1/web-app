@@ -144,7 +144,7 @@ export function SearchDialog() {
                   <button
                     onClick={() => {
                       close();
-                      cal.selectFriend(f.uid);
+                      cal.showFriend(f.uid);
                     }}
                     className="ss-card flex w-full items-center gap-3 px-3 py-2 text-left transition hover:ring-1 hover:ring-accent"
                   >

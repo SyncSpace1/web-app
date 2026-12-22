@@ -21,7 +21,7 @@ import { VISIBILITY_LABELS, VISIBILITY_LEVELS, type Visibility } from "@/lib/typ
 export function FriendsPanel() {
   const { user, profile } = useMe();
   const { friends, incoming, outgoing, loaded } = useData();
-  const { setPanelOpen, friendOverlays, toggleFriendOverlay } = useCalendar();
+  const { closePanel, friendOverlays, toggleFriendOverlay } = useCalendar();
   const { confirm } = useDialog();
   const toast = useToast();
   const [email, setEmail] = useState("");
@@ -70,7 +70,7 @@ export function FriendsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Friends" onClose={() => setPanelOpen(false)} />
+      <PanelHeader title="Friends" onBack={closePanel} />
       <form
         className="px-5 pb-2"
         onSubmit={(e) => {

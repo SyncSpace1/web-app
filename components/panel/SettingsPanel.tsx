@@ -44,7 +44,7 @@ const TAB_OPTIONS: { value: SettingsTab; label: string }[] = [
 export function SettingsPanel() {
   const { user, profile } = useMe();
   const { eventTypes, groups, groupLevels, friends } = useData();
-  const { setPanelOpen, preview, setPreview, dayCount, setDayCount } = useCalendar();
+  const { closePanel, preview, setPreview, dayCount, setDayCount } = useCalendar();
   const friendNames = useUsers(friends.map((f) => f.uid));
   const { theme, setTheme } = useTheme();
   const { confirm } = useDialog();
@@ -89,7 +89,7 @@ export function SettingsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Settings" onClose={() => setPanelOpen(false)} />
+      <PanelHeader title="Settings" onBack={closePanel} />
       <div className="shrink-0 px-4 pb-2">
         <Segmented value={tab} onChange={setTab} size="sm" options={TAB_OPTIONS} fill />
       </div>

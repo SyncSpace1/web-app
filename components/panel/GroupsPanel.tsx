@@ -12,7 +12,7 @@ import { Icon } from "@/components/ui/Icon";
 export function GroupsPanel() {
   const { user } = useMe();
   const { groups, invites, loaded } = useData();
-  const { setPanel, setPanelOpen } = useCalendar();
+  const { setPanel, closePanel } = useCalendar();
   const people = useUsers([...new Set(groups.flatMap((g) => g.memberIds.slice(0, 3)))]);
   const toast = useToast();
   const [name, setName] = useState("");
@@ -37,7 +37,7 @@ export function GroupsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Groups" subtitle="See when everyone's free" onClose={() => setPanelOpen(false)} />
+      <PanelHeader title="Groups" subtitle="See when everyone's free" onBack={closePanel} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {invites.length > 0 && (
           <Section title="Invites">

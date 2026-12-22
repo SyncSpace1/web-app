@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { DayStepper } from "./DayStepper";
 import { firstName } from "@/lib/names";
 import { useCalendar, viewLabel, VIEWS, type View } from "@/components/providers/CalendarProvider";
@@ -8,12 +8,14 @@ import { addDays, fmtDate } from "@/lib/dates";
 import { useOccurrences } from "./useOccurrences";
 import { TimeGrid, type HeatProps } from "./TimeGrid";
 import { MonthGrid } from "./MonthGrid";
+import { useFriendLevels } from "./useFriendLevels";
 import { useMemberBusy } from "./useHeatmap";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useMe } from "@/components/providers/AuthProvider";
-import { levelForViewer, subscribeLevelsFrom } from "@/lib/firestore/sharing";
+import { levelForViewer } from "@/lib/firestore/sharing";
 import { previewOccurrences } from "./preview";
 import { SearchDialog } from "./SearchDialog";
+import { IconButton, Segmented, useUsers } from "@/components/ui/ui";
 import type { Visibility } from "@/lib/types";
 
 const PREVIEW_TEXT: Record<Visibility, string> = {
@@ -22,7 +24,6 @@ const PREVIEW_TEXT: Record<Visibility, string> = {
   titles: "they see times, titles and colours.",
   full: "they see times, titles, colours, descriptions and locations.",
 };
-import { IconButton, Segmented, useUsers } from "@/components/ui/ui";
 import type { Occurrence } from "@/lib/types";
 
 const KEYS: Record<View, string> = { days: "D", month: "M" };
@@ -38,21 +39,13 @@ function title(view: View, anchor: Date, days: Date[]): { heading: string; year?
   return { heading: `${fmtDate(a, { month: "short", day: "numeric" })} – ${fmtDate(b, { month: "short", day: "numeric" })}`, year };
 }
 
-/** What each friend shares with me, known before their name is tapped. `uids` is comma-separated. */
-function useFriendLevels(uids: string, me: string): Record<string, Visibility> {
-  const [levels, setLevels] = useState<Record<string, Visibility>>({});
-  useEffect(() => subscribeLevelsFrom(uids ? uids.split(",") : [], me, (uid, level) => setLevels((s) => ({ ...s, [uid]: level }))), [uids, me]);
-  return levels;
-}
-
 /** What the calendar is showing besides my own week, with the way back. */
-function Strip({ icon, children, controls, onClose, closeLabel }: { icon: IconName | null; children: React.ReactNode; controls?: React.ReactNode; onClose: () => void; closeLabel: string }) {
+function Strip({ icon, children, onClose, closeLabel }: { icon: IconName | null; children: React.ReactNode; onClose: () => void; closeLabel: string }) {
   return (
-    <div className="ss-fade-in mx-3 mb-2 flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-accent/20 py-1 pl-4 pr-1.5 text-sm">
+    <div className="ss-fade-in mx-3 mb-2 flex h-9 shrink-0 items-center gap-3 rounded-sm bg-accent/20 pl-3 pr-1 text-sm">
       {icon ? <Icon name={icon} size={16} className="shrink-0" /> : <span className="ss-spinner !h-3.5 !w-3.5 shrink-0" />}
       <span className="min-w-0 flex-1 truncate font-semibold">{children}</span>
-      {controls}
-      <IconButton label={closeLabel} className="rounded-full!" onClick={onClose}>
+      <IconButton label={closeLabel} onClick={onClose}>
         <Icon name="close" size={16} />
       </IconButton>
     </div>
@@ -130,19 +123,22 @@ export function CalendarView() {
 
   return (
     <section className="ss-sheet flex h-full min-w-0 flex-1 flex-col" aria-label="Calendar">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 pb-2 pl-5 pr-3 pt-3">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 pb-2 pl-3 pr-3 pt-3">
+        <IconButton label={cal.panelOpen ? "Hide side panel (P)" : "Show side panel (P)"} aria-expanded={cal.panelOpen} className="-mr-1 text-muted hover:text-text" onClick={() => cal.setPanelOpen(!cal.panelOpen)}>
+          <Icon name="panel" className="-scale-x-100" />
+        </IconButton>
         <h1 className="min-w-0 max-w-full flex-[1_0_auto] truncate text-display font-bold tracking-tight">
           {heading}
           {year && <span className="font-normal text-muted"> {year}</span>}
         </h1>
-        <div className="flex items-center rounded-full bg-text/[0.07] p-0.5">
-          <IconButton label="Previous (←)" className="rounded-full!" onClick={() => cal.page(-1)}>
+        <div className="flex items-center rounded-sm bg-text/[0.07] p-0.5">
+          <IconButton label="Previous (←)" onClick={() => cal.page(-1)}>
             <Icon name="left" size={17} />
           </IconButton>
-          <button onClick={cal.today} className="rounded-full px-2.5 py-1.5 text-sm font-semibold transition hover:bg-text/10" title="Today (T)">
+          <button onClick={cal.today} className="rounded-tile px-2.5 py-1.5 text-sm font-semibold transition hover:bg-text/10" title="Today (T)">
             Today
           </button>
-          <IconButton label="Next (→)" className="rounded-full!" onClick={() => cal.page(1)}>
+          <IconButton label="Next (→)" onClick={() => cal.page(1)}>
             <Icon name="right" size={17} />
           </IconButton>
         </div>
@@ -169,31 +165,13 @@ export function CalendarView() {
           <IconButton label="Search (/)" onClick={() => cal.setSearchOpen(true)}>
             <Icon name="search" />
           </IconButton>
-          <IconButton label={cal.panelOpen ? "Hide side panel (P)" : "Show side panel (P)"} active={cal.panelOpen} onClick={() => cal.setPanelOpen(!cal.panelOpen)}>
-            <Icon name="panel" />
-          </IconButton>
         </div>
       </header>
       {friendId && (
         <Strip
           icon={friendBusy?.loaded ? (heat ? "heat" : "eye") : null}
-          onClose={() => cal.pickFriend(null)}
+          onClose={() => cal.showFriend(null)}
           closeLabel="Back to just my calendar"
-          controls={
-            friendBusy?.loaded &&
-            !friendBusy.denied &&
-            !busyOnly && (
-              <Segmented
-                size="sm"
-                value={friendView ?? "only"}
-                onChange={cal.setFriendView}
-                options={[
-                  { value: "only", label: "Their calendar", title: `Only ${friendName}'s calendar` },
-                  { value: "both", label: "When you're both free", title: `Your calendar, shaded where ${friendName} is free` },
-                ]}
-              />
-            )
-          }
         >
           {!friendBusy?.loaded
             ? `Loading ${friendName}'s calendar…`
@@ -207,7 +185,7 @@ export function CalendarView() {
         </Strip>
       )}
       {group && (
-        <Strip icon={view === "month" || heat ? "heat" : null} onClose={() => cal.setPanel({ mode: "tasks" })} closeLabel="Back to just my calendar">
+        <Strip icon={view === "month" || heat ? "heat" : null} onClose={() => cal.setPanel({ mode: "home" })} closeLabel="Back to just my calendar">
           {view === "month" ? `Switch to the days view to see when ${group.name} is free.` : heat ? `The darker it is, the more of ${group.name} is free. Drag to plan something.` : `Checking when ${group.name} is free…`}
         </Strip>
       )}

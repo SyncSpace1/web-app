@@ -4,7 +4,6 @@
 // click clears the day).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMe } from "@/components/providers/AuthProvider";
-import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { createHabit, deleteHabit, HABIT_PALETTE, setHabitCount, subscribeHabitCounts, subscribeHabits, updateHabit } from "@/lib/firestore/habits";
@@ -16,7 +15,6 @@ import { HabitGraph, HabitLegend, HabitWeekdays } from "@/components/habits/Habi
 
 export function HabitsPanel() {
   const { user } = useMe();
-  const cal = useCalendar();
   const toast = useToast();
   const [habits, setHabits] = useState<Habit[] | null>(null);
   const [counts, setCounts] = useState<HabitCounts>({});
@@ -63,7 +61,7 @@ export function HabitsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Habits" subtitle="Fill in a square each day you do it" onClose={() => cal.setPanelOpen(false)}>
+      <PanelHeader title="Habits" subtitle="Fill in a square each day you do it">
         <IconButton label="New habit" data-quick="habit" onClick={() => setEditing("new")}>
           <Icon name="plus" />
         </IconButton>
@@ -136,7 +134,7 @@ function HabitCard({ habit, counts, today, onSet, onEdit }: { habit: Habit; coun
           onClick={() => onSet(habit, today, habitNextCount(todayCount, habit.target))}
           aria-label={done ? `${habit.name} is done today. Click to undo` : `Log ${habit.name} for today`}
           title={done ? "Done today. Click to undo" : "Log today"}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.6px] transition hover:brightness-110"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border-[1.6px] transition hover:brightness-110"
           style={{ borderColor: habit.color, background: done ? habit.color : `color-mix(in srgb, ${habit.color} 16%, transparent)`, color: done ? textColorFor(habit.color) : habit.color }}
         >
           <Icon name={done ? "check" : "plus"} size={18} strokeWidth={2.6} />

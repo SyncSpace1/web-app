@@ -157,6 +157,11 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   };
 
   const isGroup = target !== "me";
+  /** An item is of one type or in one group, so picking a type takes it out of the group. */
+  const pickType = (id: string) => {
+    setTypeId(id);
+    setTarget("me");
+  };
   // The assistant's, group and shared events always have a time, and one day of a repeating item can't lose its own.
   const mustSchedule = forAgent || isGroup || wasShared || !!occ?.series.rrule;
   const scheduled = mustSchedule || onCalendar;
@@ -246,7 +251,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const addType = async () => {
     if (!newType?.trim()) return setNewType(null);
     const id = await createEventType(user.uid, newType, newTypeColor);
-    setTypeId(id);
+    pickType(id);
     setNewType(null);
   };
 
@@ -315,6 +320,67 @@ export function EventEditor({ occ, draft, onDone }: Props) {
           <p className="text-2xs text-muted" aria-live="polite">
             {forAgent ? (isNew ? "Goes on your assistant's calendar. It picks the work up from the start time." : "Saving moves it to your assistant's calendar. Its reminder, priority and due date don't go with it.") : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
           </p>
+        </Group>
+
+        <Group>
+          {!sharing && (
+            <div role="group" aria-label="Type">
+              <span className="ss-label">Type</span>
+              {newType === null ? (
+                <div className="flex flex-wrap gap-1.5">
+                  <TypeChip active={!isGroup && !typeId} color="#90A4AE" label="None" onClick={() => pickType("")} />
+                  {eventTypes.map((t) => (
+                    <TypeChip key={t.id} active={!isGroup && typeId === t.id} color={t.color} label={t.name} onClick={() => pickType(t.id)} />
+                  ))}
+                  <button type="button" onClick={() => setNewType("")} className="ss-chip text-muted">
+                    + New type
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <ColorPicker value={newTypeColor} colors={TYPE_PALETTE} label="New type color" onChange={setNewTypeColor} />
+                  <input
+                    autoFocus
+                    className="ss-input"
+                    placeholder="e.g. Gym"
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addType();
+                      }
+                    }}
+                  />
+                  <Button type="button" size="sm" onClick={addType}>
+                    Add
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {!forAgent && !unscheduledTask && groups.length > 0 && (
+            <div role="group" aria-label="Group">
+              <span className="ss-label flex! items-center gap-1.5">
+                <Icon name="groups" size={14} /> {sharing ? "Or put it in a group instead" : "Or put it in a group"}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {groups.map((g) => {
+                  const on = target === g.id;
+                  return (
+                    <button key={g.id} type="button" aria-pressed={on} onClick={() => (setTypeId(""), setTarget(on ? "me" : g.id))} className={`ss-chip pl-1.5 ${on ? "ss-chip-on" : ""}`}>
+                      {/* A letter on a square, as groups look everywhere; types are a dot. */}
+                      <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded-tile text-2xs font-bold text-[#111]" style={{ background: g.color }}>
+                        {g.name.charAt(0).toUpperCase()}
+                      </span>
+                      {g.name}
+                    </button>
+                  );
+                })}
+              </div>
+              {isGroup && <p className="mt-1.5 text-2xs text-muted">Everyone in {groups.find((g) => g.id === target)?.name ?? "the group"} sees it and can change it.</p>}
+            </div>
+          )}
         </Group>
 
         <Group>
@@ -422,42 +488,6 @@ export function EventEditor({ occ, draft, onDone }: Props) {
         </Group>
 
         <Group>
-          {!isGroup && !sharing && (
-            <Field label="Type">
-              {newType === null ? (
-                <div className="flex flex-wrap gap-1.5">
-                  <TypeChip active={!typeId} color="#90A4AE" label="None" onClick={() => setTypeId("")} />
-                  {eventTypes.map((t) => (
-                    <TypeChip key={t.id} active={typeId === t.id} color={t.color} label={t.name} onClick={() => setTypeId(t.id)} />
-                  ))}
-                  <button type="button" onClick={() => setNewType("")} className="ss-chip text-muted">
-                    + New type
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <ColorPicker value={newTypeColor} colors={TYPE_PALETTE} label="New type color" onChange={setNewTypeColor} />
-                  <input
-                    autoFocus
-                    className="ss-input"
-                    placeholder="e.g. Gym"
-                    value={newType}
-                    onChange={(e) => setNewType(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addType();
-                      }
-                    }}
-                  />
-                  <Button type="button" size="sm" onClick={addType}>
-                    Add
-                  </Button>
-                </div>
-              )}
-            </Field>
-          )}
-
           {!(forAgent && scheduled) && (
             <div className="ss-card divide-y divide-[var(--rule)]">
               {!scheduled && (
@@ -473,16 +503,6 @@ export function EventEditor({ occ, draft, onDone }: Props) {
               )}
               {!forAgent && (
                 <>
-                  <Prop label="Calendar">
-                    <select className="ss-prop" value={target} onChange={(e) => setTarget(e.target.value)} disabled={unscheduledTask}>
-                      <option value="me">My calendar</option>
-                      {groups.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name} (group)
-                        </option>
-                      ))}
-                    </select>
-                  </Prop>
                   {checkbox === "self" && dueDate && (
                     <Prop label="Due">
                       <input type="date" className="ss-prop" value={toDateInput(dueDate)} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
@@ -616,7 +636,7 @@ function FormChip({ icon, label, title, on = false, onClick, onRemove, removeLab
     <span title={title} className={look}>
       {body}
       {onRemove && (
-        <button type="button" aria-label={removeLabel} title={removeLabel} onClick={onRemove} className="-mr-1.5 rounded-full p-1 hover:bg-current/20">
+        <button type="button" aria-label={removeLabel} title={removeLabel} onClick={onRemove} className="-mr-1.5 rounded-tile p-1 hover:bg-current/20">
           <Icon name="close" size={11} strokeWidth={3} />
         </button>
       )}

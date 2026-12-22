@@ -31,7 +31,7 @@ function toInput(d: Date): string {
 }
 
 export function AgentDetails({ occ }: { occ: Occurrence }) {
-  const { setPanel } = useCalendar();
+  const { setPanel, closePanel } = useCalendar();
   const { typeMap, eventTypes } = useData();
   const { user } = useMe();
   const dialog = useDialog();
@@ -40,7 +40,7 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
   const [busy, setBusy] = useState(false);
   const it = occ.item;
   const agent = it.agent!;
-  const back = () => setPanel({ mode: "tasks" });
+  const back = closePanel;
   const type = it.typeId ? typeMap.get(it.typeId) : undefined;
 
   const run = async (fn: () => Promise<void>, done?: string) => {
@@ -82,7 +82,7 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
         <dl className="space-y-2.5 text-sm">
           <div className="flex items-center gap-2.5">
             <Icon name="bot" size={16} className="shrink-0 text-muted" />
-            <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ color: STATUS_COLORS[agent.status], boxShadow: `inset 0 0 0 1.5px ${STATUS_COLORS[agent.status]}` }}>
+            <span className="rounded-tile px-2 py-0.5 text-xs font-semibold" style={{ color: STATUS_COLORS[agent.status], boxShadow: `inset 0 0 0 1.5px ${STATUS_COLORS[agent.status]}` }}>
               {AGENT_STATUS_LABELS[agent.status]}
             </span>
             {it.completed && <span className="text-muted">by {it.completedBy === "assistant" ? "the assistant" : "you"}</span>}

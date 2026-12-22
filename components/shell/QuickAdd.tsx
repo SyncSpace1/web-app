@@ -5,7 +5,8 @@ import { useCalendar } from "@/components/providers/CalendarProvider";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { focusQuick } from "@/lib/quick";
 
-export function QuickAdd() {
+/** `slim`: just the plus, on the folded panel. */
+export function QuickAdd({ slim = false }: { slim?: boolean }) {
   const cal = useCalendar();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -35,20 +36,20 @@ export function QuickAdd() {
   ];
 
   return (
-    <div ref={box} className="relative w-full">
+    <div ref={box} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
         title="Create…"
         aria-label="New"
-        className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-accent text-sm font-bold text-on-accent transition hover:brightness-110"
+        className={`flex h-9 items-center justify-center gap-1.5 rounded-sm bg-accent text-sm font-bold ${slim ? "w-9" : "px-3.5"} text-on-accent transition hover:brightness-110`}
       >
         <Icon name="plus" size={18} strokeWidth={2.6} />
-        <span className="max-[1100px]:hidden">New</span>
+        {!slim && "New"}
       </button>
       {open && (
-        <div role="menu" className="ss-fade-in absolute left-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-md bg-raised p-1.5 text-text shadow-pop">
+        <div role="menu" className={`ss-fade-in absolute ${slim ? "left-0" : "right-0"} top-full z-50 mt-1.5 w-56 overflow-hidden rounded-md bg-raised p-1.5 text-text shadow-pop`}>
           {items.map((it) => (
             <button
               key={it.label}

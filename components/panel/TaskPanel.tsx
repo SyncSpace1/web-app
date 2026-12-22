@@ -61,7 +61,7 @@ export function TaskPanel() {
   const { tasks, taskExceptions, loaded, typeMap, agentDone } = useData();
   const dialog = useDialog();
   const { arm, drag } = useDrag();
-  const { setPanel, setPanelOpen } = useCalendar();
+  const { setPanel } = useCalendar();
   const actions = useItemActions();
   const [text, setText] = useState("");
   const [openFolds, setOpenFolds] = useState<Record<string, boolean>>({ todo: true, overdue: true });
@@ -171,7 +171,7 @@ export function TaskPanel() {
             <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
               {info}
               {state === "done" && t.completedBy === "assistant" && (
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-container px-1.5 font-semibold" title="Done by your assistant">
+                <span className="inline-flex items-center gap-0.5 rounded-tile bg-container px-1.5 font-semibold" title="Done by your assistant">
                   <Icon name="bot" size={10} /> Assistant
                 </span>
               )}
@@ -218,7 +218,7 @@ export function TaskPanel() {
 
   return (
     <div className="flex h-full flex-col" data-drop-tasks>
-      <PanelHeader title="To-dos" subtitle="Drag one to a time that suits" onClose={() => setPanelOpen(false)} />
+      <PanelHeader title="To-dos" subtitle="Drag one to a time that suits" />
       <div className="px-5 pb-3">
         <form
           onSubmit={(e) => {

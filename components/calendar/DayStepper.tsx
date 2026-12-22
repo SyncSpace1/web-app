@@ -3,9 +3,9 @@ import { DAYS_MAX, DAYS_MIN } from "@/components/providers/CalendarProvider";
 
 /** − and + for how many days the "N days" view shows. */
 export function DayStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  const button = "flex h-8 w-8 items-center justify-center rounded-full text-base font-semibold leading-none transition hover:bg-text/10 disabled:opacity-30";
+  const button = "flex h-8 w-8 items-center justify-center rounded-tile text-base font-semibold leading-none transition hover:bg-text/10 disabled:opacity-30";
   return (
-    <div role="group" aria-label="Days shown" className="inline-flex items-center rounded-full bg-text/[0.07] p-0.5">
+    <div role="group" aria-label="Days shown" className="inline-flex items-center rounded-sm bg-text/[0.07] p-0.5">
       <button type="button" className={button} aria-label="Show one day fewer" title="One day fewer" disabled={value <= DAYS_MIN} onClick={() => onChange(value - 1)}>
         −
       </button>

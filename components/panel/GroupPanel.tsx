@@ -47,7 +47,7 @@ export function GroupPanel({ gid }: { gid: string }) {
   if (!group) {
     return (
       <div className="flex h-full flex-col">
-        <PanelHeader title="Group" onClose={() => cal.setPanel({ mode: "groups" })} />
+        <PanelHeader title="Group" onBack={cal.closePanel} />
         <div className="p-4">
           <Empty icon="groups" title="Group not found">This group no longer exists or you left it.</Empty>
         </div>
@@ -82,7 +82,7 @@ export function GroupPanel({ gid }: { gid: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title={group.name} subtitle={`${group.memberIds.length} members`} onClose={() => cal.setPanel({ mode: "groups" })}>
+      <PanelHeader title={group.name} subtitle={`${group.memberIds.length} members`} onBack={cal.closePanel}>
         <span className="mt-1 h-3 w-3 rounded-full" style={{ background: group.color }} />
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -99,7 +99,7 @@ export function GroupPanel({ gid }: { gid: string }) {
             <>
               <div className="flex items-center gap-2 text-xs text-muted">
                 <span>Nobody free</span>
-                <div className="h-2.5 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, rgb(var(--heat) / 0), rgb(var(--heat) / .62))" }} />
+                <div className="h-2.5 flex-1 rounded-tile" style={{ background: "linear-gradient(90deg, rgb(var(--heat) / 0), rgb(var(--heat) / .62))" }} />
                 <span>Everyone free</span>
               </div>
               <p className="mt-2 text-xs text-muted">The darker it is, the more people are free. Drag across the calendar to plan something together.</p>
@@ -140,7 +140,7 @@ export function GroupPanel({ gid }: { gid: string }) {
                       <span className="flex-1 whitespace-nowrap text-muted">
                         {fmtTime(s.start)} – {fmtTime(s.end)}
                       </span>
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.free === s.total ? "bg-accent text-on-accent" : "bg-container"}`}>
+                      <span className={`rounded-tile px-2 py-0.5 text-xs font-semibold ${s.free === s.total ? "bg-accent text-on-accent" : "bg-container"}`}>
                         {s.free}/{s.total}
                       </span>
                     </button>
@@ -291,7 +291,7 @@ export function GroupPanel({ gid }: { gid: string }) {
               })
             ) {
               await run(() => removeMember(group, user.uid), last ? "Group deleted" : "You left the group");
-              cal.setPanel({ mode: "groups" });
+              cal.closePanel();
             }
           }}
         >

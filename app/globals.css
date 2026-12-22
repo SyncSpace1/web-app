@@ -174,13 +174,13 @@
   --color-on-appbar: var(--on-appbar);
 
   /* The shared look, the same numbers as the phone's lib/theme/tokens.dart.
-     Corners grow with the thing: event tiles 8, controls 10, cards and menus 16, the sheets the
-     app is made of 24, and pill (rounded-full) for chips and people. "tick" is for checkboxes. */
-  --radius-tile: 8px;
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
-  --radius-tick: 6px;
+     Corners grow with the thing: event tiles 4, controls and chips 6, cards and menus 8, the
+     calendar and dialogs 12. Only faces, dots and switches are round. "tick" is for checkboxes. */
+  --radius-tile: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-tick: 4px;
   /* Text: 11, 12, 14, 16, 20 and 28, in regular (400), semi-bold (600) and, for titles, bold (700). */
   --text-2xs: 11px;
   --text-2xs--line-height: 1.45;
@@ -239,7 +239,7 @@ strong {
   width: 100%;
   background: color-mix(in srgb, var(--text) 7%, transparent);
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 8px 12px;
   color: var(--text);
   font-size: 14px;
@@ -273,7 +273,7 @@ select.ss-input optgroup {
   text-overflow: ellipsis;
   /* A select as wide as what's picked, so the value sits against its arrow. */
   field-sizing: content;
-  border-radius: 6px;
+  border-radius: 4px;
   outline-offset: 4px;
 }
 input.ss-prop::placeholder {
@@ -324,7 +324,7 @@ select.ss-input {
   margin-bottom: 4px;
 }
 
-/* A choice or a set value: a soft pill, tinted with the accent once it is on. As the phone's AppChip. */
+/* A choice or a set value: a soft block, tinted with the accent once it is on. As the phone's AppChip. */
 @layer components {
   .ss-chip {
     display: inline-flex;
@@ -333,7 +333,7 @@ select.ss-input {
     gap: 6px;
     min-height: 32px;
     padding: 4px 12px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: color-mix(in srgb, currentColor 9%, transparent);
     font-size: 12px;
     font-weight: 600;
@@ -364,12 +364,12 @@ select.ss-input {
   /* The two sheets the app is made of: the calendar and the panel beside it. */
   .ss-sheet {
     background: var(--bg);
-    border-radius: 24px;
+    border-radius: var(--radius-lg);
     overflow: hidden;
   }
   /* A row in a list: no box of its own, just a highlight under the pointer. */
   .ss-row {
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     transition: background-color 120ms;
   }
   .ss-row:hover {
@@ -382,7 +382,7 @@ select.ss-input {
   /* A block of related things on a sheet: a request, a set of fields. */
   .ss-card {
     background: color-mix(in srgb, var(--text) 5%, transparent);
-    border-radius: 16px;
+    border-radius: var(--radius-md);
   }
 }
 
@@ -497,7 +497,7 @@ select.ss-input {
   );
   background-size: 400px 100%;
   animation: ss-shimmer 1.2s linear infinite;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 /* Timed event tiles in the hour grid. Overlapping tiles cascade, shorter ones drawn above longer

@@ -339,7 +339,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                       {fmtDate(d, { weekday: "short" })}
                       {d.getDate() === 1 && `, ${fmtDate(d, { month: "short" })}`}
                     </span>
-                    <span className={`flex h-8 min-w-8 items-center justify-center rounded-full px-1 text-xl font-bold tabular-nums transition ${isToday ? "bg-accent text-on-accent" : "group-hover:bg-text/10"}`}>
+                    <span className={`flex h-8 min-w-8 items-center justify-center rounded-sm px-1 text-xl font-bold tabular-nums transition ${isToday ? "bg-accent text-on-accent" : "group-hover:bg-text/10"}`}>
                       {d.getDate()}
                     </span>
                   </button>
@@ -389,7 +389,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                 ))}
                 {/* A solid pill over the hour labels, as on the phone. */}
                 <div
-                  className="absolute inset-x-0.5 flex h-5 -translate-y-1/2 items-center justify-center whitespace-nowrap rounded-full bg-now text-2xs font-semibold tabular-nums"
+                  className="absolute inset-x-0.5 flex h-5 -translate-y-1/2 items-center justify-center whitespace-nowrap rounded-tile bg-now text-2xs font-semibold tabular-nums"
                   style={{ top: minToPx(minutesOfDay(now)), color: "var(--on-now)" }}
                 >
                   {fmtTime(now)}
@@ -436,7 +436,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
         </div>
       </div>
       {loading && (
-        <div className="pointer-events-none absolute right-4 top-[72px] z-50 flex items-center gap-2 rounded-full bg-raised/90 px-2 py-1 text-xs text-muted">
+        <div className="pointer-events-none absolute right-4 top-[72px] z-50 flex items-center gap-2 rounded-sm bg-raised/90 px-2 py-1 text-xs text-muted">
           <span className="ss-spinner !h-3 !w-3" /> Loading
         </div>
       )}
@@ -642,7 +642,7 @@ export function TaskDot({ occ }: { occ: Occurrence }) {
           actions.toggleComplete(occ, !done);
         }
       }}
-      className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4.5px] border-[1.5px] border-current ${done ? "bg-current" : ""} ${canToggle ? "cursor-pointer hover:scale-110" : ""}`}
+      className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border-[1.5px] border-current ${done ? "bg-current" : ""} ${canToggle ? "cursor-pointer hover:scale-110" : ""}`}
     >
       {done && <span style={{ color: occ.owner === "friend" || isBehind(occ) || occ.free ? "var(--bg)" : occ.color }} className="flex"><Icon name="check" size={9} strokeWidth={4} /></span>}
     </span>
@@ -664,7 +664,7 @@ function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence;
         arm({ type: "month-move", occ, grabDayOffset }, e, () => onOpen(occ));
       }}
       onClick={() => occ.readOnly && onOpen(occ)}
-      className={`flex cursor-pointer items-center gap-1.5 truncate rounded-[6px] px-1.5 py-0.5 text-2xs font-semibold transition-[box-shadow,opacity] duration-200 ease-out ${selected ? "ring-2 ring-text ring-offset-1 ring-offset-bg" : ""} ${dragging ? "opacity-30" : ""} ${occ.item.completed ? "line-through" : ""}`}
+      className={`flex cursor-pointer items-center gap-1.5 truncate rounded-tile px-1.5 py-0.5 text-2xs font-semibold transition-[box-shadow,opacity] duration-200 ease-out ${selected ? "ring-2 ring-text ring-offset-1 ring-offset-bg" : ""} ${dragging ? "opacity-30" : ""} ${occ.item.completed ? "line-through" : ""}`}
       style={tileStyle(occ)}
     >
       {canTick(occ) && <TaskDot occ={occ} />}

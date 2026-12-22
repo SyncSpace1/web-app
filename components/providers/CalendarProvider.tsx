@@ -1,6 +1,6 @@
 "use client";
 // UI state: current view/date, what the context panel shows, the highlighted range, group heatmap.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, addMonths, startOfDay, startOfMonth, startOfWeek } from "@/lib/dates";
 import { updateProfile } from "@/lib/firestore/users";
 import { useMe } from "./AuthProvider";
@@ -28,6 +28,8 @@ export interface Draft {
 }
 
 export type Panel =
+  /** The month, friends and groups. */
+  | { mode: "home" }
   | { mode: "tasks" }
   | { mode: "habits" }
   | { mode: "new"; draft: Draft }
@@ -53,6 +55,8 @@ interface CalendarState {
   range: { start: Date; end: Date; days: Date[] };
   panel: Panel;
   setPanel: (p: Panel) => void;
+  /** Leaves an event, a form or a page inside Home for whatever was there before it. */
+  closePanel: () => void;
   panelOpen: boolean;
   setPanelOpen: (v: boolean) => void;
   draft: Draft | null;
@@ -66,11 +70,13 @@ interface CalendarState {
   toggleFriendOverlay: (uid: string) => void;
   /** With one friend shown: their calendar alone, or with mine and a heatmap of when they're free. */
   friendView: FriendView;
-  /** Show this friend's calendar alone (null clears). */
-  selectFriend: (uid: string | null) => void;
-  /** Picks a friend beside the calendar, or none; an open event of the one before closes. */
-  pickFriend: (uid: string | null) => void;
-  setFriendView: (v: FriendView) => void;
+  /**
+   * A click on a friend: their calendar, then mine shaded where they're free, then back to mine.
+   * Someone who shares only busy times has no calendar to show, so theirs skips the first.
+   */
+  cycleFriend: (uid: string, busyOnly: boolean) => void;
+  /** Straight to this friend's calendar, or with null back to just mine. */
+  showFriend: (uid: string | null) => void;
   /** Whose items the calendar draws while the assistant calendar is on. Starts on just mine. */
   agentView: AgentView;
   /** Only the assistant's tasks show, so what I draw on the calendar is for it. */
@@ -97,6 +103,8 @@ export interface PreviewTarget {
   id: string;
   name: string;
 }
+
+const HOME: Panel = { mode: "home" };
 
 const Ctx = createContext<CalendarState | null>(null);
 const VIEW_KEY = "syncspace.view";
@@ -126,8 +134,19 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
   const dayCount = clampDays(smallDays ?? profile.calendarDays ?? DAYS_DEFAULT);
   const [view, setViewState] = useState<View>("days");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
-  const [panel, setPanelState] = useState<Panel>({ mode: "tasks" });
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panel, setPanelState] = useState<Panel>(HOME);
+  /** The page under an open event or form. */
+  const [under, setUnder] = useState<Panel>(HOME);
+  const [panelOpen, setPanelOpenState] = useState(true);
+  /** The same, for handlers that shouldn't change every time it does. */
+  const isOpen = useRef(true);
+  /** Opened only to show an event or a form, so it folds away again with it. */
+  const lent = useRef(false);
+  const setPanelOpen = useCallback((v: boolean) => {
+    isOpen.current = v;
+    lent.current = false;
+    setPanelOpenState(v);
+  }, []);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [heatGroupId, setHeatGroupId] = useState<string | null>(null);
   const [excludedMembers, setExcluded] = useState<Set<string>>(new Set());
@@ -144,7 +163,9 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- restore last view after hydration
     if (localStorage.getItem(VIEW_KEY) === "month") setViewState("month");
     if (window.innerWidth < 900) setSmallDays(Number(localStorage.getItem(SMALL_DAYS_KEY)) || 1);
-  }, []);
+    // There the panel lies over the calendar, so it waits until it's asked for.
+    if (window.innerWidth < 768) setPanelOpen(false);
+  }, [setPanelOpen]);
 
   const setView = useCallback((v: View) => {
     setViewState(v);
@@ -167,15 +188,25 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setPanel = useCallback((p: Panel) => {
+    const passing = p.mode === "new" || p.mode === "details";
+    const fold = passing && (lent.current || !isOpen.current);
     setPanelState(p);
+    if (!passing) setUnder(p);
     setPanelOpen(true);
+    lent.current = fold;
     setDraft(p.mode === "new" && !p.draft.unscheduled ? p.draft : null);
     if (p.mode === "group") {
       setHeatGroupId(p.gid);
       setFriendOverlays(new Set());
     }
-    else if (p.mode !== "new" && p.mode !== "details") setHeatGroupId(null);
-  }, []);
+    else if (!passing) setHeatGroupId(null);
+  }, [setPanelOpen]);
+
+  const closePanel = useCallback(() => {
+    const fold = lent.current;
+    setPanel(panel.mode === "new" || panel.mode === "details" ? under : HOME);
+    if (fold) setPanelOpen(false);
+  }, [panel.mode, under, setPanel, setPanelOpen]);
 
   const setDayCount = useCallback(
     (n: number) => {
@@ -204,7 +235,9 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     if (uid) {
       // One selection at a time: a friend replaces a group's heatmap.
       setHeatGroupId(null);
-      setPanelState((p) => (p.mode === "group" ? { mode: "tasks" } : p));
+      const leave = (p: Panel) => (p.mode === "group" ? HOME : p);
+      setPanelState(leave);
+      setUnder(leave);
     }
   };
 
@@ -221,6 +254,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     range,
     panel,
     setPanel,
+    closePanel,
     panelOpen,
     setPanelOpen,
     draft,
@@ -247,13 +281,17 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     analyticsOpen,
     setAnalyticsOpen,
     friendView,
-    selectFriend,
-    pickFriend: (uid) => {
+    cycleFriend: (uid, busyOnly) => {
+      const on = friendOverlays.size === 1 && friendOverlays.has(uid);
       // An open event of theirs is about to leave the calendar.
-      setPanelState((p) => (p.mode === "details" && p.occ.owner === "friend" ? { mode: "tasks" } : p));
+      if (panel.mode === "details" && panel.occ.owner === "friend") closePanel();
+      if (on && friendView === "only" && !busyOnly) setFriendView("both");
+      else selectFriend(on ? null : uid);
+    },
+    showFriend: (uid) => {
+      if (panel.mode === "details" && panel.occ.owner === "friend") closePanel();
       selectFriend(uid);
     },
-    setFriendView,
     agentView,
     drawForAgent: profile.agentCalendar?.enabled === true && agentView === "assistant" && !heatGroupId && !(friendOverlays.size && friendView === "only"),
     setAgentView: (v) => {
