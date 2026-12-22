@@ -153,13 +153,13 @@ export function createServer(cal: Calendar, agent?: AgentCalendar): McpServer {
       description:
         "Add an event or to-do. With `start` it goes on the calendar; without it, it waits in the to-do list until it's given a time. " +
         "If the user wants it on the calendar but gave no exact time, use find_free_time first. " +
-        "Pass `withFriends` (friend uids from list_friends) to create a shared event that appears on their calendars too and that they can edit; confirm with the user first.",
+        "Pass `withFriends` (one friend's uid from list_friends) to create a shared event that appears on their calendar too and that they can edit; an event can be shared with one friend only. Confirm with the user first.",
       inputSchema: {
         title: z.string().min(1),
         start: time("Start. Leave out for a to-do with no time").optional(),
         end: time("End. Defaults to 1 hour after start (or the same day for all-day events)").optional(),
         ...eventFields,
-        withFriends: z.array(z.string()).max(29).optional().describe("Friend uids to share this event with"),
+        withFriends: z.array(z.string()).max(1).optional().describe("The uid of the one friend to share this event with"),
       },
     },
     ({ withFriends, ...input }) => run(() => cal.createEvent(input, withFriends ?? [])),

@@ -5,8 +5,6 @@ import { useData } from "@/components/providers/DataProvider";
 import { useDrag } from "@/components/providers/DragProvider";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { createItem } from "@/lib/firestore/items";
-import { deleteAgentItem, setAgentDone } from "@/lib/firestore/agent";
-import { useDialog } from "@/components/providers/DialogProvider";
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { bucketTasks, doneAt } from "@/lib/completion";
 import type { Instance } from "@/lib/expand";
@@ -59,7 +57,6 @@ function parseQuick(text: string): { title: string; durationMin?: number } {
 export function TaskPanel() {
   const { user } = useMe();
   const { tasks, taskExceptions, loaded, typeMap, agentDone } = useData();
-  const dialog = useDialog();
   const { arm, drag } = useDrag();
   const { setPanel, closePanel } = useCalendar();
   const actions = useItemActions();
@@ -112,14 +109,6 @@ export function TaskPanel() {
 
   const occOf = (i: Instance): Occurrence => toOcc(i, user.uid, (i.item.typeId && typeMap.get(i.item.typeId)?.color) || DEFAULT_EVENT_COLOR);
 
-  /** Unticks a done item: an assistant item reopens on the assistant calendar. */
-  const untick = (occ: Occurrence) => (occ.owner === "agent" ? actions.guard(() => setAgentDone(user.uid, occ.item, false)) : actions.toggleComplete(occ, false));
-  const removeOcc = async (occ: Occurrence) => {
-    if (occ.owner !== "agent") return actions.remove(occ);
-    if (!(await dialog.confirm(`Delete "${occ.item.title}"?`, { body: "It goes from your assistant's calendar too, with its notes.", confirmLabel: "Delete", danger: true }))) return;
-    await actions.guard(() => deleteAgentItem(user.uid, occ.item));
-  };
-
   const complete = (occ: Occurrence) => {
     setCompleting((s) => new Set(s).add(occ.key));
     // Let the check animation play, then complete it. Forget the fade afterwards so the
@@ -160,7 +149,7 @@ export function TaskPanel() {
           <button
             aria-label={state === "done" ? `Mark ${t.title} as not done` : `Complete ${t.title}`}
             title={state === "done" ? "Mark as not done" : "Mark as done"}
-            onClick={() => (state === "done" ? untick(occ) : complete(occ))}
+            onClick={() => (state === "done" ? actions.toggleComplete(occ, false) : complete(occ))}
             className="flex h-5 w-5 shrink-0 items-center justify-center rounded-tick border-2 transition hover:brightness-125"
             style={{ borderColor: `color-mix(in srgb, ${occ.color} 70%, var(--text))`, background: checked ? occ.color : `color-mix(in srgb, ${occ.color} 14%, transparent)`, color: textColorFor(occ.color) }}
           >
@@ -182,7 +171,7 @@ export function TaskPanel() {
           <button
             aria-label={`Delete ${t.title}`}
             title="Delete"
-            onClick={() => removeOcc(occ)}
+            onClick={() => actions.remove(occ)}
             className="shrink-0 rounded-sm p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
           >
             <Icon name="trash" size={14} />
@@ -318,7 +307,7 @@ export function TaskPanel() {
 const CHIP = "ss-chip min-h-7! py-0.5";
 
 function toOcc(i: Instance, uid: string, color: string): Occurrence {
-  if (i.item.agent) return { key: `a:${i.item.id}`, item: i.item, series: i.series, start: i.start, end: i.end, owner: "agent", ownerId: uid, color, readOnly: true, free: false };
+  if (i.item.agent) return { key: `a:${i.item.id}`, item: i.item, series: i.series, start: i.start, end: i.end, owner: "agent", ownerId: uid, color, readOnly: false, free: false };
   return { key: `task:${i.series.id}:${i.occurrenceKey ?? ""}`, item: i.item, series: i.series, start: i.start, end: i.end, occurrenceKey: i.occurrenceKey, originalStart: i.originalStart, owner: "me", ownerId: uid, color, readOnly: false, free: false };
 }
 

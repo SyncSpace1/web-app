@@ -53,6 +53,8 @@ interface CalendarState {
   range: { start: Date; end: Date; days: Date[] };
   panel: Panel;
   setPanel: (p: Panel) => void;
+  /** The open item as it is now, after it changed elsewhere. */
+  refreshOpen: (occ: Occurrence) => void;
   /** Back to the page this one was opened from, or puts the panel away. */
   closePanel: () => void;
   /** Closing goes back to a page rather than putting the panel away. */
@@ -209,6 +211,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
       setFriendOverlays(new Set());
     } else if (!passing(p)) setHeatGroupId(null);
   }, []);
+  const refreshOpen = useCallback((occ: Occurrence) => setNav((n) => (n.panel.mode === "details" && n.panel.occ.key === occ.key ? { ...n, panel: { ...n.panel, occ } } : n)), []);
 
   const closePanel = useCallback(() => {
     if (panel.mode === "group") setHeatGroupId(null);
@@ -267,6 +270,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     range,
     panel,
     setPanel,
+    refreshOpen,
     closePanel,
     canGoBack: under.length > 0,
     leaveGroup,

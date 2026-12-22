@@ -59,7 +59,7 @@ function Body() {
       return <EventEditor key={`${panel.draft.start.getTime()}-${panel.draft.allDay}-${panel.draft.kind ?? "event"}-${!!panel.draft.forAgent}`} occ={null} draft={panel.draft} onDone={closePanel} />;
     case "details":
       return panel.occ.owner === "agent" ? (
-        <AgentDetails key={panel.occ.key} occ={panel.occ} />
+        <AgentDetails key={panel.occ.key} occ={panel.occ} editing={panel.editing} />
       ) : (
         <EventDetails key={`${panel.occ.key}-${panel.editing}`} occ={panel.occ} editing={panel.editing} />
       );
