@@ -16,7 +16,7 @@ import { HabitGraph, HabitLegend, HabitWeekdays } from "@/components/habits/Habi
 
 export function HabitsPanel() {
   const { user } = useMe();
-  const cal = useCalendar();
+  const { closePanel } = useCalendar();
   const toast = useToast();
   const [habits, setHabits] = useState<Habit[] | null>(null);
   const [counts, setCounts] = useState<HabitCounts>({});
@@ -63,7 +63,7 @@ export function HabitsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Habits" subtitle="Fill in a square each day you do it" onClose={() => cal.setPanelOpen(false)}>
+      <PanelHeader title="Habits" subtitle="Fill in a square each day you do it" onClose={closePanel}>
         <IconButton label="New habit" data-quick="habit" onClick={() => setEditing("new")}>
           <Icon name="plus" />
         </IconButton>
@@ -71,18 +71,21 @@ export function HabitsPanel() {
 
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
         {failed && habits === null ? (
-          <Empty>Couldn&apos;t load your habits. Check your connection and reload.</Empty>
+          <Empty icon="heat" title="Couldn&apos;t load your habits">Check your connection and reload.</Empty>
         ) : habits === null ? (
-          [0, 1, 2].map((i) => <div key={i} className="ss-skeleton h-[176px] rounded-[12px]" />)
+          [0, 1, 2].map((i) => <div key={i} className="ss-skeleton h-[176px] rounded-md" />)
         ) : habits.length === 0 ? (
-          <div className="ss-card flex flex-col items-center gap-3 px-4 py-8 text-center">
-            <Icon name="heat" size={30} className="text-accent" />
-            <h3 className="text-base font-extrabold">No habits yet</h3>
-            <p className="text-sm text-muted">Add something you want to do every day and fill in a square each time you do it.</p>
-            <Button onClick={() => setEditing("new")}>
-              <Icon name="plus" size={16} /> New habit
-            </Button>
-          </div>
+          <Empty
+            icon="heat"
+            title="No habits yet"
+            action={
+              <Button onClick={() => setEditing("new")}>
+                <Icon name="plus" size={16} /> New habit
+              </Button>
+            }
+          >
+            Add something you want to do every day and fill in a square each time you do it.
+          </Empty>
         ) : (
           habits.map((h) => <HabitCard key={h.id} habit={h} counts={counts[h.id] ?? EMPTY} today={today} onSet={setCount} onEdit={setEditing} />)
         )}
@@ -120,10 +123,10 @@ function HabitCard({ habit, counts, today, onSet, onEdit }: { habit: Habit; coun
     <section className="ss-card p-3" aria-label={habit.name}>
       <div className="mb-2 flex items-center gap-1.5">
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-sm font-extrabold">{habit.name}</h3>
+          <h3 className="truncate text-sm font-semibold">{habit.name}</h3>
           <p className="truncate text-xs text-muted">
-            {stats.streak > 0 ? `${stats.streak} day streak` : "No streak yet"} · best {stats.best}
-            {habit.target > 1 ? ` · ${todayCount}/${habit.target} today` : ` · ${stats.year} in ${today.getFullYear()}`}
+            {stats.streak > 0 ? `${stats.streak} day streak` : "No streak yet"}, best {stats.best}
+            {habit.target > 1 ? `, ${todayCount}/${habit.target} today` : `, ${stats.year} in ${today.getFullYear()}`}
           </p>
         </div>
         <IconButton label={`Edit ${habit.name}`} onClick={() => onEdit(habit)}>
@@ -133,7 +136,7 @@ function HabitCard({ habit, counts, today, onSet, onEdit }: { habit: Habit; coun
           onClick={() => onSet(habit, today, habitNextCount(todayCount, habit.target))}
           aria-label={done ? `${habit.name} is done today. Click to undo` : `Log ${habit.name} for today`}
           title={done ? "Done today. Click to undo" : "Log today"}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.6px] transition hover:brightness-110"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border-[1.6px] transition hover:brightness-110"
           style={{ borderColor: habit.color, background: done ? habit.color : `color-mix(in srgb, ${habit.color} 16%, transparent)`, color: done ? textColorFor(habit.color) : habit.color }}
         >
           <Icon name={done ? "check" : "plus"} size={18} strokeWidth={2.6} />
@@ -197,14 +200,14 @@ function HabitDialog({ habit, onClose }: { habit: Habit | null; onClose: () => v
         role="dialog"
         aria-modal="true"
         aria-label={habit ? "Edit habit" : "New habit"}
-        className="ss-fade-in w-full max-w-sm space-y-4 rounded-[12px] border border-line bg-rail p-5 shadow-2xl"
+        className="ss-fade-in w-full max-w-sm space-y-4 rounded-md bg-raised p-5 shadow-pop"
         onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
           save();
         }}
       >
-        <h2 className="text-base font-extrabold">{habit ? "Edit habit" : "New habit"}</h2>
+        <h2 className="text-base font-bold">{habit ? "Edit habit" : "New habit"}</h2>
         <Field label="Name">
           <input ref={input} className="ss-input" value={name} maxLength={40} placeholder="Read, Gym, Drink water…" onChange={(e) => setName(e.target.value)} />
         </Field>
@@ -219,7 +222,7 @@ function HabitDialog({ habit, onClose }: { habit: Habit | null; onClose: () => v
                 aria-checked={c === color}
                 aria-label={c}
                 onClick={() => setColor(c)}
-                className={`h-7 w-7 rounded-[8px] border-2 transition ${c === color ? "border-text" : "border-transparent hover:border-muted"}`}
+                className={`h-7 w-7 rounded-sm border-2 transition ${c === color ? "border-text" : "border-transparent hover:border-muted"}`}
                 style={{ background: c }}
               />
             ))}

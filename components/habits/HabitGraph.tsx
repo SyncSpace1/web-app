@@ -40,7 +40,7 @@ export const HabitGraph = memo(function HabitGraph({ counts, target, color, name
     if (monday.getMonth() !== lastMonth) {
       if (lastMonth !== -1 && col - lastLabelCol >= 3) {
         months.push(
-          <text key={col} x={GUTTER + col * STEP} y={10} className="fill-muted text-[10px]">
+          <text key={col} x={GUTTER + col * STEP} y={10} className="fill-muted text-2xs">
             {fmtDate(monday, { month: "short" })}
           </text>,
         );
@@ -93,7 +93,7 @@ export function HabitWeekdays() {
   return (
     <svg width={26} height={LABELS_H + 7 * STEP - GAP} className="block shrink-0 select-none" aria-hidden>
       {["Mon", "Wed", "Fri"].map((l, i) => (
-        <text key={l} x={0} y={LABELS_H + i * 2 * STEP + 10} className="fill-muted text-[10px]">
+        <text key={l} x={0} y={LABELS_H + i * 2 * STEP + 10} className="fill-muted text-2xs">
           {l}
         </text>
       ))}
@@ -103,10 +103,10 @@ export function HabitWeekdays() {
 
 export function HabitLegend({ color }: { color: string }) {
   return (
-    <div className="flex items-center gap-1 text-[10px] text-muted" aria-hidden>
+    <div className="flex items-center gap-1 text-2xs text-muted" aria-hidden>
       Less
       {[0, 1, 2, 3, 4].map((l) => (
-        <span key={l} className="h-2.5 w-2.5 rounded-[2.5px]" style={{ background: habitShade(color, l) }} />
+        <span key={l} className="h-2.5 w-2.5 rounded-tick" style={{ background: habitShade(color, l) }} />
       ))}
       More
     </div>

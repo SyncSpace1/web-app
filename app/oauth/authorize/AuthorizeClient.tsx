@@ -67,12 +67,12 @@ export function AuthorizeClient({ clientName, redirectHost, params }: Props) {
 
   return (
     <main className="flex h-full items-center justify-center overflow-auto bg-bg px-6 py-10">
-      <div className="w-full max-w-md rounded-[16px] bg-raised p-8 shadow-2xl ring-1 ring-white/10">
+      <div className="w-full max-w-md rounded-md bg-raised p-8 shadow-pop">
         <div className="flex items-center gap-3">
           <Logo size={44} />
           <div>
-            <p className="text-sm font-bold text-muted">SyncSpace</p>
-            <h1 className="text-xl font-black leading-tight">Connect {clientName}</h1>
+            <p className="text-sm font-semibold text-muted">SyncSpace</p>
+            <h1 className="text-xl font-bold leading-tight">Connect {clientName}</h1>
           </div>
         </div>
 
@@ -91,7 +91,7 @@ export function AuthorizeClient({ clientName, redirectHost, params }: Props) {
               <button
                 onClick={() => signIn("google")}
                 disabled={!!busy}
-                className="flex h-12 items-center justify-center gap-3 rounded-[8px] bg-white text-[15px] font-extrabold text-[#1f1f1f] shadow-lg transition hover:-translate-y-0.5 disabled:opacity-70"
+                className="flex h-12 items-center justify-center gap-3 rounded-sm bg-white text-sm font-semibold text-[#1f1f1f] shadow-card transition hover:-translate-y-0.5 disabled:opacity-70"
               >
                 {busy === "google" ? <span className="ss-spinner" /> : <GoogleG />}
                 Continue with Google
@@ -99,7 +99,7 @@ export function AuthorizeClient({ clientName, redirectHost, params }: Props) {
               <button
                 onClick={() => signIn("apple")}
                 disabled={!!busy}
-                className="flex h-12 items-center justify-center gap-3 rounded-[8px] bg-black text-[15px] font-extrabold text-white shadow-lg ring-1 ring-white/15 transition hover:-translate-y-0.5 disabled:opacity-70"
+                className="flex h-12 items-center justify-center gap-3 rounded-sm bg-black text-sm font-semibold text-white shadow-card ring-1 ring-white/15 transition hover:-translate-y-0.5 disabled:opacity-70"
               >
                 {busy === "apple" ? <span className="ss-spinner" /> : <AppleLogo />}
                 Continue with Apple
@@ -114,7 +114,7 @@ export function AuthorizeClient({ clientName, redirectHost, params }: Props) {
             <ul className="mt-3 space-y-2 text-sm text-muted">
               {CAN.map((c) => (
                 <li key={c} className="flex gap-2">
-                  <span className="text-accent">•</span>
+                  <span className="text-muted">•</span>
                   {c}
                 </li>
               ))}
@@ -124,11 +124,11 @@ export function AuthorizeClient({ clientName, redirectHost, params }: Props) {
               what the app calls itself. You&apos;ll go back to <span className="font-mono">{redirectHost}</span>.
             </p>
 
-            <div className="mt-5 flex items-center justify-between rounded-[8px] bg-container/50 px-3 py-2 text-sm">
+            <div className="mt-5 flex items-center justify-between rounded-sm bg-container/50 px-3 py-2 text-sm">
               <span className="truncate">
                 Signed in as <b>{user.displayName || user.email}</b>
               </span>
-              <button onClick={() => signOut()} disabled={!!busy} className="ml-3 shrink-0 font-bold text-accent hover:underline">
+              <button onClick={() => signOut()} disabled={!!busy} className="ml-3 shrink-0 font-semibold underline underline-offset-2">
                 Switch
               </button>
             </div>
@@ -137,14 +137,14 @@ export function AuthorizeClient({ clientName, redirectHost, params }: Props) {
               <button
                 onClick={() => decide("deny")}
                 disabled={!!busy}
-                className="h-11 flex-1 rounded-[8px] border border-line font-bold transition hover:border-accent disabled:opacity-50"
+                className="h-11 flex-1 rounded-sm bg-container/70 font-semibold transition hover:bg-container disabled:opacity-50"
               >
                 {busy === "deny" ? <span className="ss-spinner" /> : "Deny"}
               </button>
               <button
                 onClick={() => decide("allow")}
                 disabled={!!busy}
-                className="h-11 flex-1 rounded-[8px] bg-accent font-extrabold text-on-accent transition hover:brightness-110 disabled:opacity-50"
+                className="h-11 flex-1 rounded-sm bg-accent font-semibold text-on-accent transition hover:brightness-110 disabled:opacity-50"
               >
                 {busy === "allow" ? <span className="ss-spinner" /> : "Allow"}
               </button>
@@ -154,7 +154,7 @@ export function AuthorizeClient({ clientName, redirectHost, params }: Props) {
 
         <div className="mt-4 min-h-[24px]" aria-live="polite">
           {error && (
-            <p className="rounded-[8px] bg-danger/15 px-3 py-2 text-sm font-semibold text-danger" role="alert">
+            <p className="rounded-sm bg-danger/15 px-3 py-2 text-sm font-semibold text-danger" role="alert">
               {error}
             </p>
           )}

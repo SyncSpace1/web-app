@@ -47,7 +47,7 @@ export function Shortcuts() {
       if ((e.key === "Delete" || e.key === "Backspace") && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (!open || cal.panel.mode !== "details" || cal.panel.editing || open.readOnly || typing(e.target) || document.querySelector("[aria-modal='true']")) return;
         e.preventDefault();
-        (!open.item.start ? actions.removeTask(open.item) : actions.remove(open)).then((ok) => ok && cal.setPanel({ mode: "tasks" }));
+        (!open.item.start ? actions.removeTask(open.item) : actions.remove(open)).then((ok) => ok && cal.closePanel());
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector("[aria-modal='true']")) return;
@@ -73,8 +73,8 @@ export function Shortcuts() {
           cal.setPanel({ mode: "new", draft: { start: s, end: new Date(s.getTime() + 3600_000), allDay: false, groupId: cal.heatGroupId, unscheduled: !cal.heatGroupId } });
         },
         Escape: () => {
-          if (cal.panel.mode === "new") cal.setPanel({ mode: "tasks" });
-          else if (cal.panel.mode === "details") cal.setPanel(cal.panel.editing ? { mode: "details", occ: cal.panel.occ } : { mode: "tasks" });
+          if (cal.panel.mode === "details" && cal.panel.editing) cal.setPanel({ mode: "details", occ: cal.panel.occ });
+          else if (cal.panel.mode === "new" || cal.panel.mode === "details") cal.closePanel();
           else if (cal.searchOpen) cal.setSearchOpen(false);
         },
         "?": () => cal.setHelpOpen(true),

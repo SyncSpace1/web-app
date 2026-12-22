@@ -62,15 +62,15 @@ function Card({ occ, at }: { occ: Occurrence; at: { left: number; top: number } 
   return (
     <div
       aria-hidden
-      className="ss-peek pointer-events-none fixed z-[60] overflow-hidden rounded-[8px] border border-line bg-raised py-2 pl-3.5 pr-3 text-text shadow-xl"
+      className="ss-peek pointer-events-none fixed z-[60] overflow-hidden rounded-md bg-raised py-2 pl-3.5 pr-3 text-text shadow-pop"
       style={{ left: at.left, top: at.top, width: W }}
     >
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: occ.color }} />
-      <div className="line-clamp-2 break-words text-[13px] font-extrabold leading-tight">{occ.item.title}</div>
-      <div className="mt-1 text-[12px] tabular-nums">
+      <div className="line-clamp-2 break-words text-sm font-semibold leading-tight">{occ.item.title}</div>
+      <div className="mt-1 text-xs tabular-nums">
         {fmtTime(occ.start)} – {fmtTime(occ.end)}
       </div>
-      {type && <div className="truncate text-[12px] text-muted">{type}</div>}
+      {type && <div className="truncate text-xs text-muted">{type}</div>}
     </div>
   );
 }

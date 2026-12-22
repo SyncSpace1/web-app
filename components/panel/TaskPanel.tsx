@@ -15,6 +15,7 @@ import { focusQuick } from "@/lib/quick";
 import { Button, Empty, PanelHeader, Segmented } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { PriorityTag } from "@/components/ui/Priority";
+import { textColorFor } from "@/components/calendar/TimeGrid";
 import { DEFAULT_EVENT_COLOR } from "@/components/calendar/useOccurrences";
 import type { Occurrence } from "@/lib/types";
 
@@ -30,18 +31,18 @@ const RANGE_LABELS: { value: DoneRange; label: string }[] = [
 /** A collapsible group of items. */
 function Fold({ title, count, open, onToggle, children }: { title: string; count: number; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
-    <section className="px-3 py-1.5">
+    <section className="px-3 py-1">
       <button
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center justify-between rounded-[10px] bg-raised px-3 py-2.5 text-left hover:brightness-110"
+        className="flex w-full items-center justify-between ss-row px-2 py-1.5 text-left"
       >
-        <span className="text-xs font-extrabold uppercase tracking-wider text-muted">
-          {title} · {count}
+        <span className="text-sm font-bold">
+          {title} <span className="font-normal tabular-nums text-muted">{count}</span>
         </span>
         <Icon name="down" size={16} className={`text-muted transition ${open ? "" : "-rotate-90"}`} />
       </button>
-      {open && <div className="pt-2">{children}</div>}
+      {open && <div className="pb-2 pt-1">{children}</div>}
     </section>
   );
 }
@@ -60,7 +61,7 @@ export function TaskPanel() {
   const { tasks, taskExceptions, loaded, typeMap, agentDone } = useData();
   const dialog = useDialog();
   const { arm, drag } = useDrag();
-  const { setPanel, setPanelOpen } = useCalendar();
+  const { setPanel, closePanel } = useCalendar();
   const actions = useItemActions();
   const [text, setText] = useState("");
   const [openFolds, setOpenFolds] = useState<Record<string, boolean>>({ todo: true, overdue: true });
@@ -150,26 +151,27 @@ export function TaskPanel() {
           arm({ type: "task", task: i.series }, e, open);
         }}
         onClick={(e) => !draggable && !(e.target as HTMLElement).closest("button") && open()}
-        className={`ss-card group overflow-hidden px-2.5 py-2.5 transition hover:brightness-110 ${draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${leaving ? "scale-95 opacity-0" : ""} ${
+        className={`ss-row group py-2 pl-2 pr-1.5 transition ${draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${leaving ? "scale-95 opacity-0" : ""} ${
           drag?.payload.type === "task" && drag.payload.task.id === t.id ? "opacity-40" : ""
         }`}
-        style={{ transitionDuration: leaving ? "350ms" : undefined, boxShadow: `inset 5px 0 0 ${occ.color}` }}
+        style={{ transitionDuration: leaving ? "350ms" : undefined }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <button
             aria-label={state === "done" ? `Mark ${t.title} as not done` : `Complete ${t.title}`}
             title={state === "done" ? "Mark as not done" : "Mark as done"}
             onClick={() => (state === "done" ? untick(occ) : complete(occ))}
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition ${checked ? "border-accent bg-accent text-on-accent" : "border-muted hover:border-accent"}`}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-tick border-2 transition hover:brightness-125"
+            style={{ borderColor: `color-mix(in srgb, ${occ.color} 70%, var(--text))`, background: checked ? occ.color : `color-mix(in srgb, ${occ.color} 14%, transparent)`, color: textColorFor(occ.color) }}
           >
             {checked && <Icon name="check" size={12} strokeWidth={3} />}
           </button>
           <div className="min-w-0 flex-1" role="link" tabIndex={0} aria-label={`Open ${t.title}`} onKeyDown={(e) => e.key === "Enter" && open()}>
-            <div className={`truncate text-sm font-bold ${state === "done" ? "text-muted line-through" : ""}`}>{t.title}</div>
-            <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+            <div className={`truncate text-sm font-semibold ${state === "done" ? "text-muted line-through" : ""}`}>{t.title}</div>
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
               {info}
               {state === "done" && t.completedBy === "assistant" && (
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-container px-1.5 font-bold" title="Done by your assistant">
+                <span className="inline-flex items-center gap-0.5 rounded-tile bg-container px-1.5 font-semibold" title="Done by your assistant">
                   <Icon name="bot" size={10} /> Assistant
                 </span>
               )}
@@ -181,14 +183,14 @@ export function TaskPanel() {
             aria-label={`Delete ${t.title}`}
             title="Delete"
             onClick={() => removeOcc(occ)}
-            className="shrink-0 rounded-[6px] p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+            className="shrink-0 rounded-sm p-1 text-muted opacity-0 transition hover:bg-danger/20 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
           >
             <Icon name="trash" size={14} />
           </button>
           {draggable && <Icon name="grip" size={14} className="shrink-0 text-muted opacity-0 group-hover:opacity-100" />}
         </div>
         {state === "late" && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-7" role="group" aria-label={`Reschedule ${t.title}`}>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-8" role="group" aria-label={`Reschedule ${t.title}`}>
             {rescheduleOptions(occ, now).map((o) => (
               <button key={o.label} type="button" title={o.hint} onClick={() => actions.reschedule(occ, o.start)} className={CHIP}>
                 {o.label}
@@ -216,8 +218,8 @@ export function TaskPanel() {
 
   return (
     <div className="flex h-full flex-col" data-drop-tasks>
-      <PanelHeader title="To-dos" subtitle="Drag one onto the calendar to give it a time" onClose={() => setPanelOpen(false)} />
-      <div className="border-b border-line p-3">
+      <PanelHeader title="To-dos" subtitle="Drag one to a time that suits" onClose={closePanel} />
+      <div className="px-5 pb-3">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -234,7 +236,7 @@ export function TaskPanel() {
             data-quick="task"
           />
           {/* Adds what's typed; with nothing typed it opens the full form. */}
-          <button type="button" onClick={() => (text.trim() ? add() : openForm())} aria-label={text.trim() ? "Add to-do" : "New to-do"} title={text.trim() ? "Add to-do" : "New item with details"} className="shrink-0 rounded-[8px] bg-accent px-3 text-on-accent hover:brightness-110">
+          <button type="button" onClick={() => (text.trim() ? add() : openForm())} aria-label={text.trim() ? "Add to-do" : "New to-do"} title={text.trim() ? "Add to-do" : "New item with details"} className="shrink-0 rounded-sm bg-accent px-3 text-on-accent hover:brightness-110">
             <Icon name="plus" />
           </button>
         </form>
@@ -243,7 +245,7 @@ export function TaskPanel() {
       <div className={`relative min-h-0 flex-1 overflow-y-auto transition ${overDrop ? "bg-accent/10" : ""}`}>
         {dropActive && (
           <div
-            className={`pointer-events-none sticky top-0 z-10 m-3 rounded-[8px] border-2 border-dashed px-3 py-4 text-center text-sm font-extrabold transition ${
+            className={`pointer-events-none sticky top-0 z-10 m-3 rounded-md border-2 border-dashed px-3 py-4 text-center text-sm font-semibold transition ${
               overDrop ? "border-accent bg-accent/20 text-text" : "border-line text-muted"
             }`}
           >
@@ -252,7 +254,7 @@ export function TaskPanel() {
         )}
         {overdue.length > 0 && (
           <Fold title="Overdue" count={overdue.length} {...fold("overdue")}>
-            <ul className="space-y-1.5">{overdue.map((i) => row(i, "late", <span className="font-bold text-danger">{i.item.start ? `ended ${i.item.allDay ? day(addDays(i.end, -1)) : `${day(i.end)}, ${fmtTime(i.end)}`}` : `due ${day(i.start)}`}</span>))}</ul>
+            <ul>{overdue.map((i) => row(i, "late", <span className="font-semibold text-danger">{i.item.start ? `ended ${i.item.allDay ? day(addDays(i.end, -1)) : `${day(i.end)}, ${fmtTime(i.end)}`}` : `due ${day(i.start)}`}</span>))}</ul>
           </Fold>
         )}
 
@@ -264,9 +266,9 @@ export function TaskPanel() {
               ))}
             </div>
           ) : unscheduled.length === 0 ? (
-            <Empty action={<Button size="sm" variant="outline" onClick={() => focusQuick("task")}>Add a to-do</Button>}>Nothing to do. Enjoy it! ✨</Empty>
+            <Empty icon="tasks" title="Nothing to do" action={<Button size="sm" variant="outline" onClick={() => focusQuick("task")}>Add a to-do</Button>}>Enjoy it! ✨</Empty>
           ) : (
-            <ul className="space-y-1.5">
+            <ul>
               {unscheduled.map((t) =>
                 row(
                   { item: t, series: t, start: now, end: now },
@@ -283,7 +285,7 @@ export function TaskPanel() {
 
         {scheduled.length > 0 && (
           <Fold title="Scheduled" count={scheduled.length} {...fold("scheduled")}>
-            <ul className="space-y-1.5">
+            <ul>
               {scheduled.map((i) =>
                 row(
                   i,
@@ -302,18 +304,18 @@ export function TaskPanel() {
         )}
 
         <Fold title="Done" count={done.length} {...fold("done")}>
-          <div className="mb-2 space-y-2">
+          <div className="mb-2 space-y-2 px-2">
             <input className="ss-input" placeholder="Search completed…" aria-label="Search completed to-dos" value={doneQuery} onChange={(e) => setDoneQuery(e.target.value)} />
             <Segmented size="sm" value={range} onChange={setRange} options={RANGE_LABELS} />
           </div>
-          {shownDone.length === 0 ? <Empty>{done.length === 0 ? "Nothing completed yet." : "Nothing matches."}</Empty> : <ul className="space-y-1.5">{shownDone.map((i) => row(i, "done", <span>{`Done ${day(doneAt(i))}`}</span>))}</ul>}
+          {shownDone.length === 0 ? <Empty icon={done.length === 0 ? "check" : "search"} title={done.length === 0 ? "Nothing completed yet" : "Nothing matches"} /> : <ul>{shownDone.map((i) => row(i, "done", <span>{`Done ${day(doneAt(i))}`}</span>))}</ul>}
         </Fold>
       </div>
     </div>
   );
 }
 
-const CHIP = "rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ring-line transition hover:bg-container hover:ring-accent";
+const CHIP = "ss-chip min-h-7! py-0.5";
 
 function toOcc(i: Instance, uid: string, color: string): Occurrence {
   if (i.item.agent) return { key: `a:${i.item.id}`, item: i.item, series: i.series, start: i.start, end: i.end, owner: "agent", ownerId: uid, color, readOnly: true, free: false };

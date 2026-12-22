@@ -1,21 +1,21 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { DayStepper } from "./DayStepper";
 import { firstName } from "@/lib/names";
-import { useCalendar, viewLabel, VIEWS, type AgentView, type View } from "@/components/providers/CalendarProvider";
+import { useCalendar, viewLabel, VIEWS, type View } from "@/components/providers/CalendarProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { addDays, fmtDate } from "@/lib/dates";
 import { useOccurrences } from "./useOccurrences";
 import { TimeGrid, type HeatProps } from "./TimeGrid";
 import { MonthGrid } from "./MonthGrid";
+import { useFriendLevels } from "./useFriendLevels";
 import { useMemberBusy } from "./useHeatmap";
-import { Icon } from "@/components/ui/Icon";
-import { Logo } from "@/components/brand/Logo";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useMe } from "@/components/providers/AuthProvider";
-import { levelForViewer, subscribeLevelsFrom } from "@/lib/firestore/sharing";
+import { levelForViewer } from "@/lib/firestore/sharing";
 import { previewOccurrences } from "./preview";
 import { SearchDialog } from "./SearchDialog";
-import { QuickAdd } from "@/components/shell/QuickAdd";
+import { IconButton, Segmented, useUsers } from "@/components/ui/ui";
 import type { Visibility } from "@/lib/types";
 
 const PREVIEW_TEXT: Record<Visibility, string> = {
@@ -24,33 +24,33 @@ const PREVIEW_TEXT: Record<Visibility, string> = {
   titles: "they see times, titles and colours.",
   full: "they see times, titles, colours, descriptions and locations.",
 };
-import { Avatar, IconButton, Segmented, useUsers } from "@/components/ui/ui";
 import type { Occurrence } from "@/lib/types";
 
 const KEYS: Record<View, string> = { days: "D", month: "M" };
 
-function title(view: View, anchor: Date, days: Date[]) {
-  if (view === "month") return fmtDate(anchor, { month: "long", year: "numeric" });
-  if (days.length === 1) return fmtDate(anchor, { weekday: "long", month: "long", day: "numeric" });
+/** The dates on screen, and their year on its own so it can sit back. */
+function title(view: View, anchor: Date, days: Date[]): { heading: string; year?: string } {
+  const year = String(days[days.length - 1].getFullYear());
+  if (view === "month") return { heading: fmtDate(anchor, { month: "long" }), year: String(anchor.getFullYear()) };
+  if (days.length === 1) return { heading: fmtDate(anchor, { weekday: "long", month: "long", day: "numeric" }) };
   const a = days[0];
   const b = days[days.length - 1];
-  if (a.getMonth() === b.getMonth()) return `${fmtDate(a, { month: "long" })} ${a.getDate()} – ${b.getDate()}, ${b.getFullYear()}`;
-  return `${fmtDate(a, { month: "short", day: "numeric" })} – ${fmtDate(b, { month: "short", day: "numeric", year: "numeric" })}`;
+  if (a.getMonth() === b.getMonth()) return { heading: `${fmtDate(a, { month: "short", day: "numeric" })} – ${b.getDate()}`, year };
+  return { heading: `${fmtDate(a, { month: "short", day: "numeric" })} – ${fmtDate(b, { month: "short", day: "numeric" })}`, year };
 }
 
-/** What each friend shares with me, known before their name is tapped. `uids` is comma-separated. */
-function useFriendLevels(uids: string, me: string): Record<string, Visibility> {
-  const [levels, setLevels] = useState<Record<string, Visibility>>({});
-  useEffect(() => subscribeLevelsFrom(uids ? uids.split(",") : [], me, (uid, level) => setLevels((s) => ({ ...s, [uid]: level }))), [uids, me]);
-  return levels;
+/** What the calendar is showing besides my own week, with the way back. */
+function Strip({ icon, children, onClose, closeLabel }: { icon: IconName | null; children: React.ReactNode; onClose: () => void; closeLabel: string }) {
+  return (
+    <div className="ss-fade-in mx-3 mb-2 flex h-9 shrink-0 items-center gap-3 rounded-sm bg-accent/20 pl-3 pr-1 text-sm">
+      {icon ? <Icon name={icon} size={16} className="shrink-0" /> : <span className="ss-spinner !h-3.5 !w-3.5 shrink-0" />}
+      <span className="min-w-0 flex-1 truncate font-semibold">{children}</span>
+      <IconButton label={closeLabel} onClick={onClose}>
+        <Icon name="close" size={16} />
+      </IconButton>
+    </div>
+  );
 }
-
-/** The assistant button, by what the calendar shows now. Filled = only the assistant's, tinted = both. */
-const AGENT_VIEW_TEXT: Record<AgentView, string> = {
-  mine: "Showing your calendar. Show only your assistant's tasks",
-  assistant: "Showing only your assistant's tasks. Show yours and your assistant's",
-  both: "Showing yours and your assistant's. Show only your calendar",
-};
 
 export function CalendarView() {
   const cal = useCalendar();
@@ -103,6 +103,7 @@ export function CalendarView() {
   }, [heatGroup, busy, excludedMembers, names, view, friendId, friendView, friendBusy, friendName, together]);
 
   const open = (occ: Occurrence) => cal.setPanel({ mode: "details", occ });
+  const { heading, year } = title(view, anchor, range.days);
   const agentOn = profile.agentCalendar?.enabled === true;
   const agentView = agentOn ? cal.agentView : "mine";
 
@@ -121,126 +122,75 @@ export function CalendarView() {
   }, [occurrences, agentView, group, previewLevel, friendId, friendView, together]);
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col" aria-label="Calendar">
-      <header className="flex shrink-0 flex-wrap items-center gap-2 bg-appbar px-3 py-2 text-on-appbar">
-        <span className="mr-1" title="SyncSpace">
-          <Logo size={30} />
-        </span>
-        <QuickAdd />
-        <button onClick={cal.today} className="rounded-[8px] border border-current/40 px-3 py-1.5 text-sm font-bold hover:border-current" title="Today (T)">
-          Today
-        </button>
+    <section className="ss-sheet flex h-full min-w-0 flex-1 flex-col" aria-label="Calendar">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 pb-1.5 pl-4 pr-3 pt-2.5">
+        <h1 className="min-w-0 max-w-full flex-[1_0_auto] truncate text-xl font-bold">
+          {heading}
+          {year && <span className="font-normal text-muted"> {year}</span>}
+        </h1>
+        <div className="flex items-center rounded-sm bg-text/[0.07] p-0.5">
+          <IconButton label="Previous (←)" onClick={() => cal.page(-1)}>
+            <Icon name="left" size={17} />
+          </IconButton>
+          <button onClick={cal.today} className="rounded-tile px-2.5 py-1.5 text-sm font-semibold transition hover:bg-text/10" title="Today (T)">
+            Today
+          </button>
+          <IconButton label="Next (→)" onClick={() => cal.page(1)}>
+            <Icon name="right" size={17} />
+          </IconButton>
+        </div>
+        {agentOn && !preview && (
+          <Segmented
+            value={agentView}
+            onChange={cal.setAgentView}
+            options={[
+              { value: "mine", label: "Mine", title: "Only your calendar" },
+              { value: "assistant", label: "Assistant", title: "Only your assistant's tasks" },
+              { value: "both", label: "Both", title: "Yours and your assistant's" },
+            ]}
+          />
+        )}
+        <div className="flex items-center gap-1.5">
+          <Segmented
+            value={view}
+            onChange={cal.setView}
+            options={VIEWS.map((v) => ({ value: v, label: viewLabel(v, cal.dayCount), title: `${viewLabel(v, cal.dayCount)} (${KEYS[v]})` }))}
+          />
+          {view === "days" && <DayStepper value={cal.dayCount} onChange={cal.setDayCount} />}
+        </div>
         <div className="flex">
-          <IconButton label="Previous (←)" className="!text-on-appbar" onClick={() => cal.page(-1)}>
-            <Icon name="left" />
-          </IconButton>
-          <IconButton label="Next (→)" className="!text-on-appbar" onClick={() => cal.page(1)}>
-            <Icon name="right" />
+          <IconButton label="Search (/)" onClick={() => cal.setSearchOpen(true)}>
+            <Icon name="search" />
           </IconButton>
         </div>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-black">{title(view, anchor, range.days)}</h1>
-        <Segmented
-          value={view}
-          onChange={cal.setView}
-          options={VIEWS.map((v) => ({ value: v, label: viewLabel(v, cal.dayCount), title: `${viewLabel(v, cal.dayCount)} (${KEYS[v]})` }))}
-        />
-        {view === "days" && <DayStepper value={cal.dayCount} onChange={cal.setDayCount} />}
-        <IconButton label="Search (/)" className="!text-on-appbar" onClick={() => cal.setSearchOpen(true)}>
-          <Icon name="search" />
-        </IconButton>
-        <IconButton label={cal.panelOpen ? "Hide side panel (P)" : "Show side panel (P)"} className="!text-on-appbar" active={cal.panelOpen} onClick={() => cal.setPanelOpen(!cal.panelOpen)}>
-          <Icon name="panel" />
-        </IconButton>
       </header>
-      {/* Friends and Groups: pick a friend to see their calendar alone, again for yours with their free time, again to go back; or a group for its heatmap, as on the phone. */}
-      {!preview && (friends.length > 0 || groups.length > 0 || agentOn) && (
-        <div className="flex shrink-0 items-center gap-2 overflow-x-auto bg-appbar px-3 pb-2.5 text-on-appbar" role="toolbar" aria-label="Friends and groups">
-          {agentOn && (
-            <>
-              <button
-                aria-label={AGENT_VIEW_TEXT[agentView]}
-                title={AGENT_VIEW_TEXT[agentView]}
-                onClick={cal.cycleAgent}
-                className={`flex h-8 w-9 shrink-0 items-center justify-center rounded-[8px] border transition ${
-                  agentView === "assistant" ? "border-accent bg-accent text-on-accent" : agentView === "both" ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"
-                }`}
-              >
-                <Icon name="bot" size={18} />
-              </button>
-              {(friends.length > 0 || groups.length > 0) && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-current/30" />}
-            </>
-          )}
-          {friends.length > 0 && <span className="shrink-0 text-sm font-bold">Friends</span>}
-          {friends.map((f) => {
-            const mode = friendId === f.uid ? friendView : null;
-            return (
-              <button
-                key={f.uid}
-                aria-pressed={!!mode}
-                title={mode === "only" ? "Show my calendar with when they're free" : mode === "both" ? "Back to just my calendar" : friendLevels[f.uid] === "busy" ? "Show when they're free" : "Show only their calendar"}
-                onClick={() => cal.cycleFriend(f.uid, friendLevels[f.uid] === "busy")}
-                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border py-1.5 pl-1.5 pr-3 text-sm font-bold transition ${
-                  mode === "only" ? "border-accent bg-accent text-on-accent" : mode === "both" ? "border-accent bg-accent/15 text-accent" : "border-current/50 hover:border-current"
-                }`}
-              >
-                <Avatar name={friendNames[f.uid]?.displayName ?? "?"} photoURL={friendNames[f.uid]?.photoURL} size={18} />
-                {firstName(friendNames[f.uid]?.displayName) || "…"}
-                {mode === "both" && <Icon name="heat" size={13} />}
-              </button>
-            );
-          })}
-          {friends.length > 0 && groups.length > 0 && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-current/30" />}
-          {groups.length > 0 && <span className="shrink-0 text-sm font-bold">Groups</span>}
-          {groups.map((g) => {
-            const on = group?.id === g.id;
-            return (
-              <button
-                key={g.id}
-                aria-pressed={on}
-                onClick={() => cal.setPanel(on ? { mode: "tasks" } : { mode: "group", gid: g.id })}
-                className={`flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-sm font-bold transition ${on ? "bg-accent/15" : "hover:brightness-125"}`}
-                style={{ borderColor: on ? "var(--accent)" : g.color, color: on ? "var(--accent)" : g.color }}
-              >
-                <Icon name="groups" size={15} />
-                {g.name}
-              </button>
-            );
-          })}
-        </div>
-      )}
       {friendId && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-accent/15 px-3 py-1.5 text-xs">
-          {friendBusy?.loaded ? <Icon name={heat ? "heat" : "eye"} size={13} className="shrink-0 text-accent" /> : <span className="ss-spinner !h-3 !w-3 shrink-0" />}
-          <span className="min-w-0 flex-1 truncate">
-            {!friendBusy?.loaded
-              ? `Loading ${friendName}'s calendar…`
-              : friendBusy.denied
-                ? `${friendName} isn't sharing their calendar with you.`
-                : friendView === "only"
-                  ? `Only ${friendName}'s calendar. Yours is hidden.`
-                  : heat
-                    ? `Your calendar. Shaded = ${friendName} is free.${busyOnly ? " They share only free/busy times." : ""}`
-                    : `Your calendar. Switch to the days view to see when ${friendName} is free.`}
-          </span>
-        </div>
+        <Strip
+          icon={friendBusy?.loaded ? (heat ? "heat" : "eye") : null}
+          onClose={() => cal.showFriend(null)}
+          closeLabel="Back to just my calendar"
+        >
+          {!friendBusy?.loaded
+            ? `Loading ${friendName}'s calendar…`
+            : friendBusy.denied
+              ? `${friendName} isn't sharing their calendar with you.`
+              : friendView === "only"
+                ? `${friendName}'s calendar`
+                : heat
+                  ? `Your calendar, shaded where ${friendName} is free${busyOnly ? ". They share only free and busy times" : ""}`
+                  : `Switch to the days view to see when ${friendName} is free.`}
+        </Strip>
       )}
-      {group && view !== "month" && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-accent/15 px-3 py-1.5 text-xs">
-          {heat ? <Icon name="heat" size={13} className="shrink-0 text-accent" /> : <span className="ss-spinner !h-3 !w-3 shrink-0" />}
-          <span className="min-w-0 flex-1 truncate">{heat ? `Darker = more of ${group.name} is free.` : `Checking when ${group.name} is free…`}</span>
-        </div>
+      {group && (
+        <Strip icon={view === "month" || heat ? "heat" : null} onClose={cal.leaveGroup} closeLabel="Back to just my calendar">
+          {view === "month" ? `Switch to the days view to see when ${group.name} is free.` : heat ? `The stronger the colour, the more of ${group.name} is free. Drag to plan something.` : `Checking when ${group.name} is free…`}
+        </Strip>
       )}
       {cal.searchOpen && <SearchDialog />}
       {preview && previewLevel && (
-        <div className="flex items-center gap-2 border-b border-accent/40 bg-accent/15 px-3 py-1.5 text-sm">
-          <Icon name="eye" size={15} className="text-accent" />
-          <span className="min-w-0 flex-1 truncate">
-            Previewing as <b>{preview.name}</b>: {PREVIEW_TEXT[previewLevel]}
-          </span>
-          <button className="rounded-[6px] px-2 py-0.5 text-xs font-extrabold text-accent hover:bg-accent/20" onClick={() => cal.setPreview(null)}>
-            Exit preview
-          </button>
-        </div>
+        <Strip icon="eye" onClose={() => cal.setPreview(null)} closeLabel="Exit preview">
+          Previewing as <b>{preview.name}</b>: {PREVIEW_TEXT[previewLevel]}
+        </Strip>
       )}
       <div className="min-h-0 flex-1">
         {view === "month" ? (
@@ -258,9 +208,6 @@ export function CalendarView() {
           />
         )}
       </div>
-      {group && view === "month" && (
-        <div className="border-t border-line px-3 py-1.5 text-xs text-muted">The availability heatmap shows in every view but this one.</div>
-      )}
     </section>
   );
 }

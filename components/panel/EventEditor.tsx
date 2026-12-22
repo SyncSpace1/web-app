@@ -48,10 +48,20 @@ interface Props {
 /** A titled group of fields, so every part of the form lines up the same way. */
 function Group({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`space-y-3 ${className}`}>
-      {title && <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-muted">{title}</h3>}
+    <section className={`space-y-2.5 ${className}`}>
+      {title && <h3 className="text-sm font-bold">{title}</h3>}
       {children}
     </section>
+  );
+}
+
+/** One property of the item: its name on the left, its value on the right. */
+function Prop({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex min-h-11 items-center gap-2.5 px-3 text-sm">
+      <span className="shrink-0 text-muted">{label}</span>
+      <span className="flex min-w-0 flex-1 justify-end">{children}</span>
+    </label>
   );
 }
 
@@ -147,6 +157,11 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   };
 
   const isGroup = target !== "me";
+  /** An item is of one type or in one group, so picking a type takes it out of the group. */
+  const pickType = (id: string) => {
+    setTypeId(id);
+    setTarget("me");
+  };
   // The assistant's, group and shared events always have a time, and one day of a repeating item can't lose its own.
   const mustSchedule = forAgent || isGroup || wasShared || !!occ?.series.rrule;
   const scheduled = mustSchedule || onCalendar;
@@ -198,7 +213,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       const ok = await actions.guard(() => (occ ? moveToAgent(user.uid, occ.series, work) : createAgentItem(user.uid, work)));
       setSaving(false);
       if (!ok) return;
-      toast("Assigned to your assistant", agentView === "mine" ? { body: "The robot button above the calendar shows its tasks." } : undefined);
+      toast("Assigned to your assistant", agentView === "mine" ? { body: "Choose Assistant above the calendar to see its tasks." } : undefined);
       return onDone();
     }
     const data: Partial<Item> = {
@@ -236,7 +251,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const addType = async () => {
     if (!newType?.trim()) return setNewType(null);
     const id = await createEventType(user.uid, newType, newTypeColor);
-    setTypeId(id);
+    pickType(id);
     setNewType(null);
   };
 
@@ -260,12 +275,12 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       }}
     >
       <PanelHeader title={isNew ? "New item" : "Edit item"} subtitle={!isNew ? item?.title : undefined} onClose={() => onDone(occ)} />
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-5">
         <Group>
           <input
             ref={titleRef}
-            className="ss-input !py-2.5 !text-lg !font-extrabold"
-            placeholder="What's happening, or what needs doing?"
+            className="ss-title-input"
+            placeholder="What's the plan?"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             aria-label="Title"
@@ -302,17 +317,78 @@ export function EventEditor({ occ, draft, onDone }: Props) {
               />
             )}
           </div>
-          <p className="text-[11px] text-muted" aria-live="polite">
+          <p className="text-2xs text-muted" aria-live="polite">
             {forAgent ? (isNew ? "Goes on your assistant's calendar. It picks the work up from the start time." : "Saving moves it to your assistant's calendar. Its reminder, priority and due date don't go with it.") : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
           </p>
         </Group>
 
         <Group>
+          {!sharing && (
+            <div role="group" aria-label="Type">
+              <span className="ss-label">Type</span>
+              {newType === null ? (
+                <div className="flex flex-wrap gap-1.5">
+                  <TypeChip active={!isGroup && !typeId} color="#90A4AE" label="None" onClick={() => pickType("")} />
+                  {eventTypes.map((t) => (
+                    <TypeChip key={t.id} active={!isGroup && typeId === t.id} color={t.color} label={t.name} onClick={() => pickType(t.id)} />
+                  ))}
+                  <button type="button" onClick={() => setNewType("")} className="ss-chip text-muted">
+                    + New type
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <ColorPicker value={newTypeColor} colors={TYPE_PALETTE} label="New type color" onChange={setNewTypeColor} />
+                  <input
+                    autoFocus
+                    className="ss-input"
+                    placeholder="e.g. Gym"
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addType();
+                      }
+                    }}
+                  />
+                  <Button type="button" size="sm" onClick={addType}>
+                    Add
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {!forAgent && !unscheduledTask && groups.length > 0 && (
+            <div role="group" aria-label="Group">
+              <span className="ss-label flex! items-center gap-1.5">
+                <Icon name="groups" size={14} /> {sharing ? "Or put it in a group instead" : "Or put it in a group"}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {groups.map((g) => {
+                  const on = target === g.id;
+                  return (
+                    <button key={g.id} type="button" aria-pressed={on} onClick={() => (setTypeId(""), setTarget(on ? "me" : g.id))} className={`ss-chip pl-1.5 ${on ? "ss-chip-on" : ""}`}>
+                      {/* A letter on a square, as groups look everywhere; types are a dot. */}
+                      <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded-tile text-2xs font-bold text-[#111]" style={{ background: g.color }}>
+                        {g.name.charAt(0).toUpperCase()}
+                      </span>
+                      {g.name}
+                    </button>
+                  );
+                })}
+              </div>
+              {isGroup && <p className="mt-1.5 text-2xs text-muted">Everyone in {groups.find((g) => g.id === target)?.name ?? "the group"} sees it and can change it.</p>}
+            </div>
+          )}
+        </Group>
+
+        <Group>
           {scheduled ? (
-            <div className="space-y-3 rounded-[8px] bg-bg p-3">
+            <div className="ss-card space-y-3 p-3">
               {!forAgent && (
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold">All day</span>
+                  <span className="text-sm font-semibold">All day</span>
                   <Toggle
                     checked={allDay}
                     onChange={(v) => {
@@ -357,11 +433,12 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-2">
-                  <Field label="Starts">
-                    <div className="flex gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-11 shrink-0 text-sm text-muted">Starts</span>
                       <input
                         type="date"
-                        className="ss-input min-w-0 flex-1"
+                        className="ss-input min-w-0 flex-1 px-2.5!"
                         aria-label="Start day"
                         value={toDateInput(start)}
                         onChange={(e) => {
@@ -369,14 +446,15 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                           if (d) setWhen("start", d, minutesOfDay(start));
                         }}
                       />
-                      <TimeInput className="w-28" label="Start time" value={minutesOfDay(start)} onChange={(m) => setWhen("start", startOfDay(start), m)} />
+                      <TimeInput className="w-[92px]" label="Start time" value={minutesOfDay(start)} onChange={(m) => setWhen("start", startOfDay(start), m)} />
                     </div>
-                  </Field>
-                  <Field label="Ends">
-                    <div className="flex gap-2">
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-11 shrink-0 text-sm text-muted">Ends</span>
                       <input
                         type="date"
-                        className={`ss-input min-w-0 flex-1 ${invalid ? "!border-danger" : ""}`}
+                        className={`ss-input min-w-0 flex-1 px-2.5! ${invalid ? "!border-danger" : ""}`}
                         aria-label="End day"
                         value={toDateInput(end)}
                         onChange={(e) => {
@@ -384,10 +462,10 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                           if (d) setWhen("end", d, minutesOfDay(end));
                         }}
                       />
-                      <TimeInput className="w-28" label="End time" invalid={invalid} value={minutesOfDay(end)} onChange={(m) => setWhen("end", startOfDay(end), m)} />
+                      <TimeInput className="w-[92px]" label="End time" invalid={invalid} value={minutesOfDay(end)} onChange={(m) => setWhen("end", startOfDay(end), m)} />
                     </div>
-                  </Field>
-                  {invalid && <p className="text-xs font-bold text-danger">The end needs to be after the start.</p>}
+                  </div>
+                  {invalid && <p className="text-xs font-semibold text-danger">The end needs to be after the start.</p>}
                   <Field label="Time zone">
                     <select className="ss-input" value={tz} onChange={(e) => setTz(e.target.value)} aria-label="Time zone">
                       {zones.map((z) => (
@@ -397,7 +475,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                       ))}
                     </select>
                     {tz !== local && (
-                      <p className="mt-1 text-[11px] text-muted">
+                      <p className="mt-1 text-2xs text-muted">
                         {tzShortName(tz, instantFromWall(start, tz))} time. That is {fmtLocal(instantFromWall(start, tz))} for you.
                       </p>
                     )}
@@ -406,92 +484,67 @@ export function EventEditor({ occ, draft, onDone }: Props) {
               )}
               {!forAgent && <RepeatEditor value={rrule} onChange={setRrule} start={start} />}
             </div>
-          ) : (
-            <Field label="Estimated time">
-              <select className="ss-input" value={durationMin} onChange={(e) => setDurationMin(Number(e.target.value))}>
-                {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => (
-                  <option key={m} value={m}>
-                    {m < 60 ? `${m} min` : `${m / 60} h`}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-
-          {!forAgent && (
-            <div className={checkbox === "self" && dueDate ? "grid grid-cols-2 gap-2" : ""}>
-              {checkbox === "self" && dueDate && (
-                <Field label="Due">
-                  <input type="date" className="ss-input" value={toDateInput(dueDate)} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
-                </Field>
-              )}
-              <Field label="Priority">
-                <select className="ss-input" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
-                  {PRIORITY_LABELS.map((label, i) => (
-                    <option key={label} value={i}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-          )}
+          ) : null}
         </Group>
 
-        <Group title="Details">
-          {!forAgent && (
-            <Field label="Calendar">
-              <select className="ss-input" value={target} onChange={(e) => setTarget(e.target.value)} disabled={unscheduledTask}>
-                <option value="me">My calendar</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name} (group)
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-
-          {!isGroup && !sharing && (
-            <Field label="Type">
-              {newType === null ? (
-                <div className="flex flex-wrap gap-1.5">
-                  <TypeChip active={!typeId} color="#90A4AE" label="None" onClick={() => setTypeId("")} />
-                  {eventTypes.map((t) => (
-                    <TypeChip key={t.id} active={typeId === t.id} color={t.color} label={t.name} onClick={() => setTypeId(t.id)} />
-                  ))}
-                  <button type="button" onClick={() => setNewType("")} className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs font-bold text-muted hover:border-accent hover:text-accent">
-                    + New type
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <ColorPicker value={newTypeColor} colors={TYPE_PALETTE} label="New type color" onChange={setNewTypeColor} />
-                  <input
-                    autoFocus
-                    className="ss-input"
-                    placeholder="e.g. Gym"
-                    value={newType}
-                    onChange={(e) => setNewType(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addType();
-                      }
-                    }}
-                  />
-                  <Button type="button" size="sm" onClick={addType}>
-                    Add
-                  </Button>
-                </div>
+        <Group>
+          {!(forAgent && scheduled) && (
+            <div className="ss-card divide-y divide-[var(--rule)]">
+              {!scheduled && (
+                <Prop label="Takes">
+                  <select className="ss-prop" value={durationMin} onChange={(e) => setDurationMin(Number(e.target.value))} aria-label="Estimated time">
+                    {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => (
+                      <option key={m} value={m}>
+                        {m < 60 ? `${m} min` : `${m / 60} h`}
+                      </option>
+                    ))}
+                  </select>
+                </Prop>
               )}
-            </Field>
-          )}
-
-          {!forAgent && (
-            <Field label="Location">
-              <input className="ss-input" placeholder="Add a place" value={location} onChange={(e) => setLocation(e.target.value)} />
-            </Field>
+              {!forAgent && (
+                <>
+                  {checkbox === "self" && dueDate && (
+                    <Prop label="Due">
+                      <input type="date" className="ss-prop" value={toDateInput(dueDate)} onChange={(e) => setDueDate(fromDateInput(e.target.value))} />
+                    </Prop>
+                  )}
+                  <Prop label="Priority">
+                    <select className="ss-prop" value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
+                      {PRIORITY_LABELS.map((label, i) => (
+                        <option key={label} value={i}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </Prop>
+                  <Prop label="Location">
+                    <input className="ss-prop w-full" placeholder="Add a place" value={location} onChange={(e) => setLocation(e.target.value)} />
+                  </Prop>
+                  {scheduled && (
+                    <Prop label="Reminder">
+                      <select className="ss-prop" value={reminder} onChange={(e) => setReminder(e.target.value)}>
+                        {REMINDER_OPTIONS.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.value === "default" ? `Default (${profile.defaultReminderMin} min)` : o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </Prop>
+                  )}
+                  <Prop label="Show as">
+                    <select className="ss-prop" value={showAs} onChange={(e) => setShowAs(e.target.value as ShowAsChoice)} title="Free events never block time in the busy view or group heatmap">
+                      <option value="">
+                        {isGroup
+                          ? "Busy (default)"
+                          : `Follow type (${(typeId && eventTypes.find((t) => t.id === typeId)?.countsAsBusy === false) ? "free" : "busy"})`}
+                      </option>
+                      <option value="busy">Busy</option>
+                      <option value="free">Free</option>
+                    </select>
+                  </Prop>
+                </>
+              )}
+            </div>
           )}
           <div>
             <span className="ss-label">{forAgent ? "Brief: what the assistant should do" : "Notes"}</span>
@@ -511,7 +564,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                     type="button"
                     aria-pressed={on}
                     onClick={() => setSharedWith(on ? sharedWith.filter((u) => u !== f.uid) : [...sharedWith, f.uid])}
-                    className={`flex items-center gap-1.5 rounded-full py-1 pl-1 pr-2.5 text-xs font-bold ring-1 transition ${on ? "bg-accent/15 text-accent ring-accent" : "ring-line hover:ring-container"}`}
+                    className={`ss-chip pl-1.5 ${on ? "ss-chip-on" : ""}`}
                   >
                     <Avatar name={name} photoURL={friendNames[f.uid]?.photoURL} size={20} />
                     {name}
@@ -520,7 +573,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                 );
               })}
             </div>
-            <p className="text-[11px] text-muted">Friends you pick see this event in full and can edit it, like a group event. A shared event has no type; it takes the colour you give each friend (Friends tab).</p>
+            <p className="text-2xs text-muted">Friends you pick see this event in full and can edit it, like a group event. A shared event has no type; it takes the colour you give each friend (Friends tab).</p>
           </Group>
         )}
 
@@ -532,37 +585,8 @@ export function EventEditor({ occ, draft, onDone }: Props) {
           </Group>
         )}
 
-        {!forAgent && (
-          <Group title="Reminders & availability">
-            <div className="grid grid-cols-2 gap-2">
-              {scheduled && (
-                <Field label="Reminder">
-                  <select className="ss-input" value={reminder} onChange={(e) => setReminder(e.target.value)}>
-                    {REMINDER_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.value === "default" ? `Default (${profile.defaultReminderMin} min)` : o.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-              <Field label="Show as" className={scheduled ? "" : "col-span-2"}>
-                <select className="ss-input" value={showAs} onChange={(e) => setShowAs(e.target.value as ShowAsChoice)}>
-                  <option value="">
-                    {isGroup
-                      ? "Busy (default)"
-                      : `Follow type (${(typeId && eventTypes.find((t) => t.id === typeId)?.countsAsBusy === false) ? "free" : "busy"})`}
-                  </option>
-                  <option value="busy">Busy</option>
-                  <option value="free">Free</option>
-                </select>
-              </Field>
-            </div>
-            <p className="text-[11px] text-muted">Free events never block time in the busy view or group heatmap.</p>
-          </Group>
-        )}
       </div>
-      <div className="flex gap-2 border-t border-line p-3">
+      <div className="flex gap-2 p-4">
         <Button type="button" variant="ghost" onClick={() => onDone(occ)} title="Cancel (Esc)">
           Cancel
         </Button>
@@ -595,7 +619,7 @@ function nextHalfHour() {
 
 /** One choice under the title. With `onRemove` it shows a set value and a ✕; without `onClick` it is fixed. */
 function FormChip({ icon, label, title, on = false, onClick, onRemove, removeLabel }: { icon: IconName; label: string; title?: string; on?: boolean; onClick?: () => void; onRemove?: () => void; removeLabel?: string }) {
-  const look = `inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ring-1 ${on ? "bg-accent/15 text-accent ring-accent" : "ring-line"}`;
+  const look = `ss-chip ${on ? "ss-chip-on" : ""}`;
   const body = (
     <>
       <Icon name={icon} size={13} className="shrink-0" />
@@ -604,7 +628,7 @@ function FormChip({ icon, label, title, on = false, onClick, onRemove, removeLab
   );
   if (onClick)
     return (
-      <button type="button" title={title} onClick={onClick} className={`${look} transition hover:ring-accent`}>
+      <button type="button" title={title} onClick={onClick} className={look}>
         {body}
       </button>
     );
@@ -612,7 +636,7 @@ function FormChip({ icon, label, title, on = false, onClick, onRemove, removeLab
     <span title={title} className={look}>
       {body}
       {onRemove && (
-        <button type="button" aria-label={removeLabel} title={removeLabel} onClick={onRemove} className="-mr-1.5 rounded-full p-1 hover:bg-accent/20">
+        <button type="button" aria-label={removeLabel} title={removeLabel} onClick={onRemove} className="-mr-1.5 rounded-tile p-1 hover:bg-current/20">
           <Icon name="close" size={11} strokeWidth={3} />
         </button>
       )}
@@ -626,7 +650,7 @@ function TypeChip({ active, color, label, onClick }: { active: boolean; color: s
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ring-1 transition ${active ? "bg-container ring-accent" : "ring-line hover:ring-container"}`}
+      className={`ss-chip ${active ? "ss-chip-on" : ""}`}
     >
       <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
       {label}
@@ -635,7 +659,7 @@ function TypeChip({ active, color, label, onClick }: { active: boolean; color: s
 }
 
 const NTH_CHOICES = [1, 2, 3, 4, -1];
-const chip = (on: boolean) => `rounded-full text-xs font-extrabold transition ${on ? "bg-accent text-on-accent" : "bg-raised text-muted hover:text-text"}`;
+const chip = (on: boolean) => `ss-chip ${on ? "ss-chip-on" : ""}`;
 
 /**
  * "Repeat" for an event starting at `start`. `value` is the stored RRULE, or
@@ -678,12 +702,12 @@ function RepeatEditor({ value, onChange, start }: { value: string | null; onChan
         />
       </div>
       {(custom || presetIdx < 0) && value && !showable && (
-        <p className="rounded-[8px] bg-raised px-3 py-2 text-xs text-muted">
+        <p className="rounded-sm bg-raised px-3 py-2 text-xs text-muted">
           This repeat came from another calendar and uses options SyncSpace can&apos;t edit. It keeps working as it is; pick another option above to replace it.
         </p>
       )}
       {(custom || presetIdx < 0) && value && showable && (
-        <div className="space-y-3 rounded-[8px] bg-bg p-3 ring-1 ring-line">
+        <div className="space-y-3 rounded-sm bg-text/5 p-3">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted">Every</span>
             <input
@@ -801,7 +825,7 @@ function RepeatEditor({ value, onChange, start }: { value: string | null; onChan
               </>
             )}
           </div>
-          {unit && <p className="text-xs font-bold text-accent">{describeRRule(value, start)}</p>}
+          {unit && <p className="text-xs font-semibold text-muted">{describeRRule(value, start)}</p>}
         </div>
       )}
     </div>

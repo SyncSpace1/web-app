@@ -128,7 +128,7 @@ export function DragProvider({ children, onDrop }: { children: React.ReactNode; 
       {/* Cursor chip while not over a calendar slot (the calendar draws its own preview there). */}
       {drag && drag.payload.type !== "resize" && drag.hover?.type !== "slot" && (
         <div
-          className="pointer-events-none fixed z-[80] max-w-[220px] truncate rounded-[8px] bg-accent px-3 py-1.5 text-sm font-bold text-on-accent shadow-2xl"
+          className="pointer-events-none fixed z-[80] max-w-[220px] truncate rounded-sm bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent shadow-pop"
           style={{ left: drag.x + 12, top: drag.y + 12, transform: "rotate(-2deg)" }}
         >
           {title}

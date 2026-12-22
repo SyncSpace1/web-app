@@ -44,7 +44,7 @@ const TAB_OPTIONS: { value: SettingsTab; label: string }[] = [
 export function SettingsPanel() {
   const { user, profile } = useMe();
   const { eventTypes, groups, groupLevels, friends } = useData();
-  const { setPanelOpen, preview, setPreview, dayCount, setDayCount } = useCalendar();
+  const { closePanel, preview, setPreview, dayCount, setDayCount } = useCalendar();
   const friendNames = useUsers(friends.map((f) => f.uid));
   const { theme, setTheme } = useTheme();
   const { confirm } = useDialog();
@@ -89,8 +89,8 @@ export function SettingsPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title="Settings" onClose={() => setPanelOpen(false)} />
-      <div className="shrink-0 border-b border-line px-4 py-2">
+      <PanelHeader title="Settings" onClose={closePanel} />
+      <div className="shrink-0 px-4 pb-2">
         <Segmented value={tab} onChange={setTab} size="sm" options={TAB_OPTIONS} fill />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
@@ -106,7 +106,7 @@ export function SettingsPanel() {
             </label>
             <div className="min-w-0 flex-1">
               <input
-                className="ss-input !font-bold"
+                className="ss-input !font-semibold"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 onBlur={() => name.trim() && name.trim() !== profile.displayName && save({ displayName: name.trim() }).then(() => toast("Name updated", { tone: "success" }))}
@@ -114,8 +114,8 @@ export function SettingsPanel() {
                 maxLength={50}
               />
               <div className="mt-1 truncate text-xs text-muted">{user.email}</div>
-              <div className="mt-1.5 flex gap-3 text-xs font-bold">
-                <label className="cursor-pointer text-accent hover:underline">
+              <div className="mt-1.5 flex gap-3 text-xs font-semibold">
+                <label className="cursor-pointer underline decoration-current/40 underline-offset-2 hover:decoration-current">
                   {photo ? "Change photo" : "Add photo"}
                   <input type="file" accept="image/*" className="sr-only" onChange={pickPhoto} disabled={photoBusy} />
                 </label>
@@ -138,14 +138,14 @@ export function SettingsPanel() {
                 key={t}
                 onClick={() => setTheme(t)}
                 aria-pressed={theme === t}
-                className={`rounded-[8px] border-2 p-2 text-left transition ${theme === t ? "border-accent" : "border-line hover:border-container"}`}
+                className={`ss-card p-2.5 text-center transition ${theme === t ? "ring-2 ring-accent" : "hover:brightness-105"}`}
               >
-                <div className="flex gap-1">
+                <div className="flex justify-center gap-1">
                   {THEME_SWATCHES[t].map((c) => (
-                    <span key={c} className="h-4 w-4 rounded-full ring-1 ring-white/20" style={{ background: c }} />
+                    <span key={c} className="h-4 w-4 rounded-full ring-1 ring-text/25" style={{ background: c }} />
                   ))}
                 </div>
-                <div className="mt-1.5 text-xs font-extrabold">{t}</div>
+                <div className="mt-1.5 text-xs font-semibold">{t}</div>
               </button>
             ))}
           </div>
@@ -156,14 +156,14 @@ export function SettingsPanel() {
         <Section title="Sharing">
           <label className="flex items-center justify-between gap-3 text-sm">
             <span>
-              <span className="font-bold">Default level</span>
+              <span className="font-semibold">Default level</span>
               <span className="block text-xs text-muted">Applies to every friend and group without their own level. Set friends on the Friends page.</span>
             </span>
             <VisSelect value={profile.defaultVisibility} onChange={(v) => save({ defaultVisibility: v })} />
           </label>
           {groups.length > 0 && (
             <div className="mt-3 space-y-1.5">
-              <div className="text-xs font-bold text-muted">Per group</div>
+              <div className="text-xs font-semibold text-muted">Per group</div>
               {groups.map((g) => (
                 <label key={g.id} className="flex items-center gap-2 text-sm">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />
@@ -181,7 +181,7 @@ export function SettingsPanel() {
           {(friends.length > 0 || groups.length > 0) && (
             <label className="mt-3 flex items-center justify-between gap-3 text-sm">
               <span>
-                <span className="font-bold">Preview as…</span>
+                <span className="font-semibold">Preview as…</span>
                 <span className="block text-xs text-muted">See your calendar exactly as they do.</span>
               </span>
               <select
@@ -224,14 +224,14 @@ export function SettingsPanel() {
         <Section title="Calendar view">
           <div className="flex items-center justify-between gap-3 text-sm">
             <span>
-              <span className="font-bold">Days shown</span>
+              <span className="font-semibold">Days shown</span>
               <span className="block text-xs text-muted">For the “{dayCount} days” view, which starts on today.</span>
             </span>
             <DayStepper value={dayCount} onChange={setDayCount} />
           </div>
           <div className="mt-3 flex items-center justify-between gap-3 text-sm">
             <span>
-              <span className="font-bold">Time format</span>
+              <span className="font-semibold">Time format</span>
               <span className="block text-xs text-muted">Also used on your phone.</span>
             </span>
             <Segmented
@@ -252,7 +252,7 @@ export function SettingsPanel() {
         <Section title="Checkbox">
           <div className="flex items-center justify-between gap-3 text-sm">
             <span>
-              <span className="font-bold">New items with a time</span>
+              <span className="font-semibold">New items with a time</span>
               <span className="block text-xs text-muted">{CHECKBOX_HINTS[profile.defaultCheckbox ?? "auto"]}</span>
             </span>
             <Select
@@ -263,13 +263,13 @@ export function SettingsPanel() {
               options={CHECKBOXES.map((c) => ({ value: c, label: CHECKBOX_LABELS[c] }))}
             />
           </div>
-          <p className="mt-2 text-[11px] text-muted">An event type can have its own choice below, and you can change it on each item. To-dos with no time always wait for you to tick them.</p>
+          <p className="mt-2 text-2xs text-muted">An event type can have its own choice below, and you can change it on each item. To-dos with no time always wait for you to tick them.</p>
         </Section>
         )}
 
         {tab === "calendar" && (
         <Section title="Event types">
-          <div className="mb-1 flex justify-end gap-2 pr-8 text-[10px] font-extrabold uppercase tracking-wider text-muted" aria-hidden>
+          <div className="mb-1 flex justify-end gap-2 pr-8 text-2xs font-semibold text-muted" aria-hidden>
             <span className="w-10 text-center">Busy</span>
             <span className="w-[84px] text-center">Checkbox</span>
           </div>
@@ -304,7 +304,7 @@ export function SettingsPanel() {
                 />
                 <button
                   aria-label={`Delete ${t.name}`}
-                  className="shrink-0 rounded-[6px] p-1 text-muted hover:bg-danger/20 hover:text-danger"
+                  className="shrink-0 rounded-sm p-1 text-muted hover:bg-danger/20 hover:text-danger"
                   onClick={async () => {
                     if (await confirm(`Delete the “${t.name}” type?`, { body: "Your events stay and keep their color.", confirmLabel: "Delete type", danger: true }))
                       deleteEventType(user.uid, t.id).catch((e) => toast("Couldn't delete", { body: errorMessage(e), tone: "error" }));
@@ -315,7 +315,7 @@ export function SettingsPanel() {
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-[11px] text-muted"><b>Busy</b>: when off, these events never block time in your busy view or group heatmaps. <b>Checkbox</b>: what new items of this type start with: no checkbox, one you tick (Manual), or one that ticks itself (Auto).</p>
+          <p className="mt-1 text-2xs text-muted"><b>Busy</b>: when off, these events never block time in your busy view or group heatmaps. <b>Checkbox</b>: what new items of this type start with: no checkbox, one you tick (Manual), or one that ticks itself (Auto).</p>
           <form
             className="mt-2 flex gap-2"
             onSubmit={async (e) => {
@@ -340,7 +340,7 @@ export function SettingsPanel() {
         <Section title="Notifications">
           <div className="space-y-2.5">
             {perm !== "granted" ? (
-              <div className="rounded-[8px] bg-bg p-3 text-sm">
+              <div className="rounded-sm bg-bg p-3 text-sm">
                 <p className="text-muted">
                   {perm === "unsupported"
                     ? "This browser doesn't support notifications. You'll still see in-app alerts."
@@ -374,7 +374,7 @@ export function SettingsPanel() {
             ) : (
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted">Browser notifications are on{VAPID_KEY ? "" : " (in-tab only)"}.</span>
-                <button className="text-xs font-bold text-muted hover:text-text" onClick={() => disablePush(user.uid).then(() => toast("This browser won't get push notifications."))}>
+                <button className="text-xs font-semibold text-muted hover:text-text" onClick={() => disablePush(user.uid).then(() => toast("This browser won't get push notifications."))}>
                   Turn off here
                 </button>
               </div>
@@ -413,7 +413,7 @@ export function SettingsPanel() {
         {tab === "app" && (
         <Section title="Phone app">
           <p className="mb-2 text-sm text-muted">Get SyncSpace on your Android phone. This always downloads the latest version.</p>
-          <a href={APK_URL} className="inline-flex items-center gap-2 rounded-[8px] border border-line px-4 py-2 text-sm font-bold transition hover:border-accent hover:text-accent">
+          <a href={APK_URL} className="inline-flex items-center gap-2 rounded-sm bg-container/70 px-4 py-2 text-sm font-semibold transition hover:bg-container">
             <Icon name="download" size={16} /> Download the Android app (APK)
           </a>
         </Section>
@@ -425,7 +425,7 @@ export function SettingsPanel() {
             {SHORTCUTS.map(([k, d]) => (
               <div key={k} className="contents">
                 <dt>
-                  <kbd className="rounded-[6px] border border-line bg-bg px-1.5 py-0.5 font-mono text-xs">{k}</kbd>
+                  <kbd className="rounded-sm border border-line bg-bg px-1.5 py-0.5 font-mono text-xs">{k}</kbd>
                 </dt>
                 <dd className="text-muted">{d}</dd>
               </div>
@@ -482,14 +482,14 @@ function AgentCalendarSection() {
       <div className="space-y-3 text-sm">
         <label className="flex items-center justify-between gap-3">
           <span>
-            <span className="font-bold">Turn on the assistant calendar</span>
-            <span className="block text-xs text-muted">The robot button above the calendar switches between yours, the assistant&apos;s, and both.</span>
+            <span className="font-semibold">Turn on the assistant calendar</span>
+            <span className="block text-xs text-muted">The switch above the calendar shows yours, the assistant&apos;s, or both.</span>
           </span>
           <Toggle checked={settings.enabled} onChange={(v) => save({ enabled: v })} label="Turn on the assistant calendar" />
         </label>
         <div className={`flex items-center justify-between gap-3 ${settings.enabled ? "" : "opacity-50"}`}>
           <span>
-            <span className="font-bold">Default event type</span>
+            <span className="font-semibold">Default event type</span>
             <span className="block text-xs text-muted">For items the assistant doesn&apos;t give a type.</span>
           </span>
           <select
@@ -509,11 +509,11 @@ function AgentCalendarSection() {
         </div>
       </div>
       {settings.enabled && (
-        <div className="mt-3 rounded-[8px] bg-bg p-3 text-xs">
-          <p className="mb-1 font-bold">Connect your assistant</p>
+        <div className="mt-3 rounded-sm bg-bg p-3 text-xs">
+          <p className="mb-1 font-semibold">Connect your assistant</p>
           <p className="text-muted">Add SyncSpace as an MCP server in your AI app with this address. Its assistant calendar tools all start with <code>agent_</code>.</p>
           <div className="mt-2 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-[6px] border border-line px-2 py-1">{url}</code>
+            <code className="min-w-0 flex-1 truncate rounded-sm border border-line px-2 py-1">{url}</code>
             <Button
               variant="outline"
               size="sm"

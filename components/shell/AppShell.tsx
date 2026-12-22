@@ -21,12 +21,11 @@ export function AppShell() {
       <BookingProvider>
       <CalendarProvider>
         <DnD>
-          <div className="flex h-full">
-            <main className="relative flex min-w-0 flex-1">
+          <div className="relative flex h-full">
+            <main className="relative flex min-w-0 flex-1 py-2 pl-2">
               <CalendarView />
-              <ContextPanel />
             </main>
-            {/* Tabs sit right next to the panel they control. */}
+            <ContextPanel />
             <NavRail />
           </div>
           <Shortcuts />

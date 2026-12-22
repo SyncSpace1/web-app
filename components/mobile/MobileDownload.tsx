@@ -11,7 +11,7 @@ export function MobileDownload({ ios }: { ios: boolean }) {
     <main className="flex min-h-full flex-col items-center justify-center gap-6 px-6 py-10 text-center">
       <Logo size={88} tile />
       <div>
-        <h1 className="text-3xl font-black">SyncSpace</h1>
+        <h1 className="text-display font-bold">SyncSpace</h1>
         <p className="mt-2 text-sm text-muted">Find time together.</p>
       </div>
       <p className="max-w-xs text-base">
@@ -21,7 +21,7 @@ export function MobileDownload({ ios }: { ios: boolean }) {
       </p>
       {!ios && (
         <>
-          <a href={APK_URL} className="w-full max-w-xs rounded-[12px] bg-accent px-5 py-3.5 text-base font-extrabold text-on-accent">
+          <a href={APK_URL} className="w-full max-w-xs rounded-md bg-accent px-5 py-3.5 text-base font-semibold text-on-accent">
             Download the Android app
           </a>
           <p className="max-w-xs text-xs text-muted">

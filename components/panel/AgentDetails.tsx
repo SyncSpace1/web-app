@@ -31,7 +31,7 @@ function toInput(d: Date): string {
 }
 
 export function AgentDetails({ occ }: { occ: Occurrence }) {
-  const { setPanel } = useCalendar();
+  const { setPanel, closePanel } = useCalendar();
   const { typeMap, eventTypes } = useData();
   const { user } = useMe();
   const dialog = useDialog();
@@ -40,7 +40,7 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
   const [busy, setBusy] = useState(false);
   const it = occ.item;
   const agent = it.agent!;
-  const back = () => setPanel({ mode: "tasks" });
+  const back = closePanel;
   const type = it.typeId ? typeMap.get(it.typeId) : undefined;
 
   const run = async (fn: () => Promise<void>, done?: string) => {
@@ -72,9 +72,9 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
       <PanelHeader title="Assistant" subtitle="On your assistant's calendar" onClose={back} />
       <div className="ss-slide-in min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="flex items-start gap-3">
-          <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-[4px] border border-dashed border-text/40" style={{ background: occ.color }} />
+          <span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-tick border border-dashed border-text/40" style={{ background: occ.color }} />
           <div className="min-w-0">
-            <h3 className={`break-words text-xl font-black leading-tight ${it.completed ? "line-through opacity-60" : ""}`}>{it.title}</h3>
+            <h3 className={`break-words text-xl font-bold leading-tight ${it.completed ? "line-through opacity-60" : ""}`}>{it.title}</h3>
             <p className="mt-1 text-sm text-muted">{fmtRange(occ.start, occ.end, it.allDay)}</p>
           </div>
         </div>
@@ -82,7 +82,7 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
         <dl className="space-y-2.5 text-sm">
           <div className="flex items-center gap-2.5">
             <Icon name="bot" size={16} className="shrink-0 text-muted" />
-            <span className="rounded-full px-2 py-0.5 text-xs font-extrabold" style={{ color: STATUS_COLORS[agent.status], boxShadow: `inset 0 0 0 1.5px ${STATUS_COLORS[agent.status]}` }}>
+            <span className="rounded-tile px-2 py-0.5 text-xs font-semibold" style={{ color: STATUS_COLORS[agent.status], boxShadow: `inset 0 0 0 1.5px ${STATUS_COLORS[agent.status]}` }}>
               {AGENT_STATUS_LABELS[agent.status]}
             </span>
             {it.completed && <span className="text-muted">by {it.completedBy === "assistant" ? "the assistant" : "you"}</span>}
@@ -105,8 +105,8 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
             <ol className="space-y-2.5">
               {agent.notes.map((n, i) => (
                 <li key={i} className="border-l-2 border-line pl-2.5">
-                  <div className="text-[11px] font-bold tabular-nums text-muted">
-                    {fmtDate(n.at, { month: "short", day: "numeric" })} · {fmtTime(n.at)}
+                  <div className="text-2xs font-semibold tabular-nums text-muted">
+                    {fmtDate(n.at, { month: "short", day: "numeric" })}, {fmtTime(n.at)}
                   </div>
                   <RichText text={n.text} className="text-sm" />
                 </li>
@@ -122,7 +122,7 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
         )}
       </div>
 
-      <div className="space-y-2 border-t border-line p-3">
+      <div className="space-y-2 p-4">
         <Button variant={it.completed ? "outline" : "primary"} className="w-full" onClick={toggleDone} disabled={busy}>
           <Icon name="check" size={16} /> {it.completed ? "Reopen" : "Mark as done"}
         </Button>
@@ -149,8 +149,8 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h4 className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-muted">{title}</h4>
-      <div className="rounded-[8px] bg-bg p-3">{children}</div>
+      <h4 className="mb-1.5 text-xs font-semibold text-muted">{title}</h4>
+      <div className="rounded-sm bg-bg p-3">{children}</div>
     </section>
   );
 }
@@ -217,7 +217,7 @@ function AgentEditor({
         </Field>
         {!valid && <p className="text-xs text-muted">It needs a title, and its end must come after its start.</p>}
       </div>
-      <div className="flex gap-2 border-t border-line p-3">
+      <div className="flex gap-2 p-4">
         <Button className="flex-1" onClick={save} disabled={!valid}>
           <Icon name="check" size={15} /> Save
         </Button>
