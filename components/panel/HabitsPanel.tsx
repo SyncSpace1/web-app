@@ -125,8 +125,8 @@ function HabitCard({ habit, counts, today, onSet, onEdit }: { habit: Habit; coun
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-sm font-semibold">{habit.name}</h3>
           <p className="truncate text-xs text-muted">
-            {stats.streak > 0 ? `${stats.streak} day streak` : "No streak yet"} · best {stats.best}
-            {habit.target > 1 ? ` · ${todayCount}/${habit.target} today` : ` · ${stats.year} in ${today.getFullYear()}`}
+            {stats.streak > 0 ? `${stats.streak} day streak` : "No streak yet"}, best {stats.best}
+            {habit.target > 1 ? `, ${todayCount}/${habit.target} today` : `, ${stats.year} in ${today.getFullYear()}`}
           </p>
         </div>
         <IconButton label={`Edit ${habit.name}`} onClick={() => onEdit(habit)}>

@@ -483,7 +483,7 @@ function AgentCalendarSection() {
         <label className="flex items-center justify-between gap-3">
           <span>
             <span className="font-semibold">Turn on the assistant calendar</span>
-            <span className="block text-xs text-muted">The robot button above the calendar switches between yours, the assistant&apos;s, and both.</span>
+            <span className="block text-xs text-muted">The switch above the calendar shows yours, the assistant&apos;s, or both.</span>
           </span>
           <Toggle checked={settings.enabled} onChange={(v) => save({ enabled: v })} label="Turn on the assistant calendar" />
         </label>

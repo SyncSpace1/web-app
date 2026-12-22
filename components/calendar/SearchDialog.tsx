@@ -191,7 +191,7 @@ export function SearchDialog() {
                         <span className={`block truncate text-sm font-semibold ${i.completed ? "line-through opacity-60" : ""}`}>{i.title}</span>
                         <span className="block truncate text-xs text-muted">
                           {when}
-                          {i.typeId ? ` · ${i.typeId}` : ""}
+                          {i.typeId ? `, ${i.typeId}` : ""}
                         </span>
                       </span>
                       {i.rrule && <Icon name="repeat" size={14} className="shrink-0 text-muted" />}

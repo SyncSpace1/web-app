@@ -249,7 +249,7 @@ export function AnalyticsDashboard() {
                     <span className="text-muted">Busiest day: </span>
                     {stats.busiest ? (
                       <b>
-                        {fmtDate(new Date(stats.busiest[0]), { weekday: "long", month: "short", day: "numeric" })} · {fmtDuration(Math.round(stats.busiest[1] * 60))}
+                        {fmtDate(new Date(stats.busiest[0]), { weekday: "long", month: "short", day: "numeric" })}, {fmtDuration(Math.round(stats.busiest[1] * 60))}
                       </b>
                     ) : (
                       "–"
@@ -259,7 +259,7 @@ export function AnalyticsDashboard() {
                     <span className="text-muted">Longest event: </span>
                     {stats.longest ? (
                       <b>
-                        {stats.longest.title} · {fmtDuration(Math.round((stats.longest.end.getTime() - stats.longest.start.getTime()) / 60_000))}
+                        {stats.longest.title}, {fmtDuration(Math.round((stats.longest.end.getTime() - stats.longest.start.getTime()) / 60_000))}
                       </b>
                     ) : (
                       "–"

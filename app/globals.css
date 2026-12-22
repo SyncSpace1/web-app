@@ -491,9 +491,9 @@ select.ss-input {
 .ss-skeleton {
   background: linear-gradient(
     90deg,
-    var(--raised) 0,
-    var(--container) 40px,
-    var(--raised) 80px
+    color-mix(in srgb, var(--text) 6%, transparent) 0,
+    color-mix(in srgb, var(--text) 12%, transparent) 100px,
+    color-mix(in srgb, var(--text) 6%, transparent) 200px
   );
   background-size: 400px 100%;
   animation: ss-shimmer 1.2s linear infinite;

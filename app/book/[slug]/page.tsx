@@ -100,14 +100,14 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
 
   if (state === "done" && slot)
     return shell(
-      <div className="ss-fade-in relative overflow-hidden rounded-md bg-raised shadow-card p-8 text-center backdrop-blur">
+      <div className="ss-fade-in rounded-md bg-text/5 p-8 text-center">
         <span className="ss-pop mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent text-on-accent">
           <Icon name="check" size={32} strokeWidth={3} />
         </span>
         <h1 className="mt-4 text-display font-bold">Request sent</h1>
-        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-container/70 px-3 py-1 text-sm font-semibold">
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-text/9 px-3 py-1 text-sm font-semibold">
           <Icon name="calendar" size={14} />
-          {fmtDate(slot.start, { weekday: "long", month: "long", day: "numeric" })} · {fmtTime(slot.start)} – {fmtTime(slot.end)}
+          {fmtDate(slot.start, { weekday: "long", month: "long", day: "numeric" })}, {fmtTime(slot.start)} – {fmtTime(slot.end)}
         </p>
         <p className="mx-auto mt-3 max-w-sm text-sm text-muted">
           {page.ownerName || "The host"} will confirm by email at <b className="text-text">{form.email}</b>. The time is held for you until then.
@@ -127,26 +127,22 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
   let n = 0; // running index for the staggered fade-in
   return shell(
     <>
-      <header className="ss-fade-in relative overflow-hidden rounded-md bg-raised shadow-card p-5 backdrop-blur">
+      <header className="ss-fade-in">
         <div className="flex items-center gap-4">
           {page.ownerName && (
-            <span className="shrink-0 rounded-full shadow-card">
-              <span className="flex rounded-full bg-bg p-[2px]">
-                <Avatar name={page.ownerName} size={52} />
-              </span>
-            </span>
+            <Avatar name={page.ownerName} size={56} />
           )}
           <div className="min-w-0">
             <h1 className="text-display font-bold leading-tight">{page.title}</h1>
             {page.ownerName && <p className="text-sm text-muted">with {page.ownerName}</p>}
           </div>
         </div>
-        {page.intro && <p className="mt-3 text-sm">{page.intro}</p>}
+        {page.intro && <p className="mt-4 text-sm">{page.intro}</p>}
         <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-container/70 px-2.5 py-1">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-text/9 px-2.5 py-1">
             <Icon name="clock" size={13} /> {page.durationMin} min
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-container px-2.5 py-1 text-muted">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-text/9 px-2.5 py-1 text-muted">
             <Icon name="globe" size={13} /> {tz.replace(/_/g, " ")} ({tzShortName(tz, new Date())})
           </span>
         </div>
@@ -172,15 +168,15 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
                       setDay(k);
                       setSlot(null);
                     }}
-                    className={`flex w-[68px] shrink-0 flex-col items-center rounded-md border px-2 py-2.5 transition duration-200 ${
+                    className={`flex w-[68px] shrink-0 flex-col items-center rounded-md px-2 py-2.5 ring-inset transition-colors duration-200 ${
                       on
-                        ? "-translate-y-0.5 border-transparent bg-accent text-on-accent shadow-card"
-                        : "border-transparent bg-raised shadow-card hover:-translate-y-0.5"
+                        ? "bg-accent/20 ring-2 ring-accent"
+                        : "bg-text/7 hover:bg-text/12"
                     }`}
                   >
-                    <span className={`text-2xs font-semibold ${on ? "opacity-80" : "text-muted"}`}>{fmtDate(d, { weekday: "short" })}</span>
+                    <span className={`text-2xs font-semibold ${on ? "" : "text-muted"}`}>{fmtDate(d, { weekday: "short" })}</span>
                     <span className="text-display font-bold leading-tight">{d.getDate()}</span>
-                    <span className={`text-2xs font-semibold ${on ? "opacity-80" : "text-muted"}`}>{count} {count === 1 ? "time" : "times"}</span>
+                    <span className={`text-2xs font-semibold ${on ? "" : "text-muted"}`}>{count} {count === 1 ? "time" : "times"}</span>
                   </button>
                 );
               })}
@@ -190,7 +186,7 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
           <section className="space-y-3">
             <Step n={2}>
               Pick a time
-              {activeDay && <span className="font-semibold normal-case tracking-normal text-muted"> · {fmtDate(parseDayKey(activeDay), { weekday: "long", month: "long", day: "numeric" })}</span>}
+              {activeDay && <span className="ml-2 font-normal text-muted">{fmtDate(parseDayKey(activeDay), { weekday: "long", month: "long", day: "numeric" })}</span>}
             </Step>
             <div key={activeDay} className="space-y-3" role="group" aria-label="Pick a time">
               {parts.map(([label, list]) => (
@@ -205,10 +201,10 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
                           aria-pressed={!!on}
                           onClick={() => setSlot(s)}
                           style={{ animationDelay: `${n++ * 18}ms` }}
-                          className={`ss-fade-in rounded-md border px-2 py-2 text-sm font-semibold transition duration-200 ${
+                          className={`ss-fade-in rounded-sm px-2 py-2.5 text-sm font-semibold ring-inset transition-colors duration-200 ${
                             on
-                              ? "border-transparent bg-accent text-on-accent shadow-card"
-                              : "border-transparent bg-raised shadow-card hover:-translate-y-0.5"
+                              ? "bg-accent/20 ring-2 ring-accent"
+                              : "bg-text/7 hover:bg-text/12"
                           }`}
                         >
                           {fmtTime(s.start)}
@@ -224,10 +220,10 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
           {pickedStillFree && slot && (
             <section className="ss-fade-in space-y-2">
               <Step n={3}>Your details</Step>
-              <form onSubmit={submit} className="space-y-3 rounded-md bg-raised shadow-card p-4 backdrop-blur">
-                <p className="inline-flex items-center gap-1.5 rounded-full bg-container/70 px-3 py-1 text-sm font-semibold">
+              <form onSubmit={submit} className="space-y-3 rounded-md bg-text/5 p-4">
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-text/9 px-3 py-1 text-sm font-semibold">
                   <Icon name="calendar" size={14} />
-                  {fmtDate(slot.start, { weekday: "short", month: "short", day: "numeric" })} · {fmtTime(slot.start)} – {fmtTime(slot.end)}
+                  {fmtDate(slot.start, { weekday: "short", month: "short", day: "numeric" })}, {fmtTime(slot.start)} – {fmtTime(slot.end)}
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Your name">
@@ -257,11 +253,11 @@ export default function BookPage({ params }: { params: Promise<{ slug: string }>
 // pop-up off screen; phones get 16px text in the form.
 const phoneInput = "ss-input max-sm:text-base!";
 
-/** Numbered step heading: 1 · Pick a day, 2 · Pick a time, 3 · Your details. */
+/** Numbered step heading: pick a day, pick a time, your details. */
 function Step({ n, children }: { n: number; children: React.ReactNode }) {
   return (
-    <h2 className="flex items-center gap-2 text-xs font-bold">
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-container text-2xs">{n}</span>
+    <h2 className="flex items-center gap-2 text-sm font-semibold">
+      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-text/9 text-2xs">{n}</span>
       <span>{children}</span>
     </h2>
   );

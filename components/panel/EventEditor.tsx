@@ -208,7 +208,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       const ok = await actions.guard(() => (occ ? moveToAgent(user.uid, occ.series, work) : createAgentItem(user.uid, work)));
       setSaving(false);
       if (!ok) return;
-      toast("Assigned to your assistant", agentView === "mine" ? { body: "The robot button above the calendar shows its tasks." } : undefined);
+      toast("Assigned to your assistant", agentView === "mine" ? { body: "Choose Assistant above the calendar to see its tasks." } : undefined);
       return onDone();
     }
     const data: Partial<Item> = {

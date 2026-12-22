@@ -145,7 +145,7 @@ export function BookingsPanel() {
                     <li key={r.id} className="ss-card ss-fade-in p-3">
                       <div className="text-sm font-semibold">{r.name}</div>
                       <div className="text-xs text-muted">
-                        {fmtDate(r.start, { weekday: "short", month: "short", day: "numeric" })} · {fmtTime(r.start)} – {fmtTime(r.end)}
+                        {fmtDate(r.start, { weekday: "short", month: "short", day: "numeric" })}, {fmtTime(r.start)} – {fmtTime(r.end)}
                       </div>
                       <a href={`mailto:${r.email}`} className="text-xs text-muted underline">
                         {r.email}
@@ -169,7 +169,7 @@ export function BookingsPanel() {
                   {upcoming.map((r) => (
                     <div key={r.id} className="flex items-center gap-2 text-sm">
                       <span className="min-w-0 flex-1 truncate">
-                        <b>{r.name}</b> · {fmtDate(r.start, { month: "short", day: "numeric" })} {fmtTime(r.start)}
+                        <b>{r.name}</b>, {fmtDate(r.start, { month: "short", day: "numeric" })} {fmtTime(r.start)}
                       </span>
                       <button className="text-xs font-semibold text-muted hover:text-danger" onClick={() => removeRequest(r).catch(fail)} aria-label={`Remove ${r.name}'s request`}>
                         Clear

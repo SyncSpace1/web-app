@@ -106,7 +106,7 @@ export function AgentDetails({ occ }: { occ: Occurrence }) {
               {agent.notes.map((n, i) => (
                 <li key={i} className="border-l-2 border-line pl-2.5">
                   <div className="text-2xs font-semibold tabular-nums text-muted">
-                    {fmtDate(n.at, { month: "short", day: "numeric" })} · {fmtTime(n.at)}
+                    {fmtDate(n.at, { month: "short", day: "numeric" })}, {fmtTime(n.at)}
                   </div>
                   <RichText text={n.text} className="text-sm" />
                 </li>
