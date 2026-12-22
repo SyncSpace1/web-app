@@ -145,23 +145,22 @@ export function getPublicUser(uid: string): Promise<PublicUser> {
   return p;
 }
 
-export async function searchUsers(term: string, excludeUid: string): Promise<PublicUser[]> {
-  const t = term.trim();
-  if (t.length < 2) return [];
+/** Looks like a whole email address: something@something.something, no spaces. */
+export const isEmail = (t: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.trim());
+
+/**
+ * The one person whose email is exactly [email] (letter case aside), or null. Friends are added
+ * only this way: there is no search by name or by part of an email.
+ */
+export async function findUserByEmail(email: string): Promise<PublicUser | null> {
+  const t = email.trim();
+  if (!isEmail(t)) return null;
   const col = collection(db(), "users");
-  const q = t.includes("@")
-    ? query(col, where("email", "==", t.toLowerCase()), limit(10))
-    : query(col, where("displayNameLower", ">=", t.toLowerCase()), where("displayNameLower", "<", t.toLowerCase() + ""), limit(10));
-  const snap = await getDocs(q);
-  let docs = snap.docs;
+  let docs = (await getDocs(query(col, where("email", "==", t.toLowerCase()), limit(1)))).docs;
   // Emails may have been stored with original casing.
-  if (t.includes("@") && docs.length === 0 && t !== t.toLowerCase()) {
-    docs = (await getDocs(query(col, where("email", "==", t), limit(10)))).docs;
-  }
-  return docs
-    .filter((d) => d.id !== excludeUid)
-    .map((d) => {
-      const p = profileFromDoc(d.id, d.data());
-      return { uid: d.id, displayName: p.displayName, email: p.email, photoURL: p.photoURL };
-    });
+  if (docs.length === 0 && t !== t.toLowerCase()) docs = (await getDocs(query(col, where("email", "==", t), limit(1)))).docs;
+  const d = docs[0];
+  if (!d) return null;
+  const p = profileFromDoc(d.id, d.data());
+  return { uid: d.id, displayName: p.displayName, email: p.email, photoURL: p.photoURL };
 }
