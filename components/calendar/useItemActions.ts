@@ -21,8 +21,8 @@ import { errorMessage, useToast } from "@/components/providers/ToastProvider";
 import { addDays, fmtDate, minutesOfDay, startOfDay } from "@/lib/dates";
 import { autoCompletes, checkboxOf, isDone, lengthMin } from "@/lib/completion";
 import { sameRule } from "@/lib/recurrence";
-import { ONCE, rebaseSubtasks, sameSubtasks } from "@/lib/subtasks";
-import type { Item, Occurrence } from "@/lib/types";
+import { cleanSubtasks, ONCE, rebaseSubtasks, sameSubtasks } from "@/lib/subtasks";
+import type { Item, Occurrence, Subtask } from "@/lib/types";
 
 export function scopeOf(occ: Pick<Occurrence, "owner" | "ownerId">, me: string): Scope {
   if (occ.owner === "shared") return { type: "shared", uid: me };
@@ -194,6 +194,29 @@ export function useItemActions() {
   /** Ticks one subtask of this event, on this day. */
   const toggleSubtask = useCallback((occ: Occurrence, id: string, done: boolean) => guard(() => tickSubtask(scopeOf(occ, user.uid), occ, id, done)), [guard, user.uid]);
 
+  /**
+   * Saves a changed list of subtasks from the calendar. Asks which days it is for on a repeating event;
+   * `onChosen` runs once that is settled. Resolves to the scope it was saved for, or null.
+   */
+  const saveSubtasks = useCallback(
+    async (occ: Occurrence, list: Subtask[], onChosen: () => void): Promise<EditScope | null> => {
+      const scope = scopeOf(occ, user.uid);
+      const series = occ.series;
+      const subtasks = cleanSubtasks(list);
+      const which = occ.occurrenceKey && series.rrule ? await askScope("Edit") : "all";
+      onChosen();
+      if (!which) return null;
+      const ok = await guard(() => {
+        if (!series.rrule) return updateItem(scope, series, { subtasks });
+        if (which === "this") return updateOccurrence(scope, series, occ.occurrenceKey!, occ.originalStart!, { subtasks }, current(occ));
+        if (which === "following") return splitSeries(scope, series, occ.originalStart!, { subtasks });
+        return updateSeries(scope, series, { subtasks });
+      });
+      return ok ? which : null;
+    },
+    [askScope, guard, user.uid],
+  );
+
   /** Moves an overdue item to a new time, or a new due day if it has no time. Keeps its length. */
   const reschedule = useCallback(
     async (occ: Occurrence, start: Date) => {
@@ -343,7 +366,7 @@ export function useItemActions() {
     [guard, toast, user.uid],
   );
 
-  return { moveOccurrence, scheduleTask, unschedule, toggleComplete, toggleSubtask, reschedule, remove, removeTask, save, duplicate, guard };
+  return { moveOccurrence, scheduleTask, unschedule, toggleComplete, toggleSubtask, saveSubtasks, reschedule, remove, removeTask, save, duplicate, guard };
 }
 
 const scopeKeyOf = scopeKey;

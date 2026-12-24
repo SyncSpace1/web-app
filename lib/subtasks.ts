@@ -117,6 +117,30 @@ export function subtasksAsText(item: Pick<Item, "start">, list: Subtask[], start
   return ["Subtasks:", ...list.map(line)].join("\n");
 }
 
+/**
+ * Times for a subtask dragged with Shift, on the quarter hours of the clock. `lo` to `hi` is the part of the
+ * event it has to stay in; all in minutes after the event's start, which is `startOfDayMin` into its day.
+ */
+export function dragTimes(startOfDayMin: number, lo: number, hi: number) {
+  const step = hi - lo < 60 ? 5 : 15;
+  const snap = (m: number) => Math.max(lo, Math.min(hi, Math.round((startOfDayMin + m) / step) * step - startOfDayMin));
+  return {
+    /** A new one, drawn from `a` to `b`. */
+    draw(a: number, b: number) {
+      const at = snap(a);
+      const to = snap(b);
+      if (at !== to) return { startMin: Math.min(at, to), endMin: Math.max(at, to) };
+      const startMin = Math.max(lo, Math.min(b < a ? at - step : at, hi - step));
+      return { startMin, endMin: Math.min(hi, startMin + step) };
+    },
+    /** One of `length` minutes, moved to `start`. One that is longer than the event starts with it. */
+    move(start: number, length: number) {
+      const startMin = Math.max(lo, Math.min(snap(start), hi - length));
+      return { startMin, endMin: startMin + length };
+    },
+  };
+}
+
 export interface PlacedSubtask {
   subtask: Subtask;
   top: number;

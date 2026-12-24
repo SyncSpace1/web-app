@@ -424,7 +424,7 @@ export function SettingsPanel() {
         <Section title="Keyboard shortcuts">
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             {SHORTCUTS.map(([k, d]) => (
-              <div key={k} className="contents">
+              <div key={d} className="contents">
                 <dt>
                   <kbd className="rounded-sm border border-line bg-bg px-1.5 py-0.5 font-mono text-xs">{k}</kbd>
                 </dt>

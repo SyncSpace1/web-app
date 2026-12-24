@@ -18,6 +18,8 @@ export const SHORTCUTS: [string, string][] = [
   ["B", "Booking page"],
   [",", "Settings"],
   ["P", "Show / hide side panel"],
+  ["Shift + drag", "Inside an event: draw a new subtask"],
+  ["Shift + drag", "On a subtask: move it to another time"],
   ["Ctrl/⌘ D", "Duplicate the open event"],
   ["Del", "Delete the open event"],
   ["Ctrl/⌘ Enter", "Save the event being edited"],
