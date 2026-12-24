@@ -12,6 +12,8 @@ import { dropRange } from "./dropMath";
 import { canTick, isDone } from "@/lib/completion";
 import { layoutDay } from "./layout";
 import { usePeek } from "./Peek";
+import { SubtaskLayer } from "./SubtaskLayer";
+import { clockMinutes, placeSubtasks, progressOf } from "@/lib/subtasks";
 import { heatSegmentsFor, type MemberBusy } from "./useHeatmap";
 import { Icon } from "@/components/ui/Icon";
 import { PriorityBadge } from "@/components/ui/Priority";
@@ -418,7 +420,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     {highlight && <RangeBlock day={d} start={highlight.start} end={highlight.end} label={!!selRange || !!draft} />}
 
                     {placed.map((p) => (
-                      <EventBlock key={p.occ.key} p={p} onOpen={onOpen} dragging={draggingKey === p.occ.key} selected={selectedKey === p.occ.key} dimmed={!!selectedKey && selectedKey !== p.occ.key} />
+                      <EventBlock key={p.occ.key} p={p} day={d} onOpen={onOpen} dragging={draggingKey === p.occ.key} selected={selectedKey === p.occ.key} dimmed={!!selectedKey && selectedKey !== p.occ.key} />
                     ))}
 
                     {preview && !preview.allDay && <PreviewBlock day={d} start={preview.start} end={preview.end} />}
@@ -533,10 +535,18 @@ function textColorFor(hex: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
 }
 
-function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<typeof layoutDay>[number]; onOpen: (o: Occurrence) => void; dragging: boolean; selected: boolean; dimmed: boolean }) {
+function EventBlock({ p, day, onOpen, dragging, selected, dimmed }: { p: ReturnType<typeof layoutDay>[number]; day: Date; onOpen: (o: Occurrence) => void; dragging: boolean; selected: boolean; dimmed: boolean }) {
   const { arm, drag } = useDrag();
   const o = p.occ;
-  const peek = usePeek(o, p.behind && !drag);
+  const height = Math.max(minToPx(p.height) - 2, 16);
+  const subtasks = o.item.subtasks ?? [];
+  const { done: ticked, total } = progressOf(o);
+  // Hovered (or focused with the keyboard): the block goes hollow and shows its subtasks at their times.
+  const [over, setOver] = useState(false);
+  const inside = total ? placeSubtasks(subtasks, Math.max(0, clockMinutes(o.start, day)), height, HOUR_PX / 60) : null;
+  const hollow = over && !drag && !!inside && inside.timed.length + inside.untimed.length > 0;
+  // What can't be read in the block itself is in the card beside it.
+  const peek = usePeek(o, (p.behind || !!inside?.cramped) && !drag);
   const short = p.height < 40;
   const friend = o.owner === "friend";
   // Overlapping events cascade: each later lane is indented a little and drawn on top. Hovering
@@ -554,8 +564,17 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
         if (e.key === "Enter") onOpen(o);
       }}
       onClick={() => o.readOnly && onOpen(o)}
-      onPointerEnter={peek.onPointerEnter}
-      onPointerLeave={peek.onPointerLeave}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setOver(true);
+        peek.onPointerEnter(e);
+      }}
+      onPointerLeave={() => {
+        setOver(false);
+        peek.onPointerLeave();
+      }}
+      onFocus={(e) => e.target.matches(":focus-visible") && setOver(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(false)}
+      data-hollow={hollow || undefined}
       onPointerDown={(e) => {
         e.stopPropagation();
         peek.hide();
@@ -570,14 +589,16 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
       } ${dragging ? "opacity-30" : ""}`}
       style={{
         top: minToPx(p.top) + 1,
-        height: Math.max(minToPx(p.height) - 2, 16),
+        height,
         left: `calc(${p.col} * min(${step}%, 44px) + 2px)`,
         // Later starts above earlier ones; kept under the now line (z-20).
         ["--z" as string]: 10 + Math.min(p.layer, 9),
         ...tileStyle(o),
+        ...(hollow ? { background: "var(--bg)", color: "var(--text)", border: `1.5px solid ${o.color}` } : {}),
       }}
     >
-      <div className={`flex h-full ${short ? "items-center gap-1.5 px-2" : "flex-col px-2 py-1.5"}`}>
+      {hollow && <SubtaskLayer occ={o} placed={inside} />}
+      {!hollow && <div className={`@container flex h-full ${short ? "items-center gap-1.5 px-2" : "flex-col px-2 py-1.5"}`}>
         <div className="flex min-w-0 items-center gap-1.5">
           {canTick(o) && <TaskDot occ={o} />}
           {o.readOnly && !friend && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
@@ -585,6 +606,11 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
           <span className={`min-w-0 flex-1 truncate text-xs font-bold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
           {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
           {o.owner === "agent" && <Icon name="bot" size={12} className="shrink-0 opacity-80" />}
+          {total > 0 && (
+            <span className={`shrink-0 text-2xs font-semibold tabular-nums opacity-80 ${short ? "hidden @min-[170px]:inline" : ""}`} title={`${ticked} of ${total} subtasks done`}>
+              {ticked}/{total}
+            </span>
+          )}
           <PriorityBadge priority={o.item.priority} size={10} />
           <OthersFaces occ={o} size={15} />
         </div>
@@ -594,7 +620,7 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
           </span>
         {/* The place gets its own line once there is room for one. */}
         {p.height >= 60 && o.item.location && <span className="truncate text-2xs opacity-80">{o.item.location}</span>}
-      </div>
+      </div>}
       {!o.readOnly && (
         <div
           className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100"
@@ -653,15 +679,21 @@ export function TaskDot({ occ }: { occ: Occurrence }) {
 }
 
 function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence; day: Date; onOpen: (o: Occurrence) => void; dragging: boolean; selected?: boolean }) {
-  const { arm } = useDrag();
+  const { arm, drag } = useDrag();
   const continues = !sameDay(occ.start, day);
+  // No hours to place subtasks at here, so they are listed in the card beside it.
+  const { done: ticked, total } = progressOf(occ);
+  const peek = usePeek(occ, total > 0 && !drag);
   return (
     <div
       role="button"
       tabIndex={0}
       onKeyDown={(e) => e.key === "Enter" && onOpen(occ)}
+      onPointerEnter={peek.onPointerEnter}
+      onPointerLeave={peek.onPointerLeave}
       onPointerDown={(e) => {
         e.stopPropagation();
+        peek.hide();
         if (occ.readOnly) return;
         const grabDayOffset = Math.round((startOfDay(day).getTime() - startOfDay(occ.start).getTime()) / 86_400_000);
         arm({ type: "month-move", occ, grabDayOffset }, e, () => onOpen(occ));
@@ -674,8 +706,10 @@ function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence;
       {continues && "← "}
       {occ.owner === "agent" && <Icon name="bot" size={11} className="shrink-0 opacity-80" />}
       <span className="truncate">{occ.item.title}</span>
+      {total > 0 && <span className="shrink-0 tabular-nums opacity-80">{ticked}/{total}</span>}
       <PriorityBadge priority={occ.item.priority} size={9} />
       <OthersFaces occ={occ} size={13} />
+      {peek.card}
     </div>
   );
 }

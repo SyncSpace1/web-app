@@ -27,6 +27,7 @@ import { VISIBILITY_LABELS, VISIBILITY_LEVELS, type NotificationPrefs, type Visi
 const REMINDER_DEFAULTS = [0, 5, 10, 15, 30, 60];
 const NOTIF_LABELS: Record<keyof NotificationPrefs, string> = {
   reminders: "Event reminders",
+  subtasks: "When a subtask starts",
   friendRequests: "Friend requests",
   groupInvites: "Group invites",
   sharedEvents: "Events friends share with you",

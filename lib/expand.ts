@@ -78,6 +78,8 @@ function applyException(item: Item, e: ItemException): Item {
     completedBy: e.completed === undefined ? item.completedBy : e.completedBy,
     keptOpen: e.completed === false,
     priority: e.priority ?? item.priority,
+    subtasks: e.subtasks ?? item.subtasks,
+    ownSubtasks: !!e.subtasks,
   };
 }
 

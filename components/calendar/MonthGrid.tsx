@@ -4,6 +4,7 @@ import { canTick } from "@/lib/completion";
 import { addDays, dayKey, fmtDate, fmtTime, parseDayKey, sameDay, startOfDay } from "@/lib/dates";
 import type { Occurrence } from "@/lib/types";
 import { useCalendar } from "@/components/providers/CalendarProvider";
+import { usePeek } from "./Peek";
 import { useDrag } from "@/components/providers/DragProvider";
 import { dropRange } from "./dropMath";
 import { AllDayChip, isBehind, OthersFaces, TaskDot } from "./TimeGrid";
@@ -15,7 +16,7 @@ const MAX_CHIPS = 3;
 
 export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[]; anchor: Date; occurrences: Occurrence[]; onOpen: (o: Occurrence) => void }) {
   const { setPanel, openDay, draft, heatGroupId, drawForAgent, panel } = useCalendar();
-  const { drag, arm } = useDrag();
+  const { drag } = useDrag();
   const [sel, setSel] = useState<{ a: Date; b: Date } | null>(null);
   const today = new Date();
 
@@ -104,29 +105,7 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
                 o.item.allDay ? (
                   <AllDayChip key={o.key} occ={o} day={d} onOpen={onOpen} dragging={draggingKey === o.key} selected={selectedKey === o.key} />
                 ) : (
-                  <div
-                    key={o.key}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === "Enter" && onOpen(o)}
-                    onClick={() => o.readOnly && onOpen(o)}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      if (o.readOnly) return;
-                      arm({ type: "month-move", occ: o, grabDayOffset: 0 }, e, () => onOpen(o));
-                    }}
-                    className={`flex cursor-pointer items-center gap-1 truncate rounded-tile px-1 py-0.5 text-2xs hover:bg-text/10 ${draggingKey === o.key ? "opacity-30" : ""} ${
-                      `${isBehind(o) ? "opacity-60" : ""} ${o.item.completed ? "line-through" : ""}`
-                    }`}
-                  >
-                    {canTick(o) ? <span className="flex shrink-0" style={{ color: `color-mix(in srgb, ${o.color} 75%, var(--text))` }}><TaskDot occ={o} /></span> : <span className="h-2 w-2 shrink-0 rounded-full" style={o.free ? { boxShadow: `inset 0 0 0 1.5px ${o.color}` } : { background: o.color }} title={o.free ? "Free" : undefined} />}
-                    {o.owner === "agent" && <Icon name="bot" size={11} className="shrink-0 text-muted" />}
-                    <span className="min-w-0 truncate font-semibold">{o.item.title}</span>
-                    {/* The name comes first; the time shows where the month is wide enough for both. */}
-                    <span className="ml-auto shrink-0 pl-1 tabular-nums text-muted max-[1500px]:hidden">{fmtTime(o.start)}</span>
-                    <PriorityBadge priority={o.item.priority} size={9} />
-                    <OthersFaces occ={o} size={13} />
-                  </div>
+                  <TimedChip key={o.key} o={o} onOpen={onOpen} dragging={draggingKey === o.key} />
                 ),
               )}
               {list.length > MAX_CHIPS && (
@@ -144,6 +123,40 @@ export function MonthGrid({ days, anchor, occurrences, onOpen }: { days: Date[];
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function TimedChip({ o, onOpen, dragging }: { o: Occurrence; onOpen: (o: Occurrence) => void; dragging: boolean }) {
+  const { arm, drag } = useDrag();
+  // A line has no room for subtasks: they are listed in the card beside it.
+  const peek = usePeek(o, !!o.item.subtasks?.length && !drag);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => e.key === "Enter" && onOpen(o)}
+      onClick={() => o.readOnly && onOpen(o)}
+      onPointerEnter={peek.onPointerEnter}
+      onPointerLeave={peek.onPointerLeave}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        peek.hide();
+        if (o.readOnly) return;
+        arm({ type: "month-move", occ: o, grabDayOffset: 0 }, e, () => onOpen(o));
+      }}
+      className={`flex cursor-pointer items-center gap-1 truncate rounded-tile px-1 py-0.5 text-2xs hover:bg-text/10 ${dragging ? "opacity-30" : ""} ${
+        `${isBehind(o) ? "opacity-60" : ""} ${o.item.completed ? "line-through" : ""}`
+      }`}
+    >
+      {canTick(o) ? <span className="flex shrink-0" style={{ color: `color-mix(in srgb, ${o.color} 75%, var(--text))` }}><TaskDot occ={o} /></span> : <span className="h-2 w-2 shrink-0 rounded-full" style={o.free ? { boxShadow: `inset 0 0 0 1.5px ${o.color}` } : { background: o.color }} title={o.free ? "Free" : undefined} />}
+      {o.owner === "agent" && <Icon name="bot" size={11} className="shrink-0 text-muted" />}
+      <span className="min-w-0 truncate font-semibold">{o.item.title}</span>
+      {/* The name comes first; the time shows where the month is wide enough for both. */}
+      <span className="ml-auto shrink-0 pl-1 tabular-nums text-muted max-[1500px]:hidden">{fmtTime(o.start)}</span>
+      <PriorityBadge priority={o.item.priority} size={9} />
+      <OthersFaces occ={o} size={13} />
+      {peek.card}
     </div>
   );
 }

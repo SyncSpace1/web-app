@@ -15,13 +15,15 @@ import { PRIORITY_LABELS } from "@/components/ui/Priority";
 import { RichTextEditor } from "@/components/ui/RichText";
 import { TimeInput } from "@/components/ui/TimeInput";
 import { CHECKBOX_HINTS, CHECKBOX_LABELS, CHECKBOXES, checkboxFields, checkboxOf } from "@/lib/completion";
-import type { Checkbox, Item, Occurrence, ShowAs } from "@/lib/types";
+import type { Checkbox, Item, Occurrence, ShowAs, Subtask } from "@/lib/types";
 import type { Scope } from "@/lib/firestore/items";
 import { firstName } from "@/lib/names";
 import { agentOn } from "@/lib/firestore/users";
 import { createAgentItem, updateAgentItem } from "@/lib/firestore/agent";
 import { moveToAgent } from "@/lib/firestore/items";
 import { useToast } from "@/components/providers/ToastProvider";
+import { cleanSubtasks, rebaseSubtasks, sortSubtasks, subtasksAsText } from "@/lib/subtasks";
+import { SubtasksField } from "./Subtasks";
 
 const REMINDER_OPTIONS: { value: string; label: string }[] = [
   { value: "default", label: "Default" },
@@ -114,6 +116,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const wasShared = occ?.owner === "shared";
   const iOwnIt = !wasShared || occ?.series.sharedOwner === user.uid;
   const [sharedWith, setSharedWith] = useState<string[]>((occ?.series.participants ?? []).filter((u) => u !== user.uid));
+  const [subtasks, setSubtasks] = useState<Subtask[]>(() => sortSubtasks(seed?.subtasks ?? []));
   const [saving, setSaving] = useState(false);
   const [newType, setNewType] = useState<string | null>(null);
   const [newTypeColor, setNewTypeColor] = useState(DEFAULT_TYPE_COLOR);
@@ -122,6 +125,12 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   useEffect(() => {
     titleRef.current?.focus();
   }, []);
+
+  /** Subtasks move along with the start. When it only jumps to or from midnight (all day on or off), they keep their time of day. */
+  const jumpTo = (s: Date) => {
+    setSubtasks((list) => rebaseSubtasks(list, minutesOfDay(s) - minutesOfDay(start)));
+    setStart(s);
+  };
 
   const forAgent = assigned && (canAssign || agentItem);
   /** The chip flips between me and the assistant; flipping back restores what the assistant can't have. */
@@ -144,7 +153,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       if (!was.typeId && typeId === agentType) setTypeId("");
       if (was.allDay) {
         setAllDay(true);
-        setStart(was.allDay.start);
+        jumpTo(was.allDay.start);
         setEnd(was.allDay.end);
       }
     }
@@ -153,7 +162,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
   const makeTimed = () => {
     const s = nineOn(start);
     setAllDay(false);
-    setStart(s);
+    jumpTo(s);
     setEnd(new Date(s.getTime() + 3600_000));
   };
 
@@ -209,7 +218,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
     }
     if (forAgent) {
       const place = location.trim();
-      const brief = [description.trim(), place && `Location: ${place}`].filter(Boolean).join("\n\n");
+      const brief = [description.trim(), subtasksAsText({ start: from }, cleanSubtasks(subtasks), from, fmtTime), place && `Location: ${place}`].filter(Boolean).join("\n\n");
       const work = { title: title.trim(), start: from, end: to, timeZone: zone, typeId: typeId || null, brief };
       const ok = await actions.guard(() => (agentItem ? updateAgentItem(user.uid, occ.item, work) : occ ? moveToAgent(user.uid, occ.series, work) : createAgentItem(user.uid, work)));
       setSaving(false);
@@ -232,6 +241,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
       reminders: reminder === "default" ? undefined : reminder === "none" ? [] : [Number(reminder)],
       showAs: showAs || undefined,
       priority,
+      subtasks: cleanSubtasks(subtasks),
       // Non-owners can't change who is in a shared event, so leave the list alone for them.
       ...(canShare || !wasShared ? { sharedWith: canShare ? sharedWith.filter((u) => friends.some((f) => f.uid === u)) : [] } : {}),
     };
@@ -320,7 +330,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
             )}
           </div>
           <p className="text-2xs text-muted" aria-live="polite">
-            {agentItem && !forAgent ? "Saving moves it to your calendar. What the assistant wrote down goes into its notes." : forAgent ? (isNew || agentItem ? "Goes on your assistant's calendar. It picks the work up from the start time." : "Saving moves it to your assistant's calendar. Its reminder, priority and due date don't go with it.") : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
+            {agentItem && !forAgent ? "Saving moves it to your calendar. What the assistant wrote down goes into its notes." : forAgent ? (isNew || agentItem ? "Goes on your assistant's calendar. It picks the work up from the start time." : "Saving moves it to your assistant's calendar. Its reminder, priority and due date don't go with it; subtasks go into the brief.") : othersInIt ? "Other people are in it, so it has no checkbox." : scheduled ? CHECKBOX_HINTS[checkbox] : "A to-do: it waits in your list until you tick it or add a time."}
           </p>
         </Group>
 
@@ -397,7 +407,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
                       if (!v) return makeTimed();
                       setAllDay(true);
                       const s = startOfDay(start);
-                      setStart(s);
+                      jumpTo(s);
                       setEnd(addDays(s, Math.max(1, Math.round((startOfDay(end).getTime() - s.getTime()) / 86_400_000) || 1)));
                     }}
                     label="All day"
@@ -548,6 +558,7 @@ export function EventEditor({ occ, draft, onDone }: Props) {
               )}
             </div>
           )}
+          {!forAgent && <SubtasksField value={subtasks} onChange={setSubtasks} start={start} end={end} allDay={allDay} timed={scheduled} shared={othersInIt} />}
           <div>
             <span className="ss-label">{forAgent ? "Brief: what the assistant should do" : "Notes"}</span>
             <RichTextEditor key={forAgent ? "brief" : "notes"} value={description} onChange={setDescription} placeholder={forAgent ? "What to do, why, where to look, and what done means" : "Add details, an agenda, links…"} />

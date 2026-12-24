@@ -1,6 +1,7 @@
 import { deleteField, Timestamp, type DocumentData } from "firebase/firestore";
 import { AGENT_STATUSES, type AgentInfo, type AgentStatus, type Item, type ItemException, type Visibility } from "../types";
 import { localTimeZone } from "../dates";
+import { subtasksFromDoc, subtasksToDoc, ticksFromDoc } from "../subtasks";
 
 /** Accepts Timestamp, Date, ISO string or epoch millis (legacy docs) and returns a Date. */
 export function toDate(v: unknown): Date | null {
@@ -54,6 +55,8 @@ export function itemFromDoc(id: string, d: DocumentData): Item {
     showAs: d.showAs === "busy" || d.showAs === "free" ? d.showAs : undefined,
     groupId: d.groupId ?? null,
     createdBy: d.createdBy ?? undefined,
+    subtasks: subtasksFromDoc(d.subtasks),
+    subtaskTicks: ticksFromDoc(d.subtaskTicks),
     sharedWith: Array.isArray(d.sharedWith) ? (d.sharedWith as string[]) : undefined,
     participants: Array.isArray(d.participants) ? (d.participants as string[]) : undefined,
     sharedOwner: typeof d.owner === "string" ? d.owner : undefined,
@@ -117,6 +120,11 @@ export function itemToDoc(item: Partial<Item>, mode: "create" | "update" = "upda
     if (item.sharedWith?.length) out.sharedWith = item.sharedWith;
     else if (mode === "update") out.sharedWith = deleteField();
   }
+  if ("subtasks" in item) {
+    if (item.subtasks?.length) out.subtasks = subtasksToDoc(item.subtasks);
+    else if (mode === "update") out.subtasks = deleteField();
+  }
+  if (item.subtaskTicks && (mode === "update" || Object.keys(item.subtaskTicks).length)) out.subtaskTicks = item.subtaskTicks;
   put("createdBy", item.createdBy);
   return out;
 }
@@ -148,6 +156,7 @@ export function exceptionFromDoc(key: string, d: DocumentData): ItemException {
     completed: typeof d.completed === "boolean" ? d.completed : undefined,
     completedBy: d.completedBy === "assistant" ? "assistant" : undefined,
     priority: typeof d.priority === "number" ? d.priority : undefined,
+    subtasks: subtasksFromDoc(d.subtasks),
   };
 }
 

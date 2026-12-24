@@ -834,6 +834,10 @@ select.ss-input {
     0 0 0 1.5px var(--bg),
     0 8px 20px -6px var(--lift);
 }
+/* Hovered with subtasks in it: hollow, so nothing to brighten. */
+.ss-event[data-hollow] {
+  filter: none;
+}
 /* The event open in the side panel: ringed in the text colour. */
 .ss-event.ss-event-selected {
   box-shadow:

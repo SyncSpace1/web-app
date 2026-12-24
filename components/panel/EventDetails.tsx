@@ -11,6 +11,7 @@ import { PRIORITY_COLORS, PRIORITY_LABELS } from "@/components/ui/Priority";
 import { RichText } from "@/components/ui/RichText";
 import { useMe } from "@/components/providers/AuthProvider";
 import { EventEditor } from "./EventEditor";
+import { SubtaskChecklist } from "./Subtasks";
 import type { Occurrence } from "@/lib/types";
 
 
@@ -98,6 +99,7 @@ export function EventDetails({ occ, editing }: { occ: Occurrence; editing?: bool
           {it.source?.provider === "google" && <Row icon="google" label="Imported from Google Calendar (read-only)" />}
         </dl>
 
+        <SubtaskChecklist occ={occ} onFinish={canTick(occ) && !done ? toggleDone : undefined} />
         {it.description && <RichText text={it.description} className="ss-card p-4 text-sm" />}
         {occ.redacted === "busy" && <p className="text-sm text-muted">They share only free/busy time with you.</p>}
         {occ.redacted === "titles" && <p className="text-sm text-muted">They share titles only with you.</p>}
