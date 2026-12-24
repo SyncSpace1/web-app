@@ -176,6 +176,25 @@ export class UserFirestore {
     await this.call("PATCH", `${this.base}/${path}?${mask}&currentDocument.exists=true`, { fields: encodeFields(patch) });
   }
 
+  /**
+   * Adds `value` to (or takes it out of) the array at `field`, leaving what others change in it at the
+   * same moment alone, and sets the top-level fields of `patch`.
+   */
+  async updateArray(path: string, field: string[], value: unknown, add: boolean, patch: Json): Promise<void> {
+    const fieldPath = field.map((k) => (/^[A-Za-z_]\w*$/.test(k) ? k : `\`${k.replace(/[\\`]/g, "\\$&")}\``)).join(".");
+    const values = { values: [encode(value)] };
+    await this.call("POST", `${this.base}:commit`, {
+      writes: [
+        {
+          update: { name: `${this.root}/${path}`, fields: encodeFields(patch) },
+          updateMask: { fieldPaths: Object.keys(patch) },
+          updateTransforms: [{ fieldPath, ...(add ? { appendMissingElements: values } : { removeAllFromArray: values }) }],
+          currentDocument: { exists: true },
+        },
+      ],
+    });
+  }
+
   async delete(path: string): Promise<void> {
     await this.call("DELETE", `${this.base}/${path}`);
   }

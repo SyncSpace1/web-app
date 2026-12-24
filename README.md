@@ -32,9 +32,9 @@ Cursor and others can read and edit a user's calendar. The user connects by sign
 - **Same data shapes as the apps**, and writes rebuild `users/{uid}/shared/*` so friends see changes.
   Times are handled in the time zone of the browser that approved the connection.
 - Tools: `get_context`, `list_events`, `search_events`, `get_event`, `create_event`, `update_event`,
-  `delete_event`, `list_tasks`, `complete_task`, `find_free_time`, `list_friends`,
-  `get_friend_calendar`. Group events are read-only here; editing one occurrence of a repeating event
-  isn't supported yet (deleting one is).
+  `delete_event`, `set_subtasks`, `tick_subtask`, `list_tasks`, `complete_task`, `find_free_time`, `list_friends`,
+  `get_friend_calendar`. Group events are read-only here; of one occurrence of a repeating event
+  only the subtasks and ticks can be changed (or the whole occurrence deleted).
 
 ```
 lib/mcp/            config, tokens (OAuth), firestore (REST as the user), calendar (logic), tools (MCP)
