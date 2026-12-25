@@ -75,7 +75,7 @@ truth. `lib/firestore/*` translates between those documents and the web's intern
   `"RRULE:…"`, `exdates` are skipped occurrences, and `overrides` is a map of changed occurrences
   keyed by the occurrence's original start (UTC ISO string). `reminderMin` is `-1` for none.
   Shift and drag inside an event draws a subtask, or moves the one under the pointer (`useSketch` in `TimeGrid.tsx`).
-  Subtasks (`lib/subtasks.ts`): `subtasks` is a list of `{id, title, startMin, endMin, note}`, with times in
+  Subtasks (`lib/subtasks.ts`): `subtasks` is a list of `{id, title, startMin, endMin, note}` (the note is Markdown), with times in
   minutes after the event's start; a day with a list of its own has it in `overrides`. `subtaskTicks`
   maps a day (`once`, or the occurrence's original start) to the ids ticked on it.
 - `users/{uid}/eventTypes/{name}`: the doc id is the type's name; `color`, `countsAsBusy`, `checkbox`

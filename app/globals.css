@@ -834,7 +834,7 @@ select.ss-input {
     0 0 0 1.5px var(--bg),
     0 8px 20px -6px var(--lift);
 }
-/* Hovered with subtasks in it: hollow, so nothing to brighten. */
+/* Hovered with subtasks in it: see-through, and its subtasks keep their own colour. */
 .ss-event[data-hollow] {
   filter: none;
 }

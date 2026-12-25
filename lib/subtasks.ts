@@ -107,12 +107,15 @@ export function moveTicks(ticks: Ticks | undefined, from: Date, to: Date, since?
   return out;
 }
 
+/** A note of one line goes in brackets; a longer one keeps its lines (it can hold lists), under the subtask. */
+const noteText = (note = "") => (!note ? "" : note.includes("\n") ? `\n${note.replace(/^(?=.)/gm, "  ")}` : ` (${note})`);
+
 /** As a Markdown list, for the assistant's brief: its items have no subtasks. */
 export function subtasksAsText(item: Pick<Item, "start">, list: Subtask[], start: Date, fmt: (d: Date) => string): string {
   if (!list.length) return "";
   const line = (s: Subtask) => {
     const t = subtaskTimes({ item: item as Item, start }, s);
-    return `- ${t ? `${fmt(t.start)} – ${fmt(t.end)}: ` : ""}${s.title}${s.note ? ` (${s.note.replace(/\s+/g, " ")})` : ""}`;
+    return `- ${t ? `${fmt(t.start)} – ${fmt(t.end)}: ` : ""}${s.title}${noteText(s.note)}`;
   };
   return ["Subtasks:", ...list.map(line)].join("\n");
 }

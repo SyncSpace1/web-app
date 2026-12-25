@@ -1,9 +1,10 @@
 "use client";
-// The inside of an event while it is hovered: its block goes hollow and the subtasks show at their times.
+// The inside of an event while it is hovered: its block turns see-through and the subtasks show at their times, in full colour.
 import { useRef, useState } from "react";
 import { useSubtaskTick, SubtaskTick } from "@/components/panel/Subtasks";
 import { fmtTime } from "@/lib/dates";
 import { canTickSubtasks, clockAfter, isTicked, subtaskTimes, type placeSubtasks } from "@/lib/subtasks";
+import { textColorFor } from "@/lib/colors";
 import type { Occurrence } from "@/lib/types";
 
 interface LayerProps {
@@ -18,9 +19,10 @@ interface LayerProps {
 export function SubtaskLayer({ occ, placed, grab = false, movingId }: LayerProps) {
   const tick = useSubtaskTick(occ);
   const canToggle = canTickSubtasks(occ);
+  const solid = { background: occ.color, color: textColorFor(occ.color) };
   const box = (id: string, title: string) => {
     const done = isTicked(occ, id);
-    return <SubtaskTick small done={done} title={title} onToggle={canToggle ? () => tick(id, !done) : undefined} />;
+    return <SubtaskTick small mark={occ.color} done={done} title={title} onToggle={canToggle ? () => tick(id, !done) : undefined} />;
   };
   const name = (id: string, title: string) => <span className={`min-w-0 flex-1 truncate ${isTicked(occ, id) ? "line-through opacity-60" : ""}`}>{title}</span>;
 
@@ -39,8 +41,7 @@ export function SubtaskLayer({ occ, placed, grab = false, movingId }: LayerProps
               height: height - 1,
               left: `calc(${(lane / lanes) * 100}% + 3px)`,
               width: `calc(${100 / lanes}% - 6px)`,
-              background: `color-mix(in srgb, ${occ.color} 26%, var(--bg))`,
-              boxShadow: `inset 2px 0 0 ${occ.color}`,
+              ...solid,
             }}
           >
             <div className="flex items-center gap-1.5" style={{ height: Math.min(height - 1, 18) }}>
@@ -57,7 +58,7 @@ export function SubtaskLayer({ occ, placed, grab = false, movingId }: LayerProps
         );
       })}
       {placed.untimed.map(({ subtask: s, top }) => (
-        <div key={s.id} data-subtask-id={s.id} className={`absolute inset-x-2 flex h-[18px] items-center gap-1.5 ${grab ? "cursor-move" : ""} ${movingId === s.id ? "opacity-30" : ""}`} style={{ top }}>
+        <div key={s.id} data-subtask-id={s.id} className={`absolute inset-x-[3px] flex h-[17px] items-center gap-1.5 rounded-[3px] px-1.5 ${grab ? "cursor-move" : ""} ${movingId === s.id ? "opacity-30" : ""}`} style={{ top, ...solid }}>
           {box(s.id, s.title)}
           {name(s.id, s.title)}
         </div>
@@ -101,8 +102,10 @@ export function SubtaskSketch({ occ, sketch, top, height, room, onName, onCancel
       style={{
         top: Math.max(0, Math.min(top, room - h)),
         height: h,
-        background: `color-mix(in srgb, ${occ.color} 40%, var(--bg))`,
-        boxShadow: `inset 0 0 0 1.5px ${occ.color}`,
+        background: occ.color,
+        color: textColorFor(occ.color),
+        // Told apart from the subtasks it is drawn over.
+        boxShadow: "inset 0 0 0 1.5px currentColor",
       }}
       onPointerDown={(e) => e.stopPropagation()}
     >
