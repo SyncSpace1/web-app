@@ -57,6 +57,7 @@ lib/
   firestore/              items (events), shared, sharing, users, friends, groups, eventTypes, convert
   google.ts               one-way Google Calendar import
   auth.ts                 Google + Apple popups, account linking
+  typeTags.ts             "Gym 1h #Health" in the To-dos box → title, length, event type (phone: lib/calendar/type_tags.dart)
   notifications.ts        FCM token registration (users/{uid}/devices)
 components/
   providers/              Theme, Auth, Toast, Dialog, Data, Calendar (UI state), Drag
