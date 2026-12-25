@@ -35,7 +35,7 @@ const subtasks = (what: string) =>
         title: z.string().min(1).max(200),
         start: z.string().optional().describe('Optional time of day in the user\'s zone, "HH:MM" like "12:00". Subtasks without a time are fine.'),
         end: z.string().optional().describe('"HH:MM". Defaults to 30 minutes after `start`.'),
-        note: z.string().max(2000).optional(),
+        note: z.string().max(2000).optional().describe("Markdown is fine."),
       }),
     )
     .max(50)

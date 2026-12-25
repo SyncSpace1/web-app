@@ -58,7 +58,7 @@ export function RichText({ text, className = "" }: { text: string; className?: s
 
 const EDITOR_CLASS = [
   PROSE,
-  "min-h-[160px] px-3 py-2 text-sm outline-none [&_a]:cursor-text",
+  "px-3 py-2 text-sm outline-none [&_a]:cursor-text",
   "[&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0",
   "[&_p.is-editor-empty:first-child]:before:text-muted [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]",
   "[&_.selectedCell]:bg-accent/15",
@@ -90,13 +90,17 @@ const TOOLS: (Tool | "|")[] = [
     } },
 ];
 
-/** Notes editor with a formatting toolbar. Reads and writes Markdown. */
-export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }: { value: string; onChange: (v: string) => void; placeholder?: string; label?: string }) {
+/**
+ * Notes editor with a formatting toolbar. Reads and writes Markdown. `compact` starts one line high and
+ * shows the toolbar only while it is being edited.
+ */
+export function RichTextEditor({ value, onChange, placeholder, label = "Notes", compact = false, autoFocus = false }: { value: string; onChange: (v: string) => void; placeholder?: string; label?: string; compact?: boolean; autoFocus?: boolean }) {
   const emitted = useRef(value);
   const [linkOpen, setLinkOpen] = useState(false);
   const [href, setHref] = useState("https://");
   const editor = useEditor({
     immediatelyRender: false,
+    autofocus: autoFocus ? "end" : false,
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
@@ -111,7 +115,7 @@ export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }
     ],
     content: value,
     contentType: "markdown",
-    editorProps: { attributes: { class: EDITOR_CLASS, "aria-label": label } },
+    editorProps: { attributes: { class: `${compact ? "" : "min-h-[160px]"} ${EDITOR_CLASS}`, "aria-label": label } },
     onUpdate: ({ editor }) => {
       const md = editor.isEmpty ? "" : editor.getMarkdown().trimEnd();
       emitted.current = md;
@@ -146,8 +150,13 @@ export function RichTextEditor({ value, onChange, placeholder, label = "Notes" }
   };
 
   return (
-    <div className="ss-card focus-within:shadow-[0_0_0_2px_var(--accent)]">
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-[var(--rule)] px-1.5 py-1" role="toolbar" aria-label="Formatting">
+    <div className="ss-card group/editor focus-within:shadow-[0_0_0_2px_var(--accent)]">
+      <div
+        className={`flex-wrap items-center gap-0.5 border-b border-[var(--rule)] px-1.5 py-1 ${compact ? "hidden group-focus-within/editor:flex" : "flex"}`}
+        role="toolbar"
+        aria-label="Formatting"
+        onMouseDown={(e) => compact && e.preventDefault()} // the text keeps the focus, and so the toolbar stays
+      >
         {TOOLS.map((t, i) =>
           t === "|" ? (
             <span key={`sep${i}`} aria-hidden className="mx-0.5 h-4 w-px bg-line" />

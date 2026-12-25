@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useItemActions } from "@/components/calendar/useItemActions";
 import { Icon } from "@/components/ui/Icon";
+import { RichText, RichTextEditor } from "@/components/ui/RichText";
 import { Button } from "@/components/ui/ui";
 import { TimeInput } from "@/components/ui/TimeInput";
 import { addDays, fmtDate, fmtTime, minutesOfDay, startOfDay } from "@/lib/dates";
@@ -22,7 +23,7 @@ export function useSubtaskTick(occ: Occurrence) {
   };
 }
 
-export function SubtaskTick({ done, title, onToggle, small = false }: { done: boolean; title: string; onToggle?: () => void; small?: boolean }) {
+export function SubtaskTick({ done, title, onToggle, small = false, mark }: { done: boolean; title: string; onToggle?: () => void; small?: boolean; /** Colour behind the box, for its check; the page's own unless given. */ mark?: string }) {
   return (
     <button
       type="button"
@@ -40,7 +41,7 @@ export function SubtaskTick({ done, title, onToggle, small = false }: { done: bo
       className={`inline-flex shrink-0 items-center justify-center border-current ${small ? "h-3.5 w-3.5 rounded-[3px] border-[1.5px]" : "h-5 w-5 rounded-[5px] border-2"} ${done ? "bg-current" : ""} ${onToggle ? "cursor-pointer hover:scale-110" : ""}`}
     >
       {done && (
-        <span className="flex text-bg">
+        <span className="flex text-bg" style={mark ? { color: mark } : undefined}>
           <Icon name="check" size={small ? 9 : 13} strokeWidth={4} />
         </span>
       )}
@@ -88,7 +89,7 @@ export function SubtaskChecklist({ occ, onFinish }: { occ: Occurrence; /** Offer
                   </button>
                 )}
               </div>
-              {shown && <p className="ss-fade-in ml-[30px] mt-1 whitespace-pre-wrap break-words text-sm text-muted">{s.note}</p>}
+              {shown && <RichText text={s.note!} className="ss-fade-in ml-[30px] mt-1 text-sm text-muted" />}
             </li>
           );
         })}
@@ -233,17 +234,15 @@ export function SubtasksField({ value, onChange, start, end, allDay, timed, shar
                 )}
                 {outside && <p className="text-2xs text-muted">Outside the event&apos;s own time.</p>}
                 {noted && (
-                  <textarea
-                    className="ss-input block resize-none"
-                    style={{ fieldSizing: "content" } as React.CSSProperties}
-                    rows={1}
+                  <RichTextEditor
+                    compact
                     autoFocus={notes.has(s.id) && !s.note}
                     placeholder="Note"
-                    aria-label={`Note on ${name}`}
+                    label={`Note on ${name}`}
                     value={s.note ?? ""}
-                    onChange={(e) => {
+                    onChange={(note) => {
                       setNotes(new Set(notes).add(s.id)); // stays open while it's emptied
-                      patch(s.id, { note: e.target.value });
+                      patch(s.id, { note });
                     }}
                   />
                 )}

@@ -4,6 +4,7 @@
 // days plus a buffer are rendered, columns are viewport width ÷ day count, and scrolling
 // snaps to day boundaries. The first visible day is reported back as the calendar anchor.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { textColorFor } from "@/lib/colors";
 import { addDays, atMinutes, DAY, dayKey, fmtDate, fmtHour, fmtTime, minutesOfDay, parseDayKey, sameDay, snapMinutes, startOfDay } from "@/lib/dates";
 import type { Occurrence, Subtask } from "@/lib/types";
 import { useCalendar } from "@/components/providers/CalendarProvider";
@@ -527,14 +528,6 @@ const HeatColumn = memo(function HeatColumn({ day, heat }: { day: Date; heat: He
   );
 });
 
-function textColorFor(hex: string): string {
-  const n = parseInt(hex.slice(1), 16);
-  const r = (n >> 16) & 255,
-    g = (n >> 8) & 255,
-    b = n & 255;
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
-}
-
 /** Whether Shift is held, while `on`. */
 function useShiftKey(on: boolean): boolean {
   const [held, setHeld] = useState(false);
@@ -644,7 +637,7 @@ function EventBlock({ p, day, onOpen, dragging, selected, dimmed }: { p: ReturnT
   const height = Math.max(minToPx(p.height) - 2, 16);
   const subtasks = o.item.subtasks ?? [];
   const { done: ticked, total } = progressOf(o);
-  // Hovered (or focused with the keyboard): the block goes hollow and shows its subtasks at their times.
+  // Hovered (or focused with the keyboard): the block turns see-through and shows its subtasks at their times.
   const [over, setOver] = useState(false);
   const fromMin = Math.max(0, clockMinutes(o.start, day));
   // With Shift held it shows them on any event of mine, ready to draw one or to move one.
@@ -703,7 +696,8 @@ function EventBlock({ p, day, onOpen, dragging, selected, dimmed }: { p: ReturnT
         // Later starts above earlier ones; kept under the now line (z-20).
         ["--z" as string]: 10 + Math.min(p.layer, 9),
         ...tileStyle(o),
-        ...(hollow ? { background: "var(--bg)", color: "var(--text)", border: `1.5px solid ${o.color}` } : {}),
+        // See-through, but not onto the text of an event it overlaps.
+        ...(hollow ? { background: `color-mix(in srgb, ${o.color} 32%, ${stacked ? "var(--bg)" : "transparent"})`, color: "var(--text)", border: `1.5px solid ${o.color}` } : {}),
       }}
     >
       {hollow && <SubtaskLayer occ={o} placed={inside} grab={shift} movingId={sketch?.id} />}
