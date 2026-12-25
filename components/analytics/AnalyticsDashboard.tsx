@@ -8,12 +8,16 @@ import { fetchRange } from "@/lib/firestore/items";
 import { fetchAgentRange } from "@/lib/firestore/agent";
 import { expandItems } from "@/lib/expand";
 import { isDone, waitsForTick } from "@/lib/completion";
+import { timeStats } from "@/lib/timeStats";
 import { addDays, fmtDate, fmtDuration, fmtHour, startOfDay } from "@/lib/dates";
 import { Segmented } from "@/components/ui/ui";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 type Range = "7" | "30" | "90";
+type Who = "me" | "assistant";
 interface Row {
+  /** Whose time it takes. */
+  who: Who;
   title: string;
   start: Date;
   end: Date;
@@ -25,12 +29,13 @@ interface Row {
   /** Ticked by the assistant (through the MCP server); otherwise done by me. */
   byAssistant: boolean;
   typeId: string | null;
-  color?: string;
   free: boolean;
+  /** Called off by the assistant, so it took no time. */
+  cancelled?: boolean;
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const NO_TYPE = "__none";
+const mins = (hours: number) => fmtDuration(Math.round(hours * 60));
 
 export function AnalyticsDashboard() {
   const { setAnalyticsOpen } = useCalendar();
@@ -40,6 +45,9 @@ export function AnalyticsDashboard() {
   const [range, setRange] = useState<Range>("30");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState(false);
+  /** Whose time the charts show. */
+  const [picked, setPicked] = useState<Who>("me");
+  const who = agentEnabled ? picked : "me";
 
   const { from, to } = useMemo(() => {
     const today = startOfDay(new Date());
@@ -56,9 +64,9 @@ export function AnalyticsDashboard() {
         if (!alive) return;
         const now = new Date();
         const inst = expandItems(data.items, data.exceptions, from, to);
-        // The assistant's items count like any other event, under their type; an unfinished one
-        // is never overdue against me.
+        // The assistant's items take its time, not mine; an unfinished one is never overdue against me.
         const agentRows: Row[] = expandItems(agentItems, new Map(), from, to).map((i) => ({
+          who: "assistant",
           title: i.item.title,
           start: i.start,
           end: i.end,
@@ -67,12 +75,13 @@ export function AnalyticsDashboard() {
           overdue: false,
           byAssistant: i.item.completed && i.item.completedBy === "assistant",
           typeId: i.item.typeId ?? null,
-          color: i.item.color,
           free: false,
+          cancelled: i.item.agent?.status === "cancelled",
         }));
         setRows([
           ...agentRows,
-          ...inst.map((i) => ({
+          ...inst.map((i): Row => ({
+            who: "me",
             title: i.item.title,
             start: i.start,
             end: i.end,
@@ -81,7 +90,6 @@ export function AnalyticsDashboard() {
             overdue: waitsForTick(i.item) && !i.item.completed && i.end <= now,
             byAssistant: i.item.completed && i.item.completedBy === "assistant",
             typeId: i.item.typeId ?? null,
-            color: i.item.color,
             free: i.item.showAs === "free" || (i.item.showAs !== "busy" && !!i.item.typeId && typeMap.get(i.item.typeId)?.countsAsBusy === false),
           })),
         ]);
@@ -94,29 +102,7 @@ export function AnalyticsDashboard() {
 
   const stats = useMemo(() => {
     if (!rows) return null;
-    const timed = rows.filter((r) => !r.allDay && r.end > r.start);
-    const hours = (r: Row) => (r.end.getTime() - r.start.getTime()) / 3600_000;
-    const totalHours = timed.filter((r) => !r.free).reduce((a, r) => a + hours(r), 0);
-    const byType = new Map<string, number>();
-    for (const r of timed) byType.set(r.typeId ?? NO_TYPE, (byType.get(r.typeId ?? NO_TYPE) ?? 0) + hours(r));
-    const byWeekday = Array(7).fill(0) as number[];
-    const byHour = Array(24).fill(0) as number[];
-    const byDay = new Map<string, number>();
-    for (const r of timed) {
-      // Split across days and hours so a long event is counted where it happens.
-      for (let t = r.start.getTime(); t < r.end.getTime(); ) {
-        const d = new Date(t);
-        const nextHour = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime();
-        const slice = (Math.min(nextHour, r.end.getTime()) - t) / 3600_000;
-        byWeekday[(d.getDay() + 6) % 7] += slice;
-        byHour[d.getHours()] += slice;
-        if (!r.free) byDay.set(d.toDateString(), (byDay.get(d.toDateString()) ?? 0) + slice);
-        t = nextHour;
-      }
-    }
-    const busiest = [...byDay.entries()].sort((a, b) => b[1] - a[1])[0];
-    const longest = [...timed].sort((a, b) => hours(b) - hours(a))[0];
-    const days = Number(range);
+    const timeOf = (w: Who) => timeStats(rows.filter((r) => r.who === w && !r.allDay && !r.cancelled).map((r) => ({ ...r, type: r.typeId ?? "" })));
     // Items on the calendar count in the period they're in; ones without a time, when they were ticked or due.
     const noTime = tasks.filter((t) => !t.start);
     const inRange = (d?: Date | null) => !!d && d >= from && d < to;
@@ -127,20 +113,14 @@ export function AnalyticsDashboard() {
     return {
       itemCount: rows.length,
       allDayCount: rows.filter((e) => e.allDay).length,
-      totalHours,
-      perDay: totalHours / days,
-      byType: [...byType.entries()].sort((a, b) => b[1] - a[1]),
-      byWeekday,
-      byHour,
-      busiest,
-      longest,
+      time: { me: timeOf("me"), assistant: timeOf("assistant") },
       doneInRange,
       doneByAssistant,
       doneByMe: doneInRange - doneByAssistant,
       overdue,
       completionRate: doneInRange + overdue ? Math.round((doneInRange / (doneInRange + overdue)) * 100) : null,
     };
-  }, [rows, tasks, range, from, to]);
+  }, [rows, tasks, from, to]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setAnalyticsOpen(false);
@@ -148,9 +128,11 @@ export function AnalyticsDashboard() {
     return () => window.removeEventListener("keydown", onKey);
   }, [setAnalyticsOpen]);
 
-  const maxType = Math.max(0.01, ...(stats?.byType.map((t) => t[1]) ?? [0]));
-  const maxWd = Math.max(0.01, ...(stats?.byWeekday ?? [0]));
-  const maxHr = Math.max(0.01, ...(stats?.byHour ?? [0]));
+  const time = stats?.time[who];
+  const maxType = Math.max(0.01, ...(time?.byType.map((t) => t[1]) ?? [0]));
+  const maxWd = Math.max(0.01, ...(time?.byWeekday ?? [0]));
+  const maxHr = Math.max(0.01, ...(time?.byHour ?? [0]));
+  const perDay = (hours: number) => `${mins(hours / Number(range))} per day`;
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setAnalyticsOpen(false)}>
@@ -181,32 +163,49 @@ export function AnalyticsDashboard() {
               ))}
             </div>
           )}
-          {stats && (
+          {stats && time && (
             <>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {agentEnabled && (
+                <div className="grid grid-cols-2 gap-3">
+                  <Kpi label="Your time" value={mins(stats.time.me.totalHours)} hint={perDay(stats.time.me.totalHours)} />
+                  <Kpi icon="bot" label="Assistant's time" value={mins(stats.time.assistant.totalHours)} hint={perDay(stats.time.assistant.totalHours)} />
+                </div>
+              )}
+              <div className={`grid gap-3 ${agentEnabled ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"}`}>
                 <Kpi label="On the calendar" value={String(stats.itemCount)} hint={stats.allDayCount ? `${stats.allDayCount} all-day` : undefined} />
-                <Kpi label="Time booked" value={fmtDuration(Math.round(stats.totalHours * 60))} hint={`${fmtDuration(Math.round(stats.perDay * 60))} per day`} />
+                {!agentEnabled && <Kpi label="Time booked" value={mins(time.totalHours)} hint={perDay(time.totalHours)} />}
                 <Kpi label="Completed" value={String(stats.doneInRange)} hint={stats.overdue ? `${stats.overdue} overdue` : "nothing overdue"} />
                 <Kpi label="Completion" value={stats.completionRate === null ? "–" : `${stats.completionRate}%`} hint="completed vs overdue" />
               </div>
 
               {(agentEnabled || stats.doneByAssistant > 0) && <DoneBy me={stats.doneByMe} assistant={stats.doneByAssistant} />}
 
+              {agentEnabled && (
+                <Segmented<Who>
+                  value={who}
+                  onChange={setPicked}
+                  options={[
+                    { value: "me", label: "Your time" },
+                    { value: "assistant", label: "Assistant's time" },
+                  ]}
+                />
+              )}
+
               <Card title="Time by type">
-                {stats.byType.length === 0 ? (
+                {time.byType.length === 0 ? (
                   <p className="text-sm text-muted">No timed events in this period.</p>
                 ) : (
                   <ul className="space-y-2">
-                    {stats.byType.map(([id, h]) => {
-                      const t = id === NO_TYPE ? null : typeMap.get(id);
+                    {time.byType.map(([id, h]) => {
+                      const t = typeMap.get(id);
                       const color = t?.color ?? "#90A4AE";
                       return (
                         <li key={id} className="flex items-center gap-3 text-sm">
-                          <span className="w-28 shrink-0 truncate font-semibold">{id === NO_TYPE ? "No type" : (t?.name ?? id)}</span>
+                          <span className="w-28 shrink-0 truncate font-semibold">{id === "" ? "No type" : (t?.name ?? id)}</span>
                           <div className="h-3 min-w-0 flex-1 overflow-hidden rounded-tile bg-bg">
                             <div className="h-full rounded-tile transition-all" style={{ width: `${(h / maxType) * 100}%`, background: color }} />
                           </div>
-                          <span className="w-16 shrink-0 text-right tabular-nums text-muted">{fmtDuration(Math.round(h * 60))}</span>
+                          <span className="w-16 shrink-0 text-right tabular-nums text-muted">{mins(h)}</span>
                         </li>
                       );
                     })}
@@ -217,8 +216,8 @@ export function AnalyticsDashboard() {
               <div className="grid gap-5 md:grid-cols-2">
                 <Card title="Busiest weekdays">
                   <div className="flex h-32 items-end gap-2">
-                    {stats.byWeekday.map((h, i) => (
-                      <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${WEEKDAYS[i]}: ${fmtDuration(Math.round(h * 60))}`}>
+                    {time.byWeekday.map((h, i) => (
+                      <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${WEEKDAYS[i]}: ${mins(h)}`}>
                         <div className="w-full rounded-t-[4px] bg-accent transition-all" style={{ height: `${(h / maxWd) * 100}%`, minHeight: h > 0 ? 3 : 0 }} />
                         <span className="text-2xs font-semibold text-muted">{WEEKDAYS[i]}</span>
                       </div>
@@ -227,8 +226,8 @@ export function AnalyticsDashboard() {
                 </Card>
                 <Card title="Time of day">
                   <div className="flex h-32 items-end gap-px">
-                    {stats.byHour.map((h, i) => (
-                      <div key={i} className="flex h-full flex-1 flex-col justify-end" title={`${fmtHour(i)}: ${fmtDuration(Math.round(h * 60))}`}>
+                    {time.byHour.map((h, i) => (
+                      <div key={i} className="flex h-full flex-1 flex-col justify-end" title={`${fmtHour(i)}: ${mins(h)}`}>
                         <div className="w-full rounded-t-tick bg-accent/80 transition-all" style={{ height: `${(h / maxHr) * 100}%`, minHeight: h > 0 ? 2 : 0 }} />
                       </div>
                     ))}
@@ -247,9 +246,9 @@ export function AnalyticsDashboard() {
                 <ul className="space-y-1.5 text-sm">
                   <li>
                     <span className="text-muted">Busiest day: </span>
-                    {stats.busiest ? (
+                    {time.busiest ? (
                       <b>
-                        {fmtDate(new Date(stats.busiest[0]), { weekday: "long", month: "short", day: "numeric" })}, {fmtDuration(Math.round(stats.busiest[1] * 60))}
+                        {fmtDate(time.busiest.day, { weekday: "long", month: "short", day: "numeric" })}, {mins(time.busiest.hours)}
                       </b>
                     ) : (
                       "–"
@@ -257,9 +256,9 @@ export function AnalyticsDashboard() {
                   </li>
                   <li>
                     <span className="text-muted">Longest event: </span>
-                    {stats.longest ? (
+                    {time.longest ? (
                       <b>
-                        {stats.longest.title}, {fmtDuration(Math.round((stats.longest.end.getTime() - stats.longest.start.getTime()) / 60_000))}
+                        {time.longest.title}, {mins(time.longest.hours)}
                       </b>
                     ) : (
                       "–"
@@ -275,10 +274,13 @@ export function AnalyticsDashboard() {
   );
 }
 
-function Kpi({ label, value, hint, danger }: { label: string; value: string; hint?: string; danger?: boolean }) {
+function Kpi({ icon, label, value, hint, danger }: { icon?: IconName; label: string; value: string; hint?: string; danger?: boolean }) {
   return (
     <div className="ss-card px-3.5 py-3">
-      <div className="text-2xs font-semibold text-muted">{label}</div>
+      <div className="flex items-center gap-1 text-2xs font-semibold text-muted">
+        {icon && <Icon name={icon} size={12} />}
+        {label}
+      </div>
       <div className="mt-0.5 text-display font-bold tabular-nums">{value}</div>
       {hint && <div className={`text-xs ${danger ? "font-semibold text-danger" : "text-muted"}`}>{hint}</div>}
     </div>
