@@ -2,16 +2,17 @@
 // shape the phone and web apps use (see lib/firestore/*), and after every change the user's
 // shared free/busy copies are rebuilt the same way the apps do it, so friends see the change.
 import "server-only";
-import type { Checkbox, Item, ItemException, Visibility } from "../types";
+import type { Checkbox, Item, ItemException, Subtask, Visibility } from "../types";
 import { LEVEL_RANK } from "../types";
 import { asVisibility, exceptionsFromDoc, itemFromDoc } from "../firestore/convert";
 import { normalizeColor } from "../firestore/eventTypes";
 import { asCheckbox, autoCompletes, bucketTasks, checkboxFields, checkboxOf, isDone, typeCheckbox, waitsForTick } from "../completion";
 import { expandItems, type Instance } from "../expand";
 import { describeRRule, occurrenceKeyFor, parseOptions } from "../recurrence";
-import { addDays, addMonths, monthsBetween, startOfDay } from "../dates";
+import { addDays, addMonths, minutesOfDay, monthsBetween, startOfDay } from "../dates";
 import { FirestoreError, UserFirestore, type Doc } from "./firestore";
 import { sharedMark, withoutStaleShared } from "../sharedMark";
+import { cleanSubtasks, clockAfter, clockMinutes, isTicked, moveTicks, newSubtaskId, ONCE, progressOf, rebaseSubtasks, sortSubtasks, subtasksToDoc, subtaskTimes, tickKey } from "../subtasks";
 
 /** A message meant for the AI (and the user): bad input, not found, not allowed. */
 export class ToolError extends Error {}
@@ -65,6 +66,8 @@ const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const LOCAL_DT = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/;
+/** A time of day on its own. */
+const CLOCK = /^\d{1,2}:\d{2}$/;
 const ZONED_DT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i;
 
 // ---------- ids ----------
@@ -128,6 +131,19 @@ export interface EventInput {
   dueDate?: string | null;
   durationMinutes?: number;
 }
+
+/** A subtask as the AI gives it. */
+export interface SubtaskInput {
+  /** Of one that is already there: it keeps its tick. */
+  id?: string;
+  title: string;
+  /** "HH:MM" on the event's day, or a full date-time. */
+  start?: string;
+  end?: string;
+  note?: string;
+}
+
+const SUBTASK_MIN = 30; // as in lib/subtasks.ts
 
 export type TaskStatus = "open" | "overdue" | "completed" | "all";
 
@@ -284,6 +300,35 @@ export class Calendar {
     return { checkbox, completed, ...(late ? { overdue: true } : {}) };
   }
 
+  /** What is on this day's checklist, and what is ticked. Nothing for an event without subtasks. */
+  private subtasksOf(i: Instance): Record<string, unknown> {
+    const list = i.item.subtasks ?? [];
+    if (!list.length) return {};
+    const { done, total } = progressOf(i);
+    return {
+      subtasksDone: `${done} of ${total}`,
+      subtasks: sortSubtasks(list).map((s) => {
+        const t = this.local(() => subtaskTimes(i, s));
+        return { id: s.id, title: s.title, ...(t ? { start: this.fmt(t.start), end: this.fmt(t.end) } : {}), ...(s.note ? { note: truncate(s.note, 300) } : {}), done: isTicked(i, s.id) };
+      }),
+    };
+  }
+
+  /** The checklist of a whole series: times of day, and no ticks, as those are for one day each. */
+  private seriesSubtasks(item: Item): Record<string, unknown> {
+    const list = item.subtasks ?? [];
+    if (!list.length || !item.start) return {};
+    const at = (min: number) =>
+      this.local(() => {
+        const d = clockAfter(item.start!, min);
+        return min >= 0 && min < 1440 ? `${p2(d.getHours())}:${p2(d.getMinutes())}` : isoLocal(d);
+      });
+    return {
+      subtasks: sortSubtasks(list).map((s) => ({ id: s.id, title: s.title, ...(s.startMin === undefined ? {} : { start: at(s.startMin), end: at(s.endMin ?? s.startMin + SUBTASK_MIN) }), ...(s.note ? { note: s.note } : {}) })),
+      subtasksNote: "Every occurrence has these unless it was given its own list. list_events says what is ticked on each day.",
+    };
+  }
+
   /** One occurrence as the AI sees it. */
   describeOccurrence(o: Occurrence, withDetails = true): Record<string, unknown> {
     const it = o.inst.item;
@@ -300,6 +345,7 @@ export class Calendar {
       ...(it.typeId ? { eventType: it.typeId } : {}),
       ...(it.location ? { location: it.location } : {}),
       ...(withDetails && it.description ? { description: truncate(it.description, 400) } : {}),
+      ...(withDetails ? this.subtasksOf(o.inst) : {}),
       ...(o.busy ? {} : { showsAs: "free" }),
       ...(o.inst.originalStart ? { recurring: true, occurrence: this.fmt(o.inst.originalStart) } : {}),
     };
@@ -352,6 +398,7 @@ export class Calendar {
       priority: PRIORITY_NAMES[item.priority ?? 0] ?? "none",
       // For a repeating item, list_events says which of its days are done.
       ...(home.kind !== "user" ? {} : item.rrule ? { checkbox: checkboxOf(item) } : this.completion({ item, start: item.start ?? now, end: item.end ?? item.start ?? now })),
+      ...(item.rrule ? this.seriesSubtasks(item) : this.subtasksOf({ item, series: item, start: item.start ?? now, end: item.end ?? item.start ?? now })),
       ...(item.dueDate ? { dueDate: this.fmt(item.dueDate, true) } : {}),
       ...(!item.start ? { durationMinutes: item.durationMin ?? 30 } : {}),
       ...(participants ? { participants, owner: item.sharedOwnerName } : {}),
@@ -366,7 +413,7 @@ export class Calendar {
     const hits: { item: Item; home: Home; when: number }[] = [];
     for (const src of sources) {
       for (const item of src.items) {
-        const hay = `${item.title}\n${item.description ?? ""}\n${item.location ?? ""}`.toLowerCase();
+        const hay = `${item.title}\n${item.description ?? ""}\n${item.location ?? ""}\n${(item.subtasks ?? []).map((s) => `${s.title}\n${s.note ?? ""}`).join("\n")}`.toLowerCase();
         if (!hay.includes(q)) continue;
         hits.push({ item, home: src.home, when: Math.abs((item.start?.getTime() ?? now.getTime()) - now.getTime()) });
       }
@@ -407,6 +454,7 @@ export class Calendar {
         ...(i.originalStart ? { recurring: true, occurrence: this.fmt(i.originalStart) } : {}),
         ...(t.typeId ? { eventType: t.typeId } : {}),
         ...(t.description ? { description: truncate(t.description, 300) } : {}),
+        ...this.subtasksOf(i),
       };
     });
   }
@@ -634,7 +682,128 @@ export class Calendar {
     return { fields: f, merged: { start, end, rrule, allDay } };
   }
 
-  async createEvent(input: EventInput & { title: string }, withFriends: string[]): Promise<Record<string, unknown>> {
+  /**
+   * Turns the AI's subtasks into what is stored: minutes after `start`, the start of the event (or of the
+   * one day they are for). One that names an `id` of `current`, or has the same title, keeps that id and so its tick.
+   */
+  private subtasksFrom(input: SubtaskInput[], current: Subtask[], start: Date | null, end: Date | null): Subtask[] {
+    const used = new Set<string>();
+    const list = input.map((s): Subtask => {
+      const title = s.title.trim();
+      if (!title) throw new ToolError("A subtask needs a title.");
+      if (s.id && !current.some((c) => c.id === s.id)) throw new ToolError(`There is no subtask with id "${s.id}" on this event. Leave \`id\` out for a new one.`);
+      const old = current.find((c) => !used.has(c.id) && (s.id ? c.id === s.id : c.title === title && !input.some((x) => x.id === c.id)));
+      const id = old?.id ?? newSubtaskId();
+      used.add(id);
+      if (!s.start) {
+        if (s.end) throw new ToolError(`Subtask "${title}" has an end but no start.`);
+        return { id, title, note: s.note };
+      }
+      if (!start) throw new ToolError("The event has no time yet, so its subtasks can't have one either.");
+      const startMin = this.minutesInto(s.start, start, end, `Subtask "${title}": start`);
+      let endMin = s.end ? this.minutesInto(s.end, start, end, `Subtask "${title}": end`) : startMin + SUBTASK_MIN;
+      // "23:30" to "00:15" runs past midnight.
+      if (endMin <= startMin && s.end && CLOCK.test(s.end.trim())) endMin += 1440;
+      if (endMin <= startMin) throw new ToolError(`Subtask "${title}" must end after it starts.`);
+      return { id, title, startMin, endMin, note: s.note };
+    });
+    return cleanSubtasks(list);
+  }
+
+  /** Minutes from the event's start to `v`: a time of day, or a date-time within a day of the event. */
+  private minutesInto(v: string, start: Date, end: Date | null, what: string): number {
+    if (CLOCK.test(v.trim())) {
+      const [h, m] = hm(v.trim(), what);
+      return this.local(() => {
+        const min = h * 60 + m - minutesOfDay(start);
+        // An event over midnight: "01:00" is on its second day.
+        return min < 0 && end && clockAfter(start, min + 1440) < end ? min + 1440 : min;
+      });
+    }
+    const at = this.parseTime(v, what);
+    if (at.getTime() < start.getTime() - 86_400_000 || at.getTime() > (end ?? start).getTime() + 86_400_000)
+      throw new ToolError(`${what} ${v} isn't on the event's day. Use a time of day like "12:00"; on a repeating event that applies to every occurrence.`);
+    return this.local(() => clockMinutes(start, at));
+  }
+
+  /** One day of a repeating item, by the `occurrence` value that the AI was given for it. */
+  private occurrenceOf(item: Item, doc: Doc, home: Home, occurrence: string): Instance {
+    const at = this.parseTime(occurrence, "occurrence");
+    const { exceptions } = this.read([doc], home, "");
+    const inst = this.local(() => expandItems([item], exceptions, addDays(at, -366), addDays(at, 366))).find((i) => i.originalStart?.getTime() === at.getTime());
+    if (!inst) throw new ToolError(`"${item.title}" has no occurrence starting ${occurrence}. Use the \`occurrence\` value list_events gives.`);
+    return inst;
+  }
+
+  /** `overrides` with one day changed, holding the same fields the apps store (updateOccurrence in lib/firestore/items.ts). */
+  private overrideDay(doc: Doc, inst: Instance, change: Record<string, unknown>): Record<string, Record<string, unknown>> {
+    const overrides = (doc.data.overrides as Record<string, Record<string, unknown>> | undefined) ?? {};
+    const key = inst.originalStart!.toISOString();
+    const it = inst.item;
+    const base = { title: it.title, start: inst.start, end: inst.end, eventType: inst.series.typeId ?? null, color: inst.series.color, description: it.description, location: it.location, showAs: inst.series.showAs, priority: it.priority };
+    return { ...overrides, [key]: { ...base, ...overrides[key], ...change } };
+  }
+
+  /** Replaces the checklist of an event; with `occurrence`, that of one day of a repeating event. */
+  async setSubtasks(id: string, input: SubtaskInput[], occurrence?: string): Promise<Record<string, unknown>> {
+    const { home, path, doc, item } = await this.load(id);
+    if (home.kind === "group") throw new ToolError("Group events can only be changed in the SyncSpace app.");
+    if (item.source?.provider === "google") throw new ToolError("This event comes from Google Calendar, so it can't have subtasks here.");
+    const meta = { ...(home.kind === "shared" ? { updatedBy: this.uid } : {}), updatedAt: new Date() };
+    if (occurrence) {
+      if (!item.rrule) throw new ToolError(`"${item.title}" doesn't repeat; leave out \`occurrence\`.`);
+      const inst = this.occurrenceOf(item, doc, home, occurrence);
+      const subtasks = this.subtasksFrom(input, inst.item.subtasks ?? [], inst.start, inst.end);
+      await this.fs.update(path, { overrides: this.overrideDay(doc, inst, { subtasks: subtasksToDoc(subtasks) }), ...meta });
+      return { updated: { id, title: inst.item.title, occurrence: this.fmt(inst.originalStart!), ...(subtasks.length ? this.subtasksOf({ ...inst, item: { ...inst.item, subtasks } }) : { subtasks: [] }) } };
+    }
+    const subtasks = this.subtasksFrom(input, item.subtasks ?? [], item.start, item.end);
+    // As in the apps, a new list for the whole series replaces the ones single days had of their own.
+    const overrides = doc.data.overrides as Record<string, Record<string, unknown>> | undefined;
+    const own = overrides && Object.values(overrides).some((o) => o?.subtasks !== undefined);
+    await this.fs.update(path, {
+      subtasks: subtasks.length ? subtasksToDoc(subtasks) : undefined,
+      ...(own ? { overrides: Object.fromEntries(Object.entries(overrides).map(([k, o]) => [k, { ...o, subtasks: undefined }])) } : {}),
+      ...meta,
+    });
+    return { updated: await this.eventDetails(id) };
+  }
+
+  /** Ticks or unticks one subtask; on a repeating event, for one day. */
+  async tickSubtask(id: string, subtaskId: string, done: boolean, occurrence?: string): Promise<Record<string, unknown>> {
+    const { home, path, doc, item } = await this.load(id);
+    if (home.kind === "group") throw new ToolError("Subtasks of group events can only be ticked in the SyncSpace app.");
+    if (item.rrule && !occurrence) throw new ToolError(`"${item.title}" repeats: pass the \`occurrence\` value that list_events gives for the day to tick.`);
+    const inst: Instance = item.rrule ? this.occurrenceOf(item, doc, home, occurrence!) : { item, series: item, start: item.start ?? new Date(), end: item.end ?? item.start ?? new Date() };
+    const subtask = inst.item.subtasks?.find((s) => s.id === subtaskId);
+    if (!subtask) throw new ToolError(`"${item.title}" has no subtask with id "${subtaskId}"${item.rrule ? " on that day" : ""}. list_events and get_event give the ids.`);
+    const key = tickKey(inst);
+    await this.fs.updateArray(path, ["subtaskTicks", key], subtaskId, done, { ...(home.kind === "shared" ? { updatedBy: this.uid } : {}), updatedAt: new Date() });
+    const now = (item.subtaskTicks?.[key] ?? []).filter((x) => x !== subtaskId);
+    const series = { ...item, subtaskTicks: { ...item.subtaskTicks, [key]: done ? [...now, subtaskId] : now } };
+    const { done: n, total } = progressOf({ ...inst, series });
+    return { [done ? "ticked" : "unticked"]: { event: item.title, subtask: subtask.title, ...(inst.originalStart ? { occurrence: this.fmt(inst.originalStart) } : {}) }, subtasksDone: `${n} of ${total}`, ...(done && n === total && home.kind === "user" && checkboxOf(item) !== "none" && !isDone(inst, new Date()) ? { note: "That was the last one. Ask the user whether the event itself is done too (complete_task)." } : {}) };
+  }
+
+  /** Keeps subtasks and ticks right when the event under them changes, as the apps do. */
+  private subtaskUpkeep(item: Item, next: Pick<Item, "start" | "rrule" | "allDay">): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    if (!item.start || !next.start) return out;
+    const [from, to] = [item.start, next.start];
+    return this.local(() => {
+      // Going to or from all day moves the start to or from midnight; the subtasks keep their time of day.
+      if (item.subtasks?.length && next.allDay !== item.allDay) out.subtasks = subtasksToDoc(rebaseSubtasks(item.subtasks, minutesOfDay(to) - minutesOfDay(from)));
+      const ticks = item.subtaskTicks;
+      if (!ticks || !Object.keys(ticks).length) return out;
+      if (item.rrule && next.rrule) {
+        if (to.getTime() !== from.getTime()) out.subtaskTicks = moveTicks(ticks, from, to);
+      } else if (next.rrule) out.subtaskTicks = { [to.toISOString()]: ticks[ONCE] ?? [] };
+      else if (item.rrule) out.subtaskTicks = { [ONCE]: ticks[from.toISOString()] ?? [] };
+      return out;
+    });
+  }
+
+  async createEvent(input: EventInput & { title: string; subtasks?: SubtaskInput[] }, withFriends: string[]): Promise<Record<string, unknown>> {
     const home: Home = withFriends.length ? { kind: "shared" } : { kind: "user" };
     if (!input.start && (withFriends.length || (input.recurrence && input.recurrence.toLowerCase() !== "none"))) throw new ToolError("A shared or repeating item needs a start time.");
     const { fields, merged } = await this.fieldsFrom(input, null, home);
@@ -648,6 +817,7 @@ export class Calendar {
       priority: 0,
       ...fields,
       ...(home.kind === "user" && !("eventType" in fields) ? { eventType: null } : {}),
+      ...(input.subtasks?.length ? { subtasks: subtasksToDoc(this.subtasksFrom(input.subtasks, [], merged.start, merged.end)) } : {}),
       createdBy: this.uid,
       createdAt: now,
       updatedAt: now,
@@ -673,18 +843,10 @@ export class Calendar {
     const now = new Date();
     if (item.rrule) {
       if (!occurrence) throw new ToolError(`"${item.title}" repeats: pass the \`occurrence\` value that list_events or list_tasks gives for the one to mark.`);
-      const at = this.parseTime(occurrence, "occurrence");
-      const { exceptions } = this.read([doc], home, "");
-      const inst = this.local(() => expandItems([item], exceptions, addDays(at, -366), addDays(at, 366))).find((i) => i.originalStart?.getTime() === at.getTime());
-      if (!inst) throw new ToolError(`"${item.title}" has no occurrence starting ${occurrence}. Use the \`occurrence\` value list_events gives.`);
-      // The same fields the apps store for a changed occurrence (updateOccurrence in lib/firestore/items.ts).
-      const overrides = (doc.data.overrides as Record<string, Record<string, unknown>> | undefined) ?? {};
-      const key = at.toISOString();
-      const it = inst.item;
-      const base = { title: it.title, start: inst.start, end: inst.end, eventType: item.typeId ?? null, color: item.color, description: it.description, location: it.location, showAs: item.showAs, priority: it.priority };
+      const inst = this.occurrenceOf(item, doc, home, occurrence);
       // Ticked through MCP = done by the assistant; unticking clears who did it.
-      await this.fs.update(path, { overrides: { ...overrides, [key]: { ...base, ...overrides[key], completed, completedBy: completed ? "assistant" : undefined } }, updatedAt: now });
-      return { [completed ? "completed" : "reopened"]: { id, title: it.title, occurrence: this.fmt(at, item.allDay) } };
+      await this.fs.update(path, { overrides: this.overrideDay(doc, inst, { completed, completedBy: completed ? "assistant" : undefined }), updatedAt: now });
+      return { [completed ? "completed" : "reopened"]: { id, title: inst.item.title, occurrence: this.fmt(inst.originalStart!, item.allDay) } };
     }
     // Reopening something that ticked itself off means it now waits for a tick.
     const reopen = !completed && !item.completed && autoCompletes(item) && !!item.end && item.end <= now;
@@ -697,7 +859,7 @@ export class Calendar {
     if (home.kind === "group") throw new ToolError("Group events can only be changed in the SyncSpace app.");
     const { fields, merged } = await this.fieldsFrom(input, item, home);
     if (!Object.keys(fields).length) throw new ToolError("Nothing to change: pass at least one field.");
-    await this.fs.update(path, { ...fields, ...(home.kind === "shared" ? { updatedBy: this.uid } : {}), updatedAt: new Date() });
+    await this.fs.update(path, { ...fields, ...this.subtaskUpkeep(item, merged), ...(home.kind === "shared" ? { updatedBy: this.uid } : {}), updatedAt: new Date() });
     const warning = await this.afterChange([item, merged]);
     return { updated: await this.eventDetails(id), ...(warning ? { warning } : {}) };
   }

@@ -2,9 +2,12 @@
 // phone app uses (eventType + color, recurrence, overrides map, reminderMin).
 import {
   addDoc,
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -20,13 +23,14 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import type { Item, ItemException } from "../types";
+import type { Item, ItemException, Occurrence } from "../types";
 import { exceptionsFromDoc, itemFromDoc, itemToDoc } from "./convert";
 import { typeColor } from "./typeColors";
 import { agentCol, newAgentDoc, type NewAgentItem } from "./agent";
 import { addDays, monthsBetween, addMonths } from "../dates";
 import { occurrenceKeyFor, parseOptions, remainderFrom, truncateBefore } from "../recurrence";
 import { itemDurationMs } from "../expand";
+import { moveTicks, subtasksToDoc, tickKey } from "../subtasks";
 import { scheduleSharedRebuild } from "./shared";
 import { getPublicUser } from "./users";
 
@@ -229,6 +233,37 @@ export async function updateItem(scope: Scope, prev: Item, patch: Partial<Item>)
   touchBusy(scope, prev, merged);
 }
 
+/**
+ * Changes every event of a series. New subtasks replace the lists single days had of their own, and
+ * ticks move along with the start.
+ */
+export async function updateSeries(scope: Scope, series: Item, patch: Partial<Item>): Promise<void> {
+  const full = { ...patch };
+  if (series.start && patch.start && series.subtaskTicks && patch.start.getTime() !== series.start.getTime()) full.subtaskTicks = moveTicks(series.subtaskTicks, series.start, patch.start);
+  if ("subtasks" in patch) {
+    const ref = doc(itemsCol(scope), series.id);
+    const overrides = ((await getDoc(ref)).data()?.overrides ?? {}) as Record<string, DocumentData>;
+    const own = Object.keys(overrides).filter((iso) => overrides[iso]?.subtasks !== undefined);
+    if (own.length) {
+      const [first, ...rest] = own.map((iso) => new FieldPath("overrides", iso, "subtasks"));
+      await updateDoc(ref, first, deleteField(), ...rest.flatMap((p) => [p, deleteField()]));
+    }
+  }
+  await updateItem(scope, series, full);
+}
+
+/** Ticks a subtask, for this occurrence only. One id at a time, so two people ticking don't undo each other. */
+export async function tickSubtask(scope: Scope, occ: Pick<Occurrence, "series" | "originalStart">, id: string, done: boolean): Promise<void> {
+  await updateDoc(
+    doc(itemsCol(scope), occ.series.id),
+    new FieldPath("subtaskTicks", tickKey(occ)),
+    done ? arrayUnion(id) : arrayRemove(id),
+    "updatedAt",
+    serverTimestamp(),
+    ...Object.entries(editedBy(scope)).flat(),
+  );
+}
+
 export async function deleteItem(scope: Scope, item: Item): Promise<void> {
   await deleteDoc(doc(itemsCol(scope), item.id));
   touchBusy(scope, item);
@@ -283,6 +318,8 @@ export async function updateOccurrence(
   const priority = patch.priority ?? current?.priority ?? series.priority;
   if (typeof priority === "number") data.priority = priority;
   if (typeof completed === "boolean") data.completed = completed;
+  const subtasks = patch.subtasks ?? current?.subtasks;
+  if (subtasks) data.subtasks = subtasksToDoc(subtasks);
   await updateDoc(doc(itemsCol(scope), series.id), new FieldPath("overrides", originalStart.toISOString()), data, "updatedAt", serverTimestamp(), ...Object.entries(editedBy(scope)).flat());
   touchBusy(scope, { start: originalStart, end: addDays(originalStart, 1) }, { start, end });
 }
@@ -301,7 +338,7 @@ export async function splitSeries(scope: Scope, series: Item, originalStart: Dat
   if (!series.rrule || !series.start) return null;
   const isFirst = originalStart.getTime() <= series.start.getTime();
   if (isFirst) {
-    await updateItem(scope, series, patch);
+    await updateSeries(scope, series, patch);
     return series.id;
   }
   await updateItem(scope, series, { rrule: truncateBefore(series.rrule, originalStart) });
@@ -319,6 +356,7 @@ export async function splitSeries(scope: Scope, series: Item, originalStart: Dat
     // Unchanged rule: carry on with what is left of a fixed number of occurrences.
     rrule: patch.rrule === undefined ? remainderFrom(series.rrule, series.start, originalStart) : patch.rrule,
     exdates: series.exdates.filter((d) => d >= originalStart),
+    subtaskTicks: moveTicks(series.subtaskTicks, originalStart, start, originalStart),
     // `updatedBy` on a new doc marks the rest of a split series, so nobody is told about a "new" event.
   }, editedBy(scope));
 }

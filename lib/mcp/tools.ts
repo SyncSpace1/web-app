@@ -27,10 +27,24 @@ const TIME_HELP = "ISO 8601. With an offset (2026-12-18T13:00:00+11:00) it's exa
 const time = (what: string) => z.string().describe(`${what}. ${TIME_HELP}`);
 const eventId = z.string().describe('Event id from list_events / search_events, e.g. "u:abc123"');
 const priority = z.number().int().min(0).max(3).optional().describe("0 none, 1 low, 2 medium, 3 high");
+const subtasks = (what: string) =>
+  z
+    .array(
+      z.object({
+        id: z.string().optional().describe("Only for a subtask that is already there (from list_events / get_event), so it keeps its tick. Leave out for a new one."),
+        title: z.string().min(1).max(200),
+        start: z.string().optional().describe('Optional time of day in the user\'s zone, "HH:MM" like "12:00". Subtasks without a time are fine.'),
+        end: z.string().optional().describe('"HH:MM". Defaults to 30 minutes after `start`.'),
+        note: z.string().max(2000).optional(),
+      }),
+    )
+    .max(50)
+    .describe(what);
 const visibilityHelp = "Sharing levels: none < busy (free/busy only) < titles < full (titles, descriptions, locations).";
 
 const BASE_INSTRUCTIONS =
   "SyncSpace is the user's calendar: events, to-dos, friends and groups. Events and to-dos are one kind of item: its `checkbox` is 'self' (open until ticked), 'auto' (ticks itself off when it ends) or 'none' (a plain block that is never done). Call get_context first to learn the user's time zone, today's date and event types. " +
+  "An event can hold `subtasks`: a light checklist inside it, each with a title and optionally a time and a note (a work day with a lunch from 12 to 1 and a meeting later on). Use them for the parts of one event instead of creating overlapping events. " +
   "Always confirm with the user before deleting events or creating events shared with friends. Times you show the user should be in their time zone.";
 
 /** Read by the AI when the user has switched the assistant calendar on. */
@@ -104,7 +118,7 @@ export function createServer(cal: Calendar, agent?: AgentCalendar): McpServer {
     "search_events",
     {
       title: "Search events",
-      description: "Find the user's events and to-dos whose title, description or location contains `query` (case-insensitive), closest to today first. Use it to find an event's id.",
+      description: "Find the user's events and to-dos whose title, description, location or subtasks contain `query` (case-insensitive), closest to today first. Use it to find an event's id.",
       inputSchema: {
         query: z.string().min(1),
         limit: z.number().int().min(1).max(50).optional().describe("Default 20"),
@@ -122,7 +136,7 @@ export function createServer(cal: Calendar, agent?: AgentCalendar): McpServer {
     "get_event",
     {
       title: "Get event",
-      description: "Full details of one event or to-do: description, repeat rule and next occurrences, reminder, participants of a shared event.",
+      description: "Full details of one event or to-do: description, subtasks, repeat rule and next occurrences, reminder, participants of a shared event.",
       inputSchema: { id: eventId },
       annotations: { readOnlyHint: true },
     },
@@ -159,6 +173,7 @@ export function createServer(cal: Calendar, agent?: AgentCalendar): McpServer {
         start: time("Start. Leave out for a to-do with no time").optional(),
         end: time("End. Defaults to 1 hour after start (or the same day for all-day events)").optional(),
         ...eventFields,
+        subtasks: subtasks("The parts of this event, as a checklist inside it. On a repeating event every occurrence gets them.").optional(),
         withFriends: z.array(z.string()).max(1).optional().describe("The uid of the one friend to share this event with"),
       },
     },
@@ -171,7 +186,7 @@ export function createServer(cal: Calendar, agent?: AgentCalendar): McpServer {
       title: "Update event",
       description:
         "Change an event or to-do. Only the fields you pass change. Moving `start` without `end` keeps its length. " +
-        "On a repeating event this changes the WHOLE series; to remove a single occurrence use delete_event with `occurrence`. Group events can't be changed here.",
+        "On a repeating event this changes the WHOLE series; to remove a single occurrence use delete_event with `occurrence`. Its subtasks move along with it; change them with set_subtasks. Group events can't be changed here.",
       inputSchema: {
         id: eventId,
         title: z.string().min(1).optional(),
@@ -181,6 +196,37 @@ export function createServer(cal: Calendar, agent?: AgentCalendar): McpServer {
       },
     },
     ({ id, ...input }) => run(() => cal.updateEvent(id, input)),
+  );
+
+  server.registerTool(
+    "set_subtasks",
+    {
+      title: "Set subtasks",
+      description:
+        "Replace the checklist inside an event. Send the WHOLE list: read the event first, keep the subtasks that stay (with their `id`, so they stay ticked) and leave out the ones to remove; [] removes all. " +
+        "On a repeating event pass `occurrence` to change that day only; without it every occurrence gets the list, also days that had their own. If it isn't clear which the user means, ask. Group events can't be changed here.",
+      inputSchema: {
+        id: eventId,
+        subtasks: subtasks("The complete new list"),
+        occurrence: z.string().optional().describe("The `occurrence` value from list_events, to change one day of a repeating event"),
+      },
+    },
+    ({ id, subtasks, occurrence }) => run(() => cal.setSubtasks(id, subtasks, occurrence)),
+  );
+
+  server.registerTool(
+    "tick_subtask",
+    {
+      title: "Tick a subtask",
+      description: "Tick one subtask of an event as done (or not done again with done: false). On a repeating event a tick counts for one day, so pass `occurrence`. In a shared event it counts for everyone in it.",
+      inputSchema: {
+        id: eventId,
+        subtaskId: z.string().describe("The subtask's `id` from list_events or get_event"),
+        done: z.boolean().optional().describe("Default true"),
+        occurrence: z.string().optional().describe("The `occurrence` value from list_events, for a repeating event"),
+      },
+    },
+    ({ id, subtaskId, done, occurrence }) => run(() => cal.tickSubtask(id, subtaskId, done ?? true, occurrence)),
   );
 
   server.registerTool(

@@ -31,7 +31,7 @@ export function ShortcutsDialog() {
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
           {SHORTCUTS.map(([k, d]) => (
-            <div key={k} className="contents">
+            <div key={d} className="contents">
               <dt>
                 <kbd className="rounded-sm border border-line bg-bg px-1.5 py-0.5 font-mono text-xs">{k}</kbd>
               </dt>

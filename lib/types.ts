@@ -26,6 +26,8 @@ export interface NotificationPrefs {
   groupInvites: boolean;
   sharedEvents: boolean;
   groupEvents: boolean;
+  /** When a subtask with a time starts. */
+  subtasks: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
@@ -34,6 +36,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   groupInvites: true,
   sharedEvents: true,
   groupEvents: true,
+  subtasks: false,
 };
 
 /** users/{uid} */
@@ -122,6 +125,16 @@ export type Checkbox = "none" | "self" | "auto";
 /** "task" waits for a tick, "event" doesn't. */
 export type ItemKind = "event" | "task";
 
+/** One line of the checklist inside an event (see lib/subtasks.ts). */
+export interface Subtask {
+  id: string;
+  title: string;
+  /** Minutes after the event's start. Both or neither. */
+  startMin?: number;
+  endMin?: number;
+  note?: string;
+}
+
 /** users/{uid}/events/{id} and groups/{gid}/events/{id} */
 export interface Item {
   id: string;
@@ -160,6 +173,11 @@ export interface Item {
   showAs?: ShowAs;
   groupId?: string | null;
   createdBy?: string;
+  subtasks?: Subtask[];
+  /** Ticked subtask ids by day (see tickKey in lib/subtasks.ts). */
+  subtaskTicks?: Record<string, string[]>;
+  /** One day of a repeating item with a list of its own. Not stored. */
+  ownSubtasks?: boolean;
   /** Friends (uids) this event is shared with. Stored as `sharedWith` on the owner's event. */
   sharedWith?: string[];
   /** Shared events (sharedEvents/{id}): everyone who can see and edit it, owner first. */
@@ -183,6 +201,8 @@ export interface ItemException {
   completed?: boolean;
   completedBy?: CompletedBy;
   priority?: number;
+  /** This day's own list; [] = none on this day. */
+  subtasks?: Subtask[];
 }
 
 /** users/{uid}/friends/{friendUid} */

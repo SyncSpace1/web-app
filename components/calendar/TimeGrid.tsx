@@ -5,13 +5,15 @@
 // snaps to day boundaries. The first visible day is reported back as the calendar anchor.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, atMinutes, DAY, dayKey, fmtDate, fmtHour, fmtTime, minutesOfDay, parseDayKey, sameDay, snapMinutes, startOfDay } from "@/lib/dates";
-import type { Occurrence } from "@/lib/types";
+import type { Occurrence, Subtask } from "@/lib/types";
 import { useCalendar } from "@/components/providers/CalendarProvider";
 import { useDrag } from "@/components/providers/DragProvider";
 import { dropRange } from "./dropMath";
 import { canTick, isDone } from "@/lib/completion";
 import { layoutDay } from "./layout";
 import { usePeek } from "./Peek";
+import { SubtaskLayer, SubtaskSketch, type Sketch } from "./SubtaskLayer";
+import { canTickSubtasks, clockMinutes, dragTimes, newSubtaskId, placeSubtasks, progressOf } from "@/lib/subtasks";
 import { heatSegmentsFor, type MemberBusy } from "./useHeatmap";
 import { Icon } from "@/components/ui/Icon";
 import { PriorityBadge } from "@/components/ui/Priority";
@@ -418,7 +420,7 @@ export function TimeGrid({ count, anchor, onAnchorChange, occurrences, heat, onO
                     {highlight && <RangeBlock day={d} start={highlight.start} end={highlight.end} label={!!selRange || !!draft} />}
 
                     {placed.map((p) => (
-                      <EventBlock key={p.occ.key} p={p} onOpen={onOpen} dragging={draggingKey === p.occ.key} selected={selectedKey === p.occ.key} dimmed={!!selectedKey && selectedKey !== p.occ.key} />
+                      <EventBlock key={p.occ.key} p={p} day={d} onOpen={onOpen} dragging={draggingKey === p.occ.key} selected={selectedKey === p.occ.key} dimmed={!!selectedKey && selectedKey !== p.occ.key} />
                     ))}
 
                     {preview && !preview.allDay && <PreviewBlock day={d} start={preview.start} end={preview.end} />}
@@ -533,10 +535,126 @@ function textColorFor(hex: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
 }
 
-function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<typeof layoutDay>[number]; onOpen: (o: Occurrence) => void; dragging: boolean; selected: boolean; dimmed: boolean }) {
+/** Whether Shift is held, while `on`. */
+function useShiftKey(on: boolean): boolean {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const read = (e: KeyboardEvent | PointerEvent) => setHeld(e.shiftKey);
+    const off = () => setHeld(false);
+    window.addEventListener("keydown", read);
+    window.addEventListener("keyup", read);
+    window.addEventListener("pointermove", read); // it was already down when the pointer came in
+    window.addEventListener("blur", off);
+    return () => {
+      window.removeEventListener("keydown", read);
+      window.removeEventListener("keyup", read);
+      window.removeEventListener("pointermove", read);
+      window.removeEventListener("blur", off);
+      off();
+    };
+  }, [on]);
+  return on && held;
+}
+
+/**
+ * Shift and drag inside an event: on empty space it draws a new subtask, which then asks for its name; on a
+ * subtask it moves that one. Both stay inside the event, on this day of it.
+ */
+function useSketch(o: Occurrence, day: Date, fromMin: number, onOpen: (o: Occurrence) => void) {
+  const [sketch, setSketch] = useState<Sketch | null>(null);
+  const { saveSubtasks } = useItemActions();
+  const { panel, refreshOpen, closePanel } = useCalendar();
+  const subtasks = o.item.subtasks ?? [];
+
+  const commit = async (list: Subtask[]) => {
+    const scope = await saveSubtasks(o, list, () => setSketch(null));
+    if (!scope || panel.mode !== "details" || panel.occ.key !== o.key) return;
+    // The event open beside it: from here on it belongs to a new series, or it just has the new list.
+    if (scope === "following") closePanel();
+    else refreshOpen({ ...o, item: { ...o.item, subtasks: list, ownSubtasks: scope === "this" }, series: scope === "this" ? o.series : { ...o.series, subtasks: list } });
+  };
+
+  /** False when there is no room for one, so it is an ordinary press. */
+  const begin = (e: React.PointerEvent<HTMLElement>): boolean => {
+    const hi = Math.min(clockMinutes(o.start, o.end), clockMinutes(o.start, addDays(day, 1)));
+    if (e.button !== 0 || hi - fromMin < 5) return false;
+    const tile = e.currentTarget;
+    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-subtask-id]")?.dataset.subtaskId;
+    const moving = subtasks.find((s) => s.id === id);
+    const times = dragTimes(minutesOfDay(o.start), fromMin, hi);
+    const minuteAt = (y: number) => fromMin + ((y - tile.getBoundingClientRect().top) / HOUR_PX) * 60;
+    const downY = e.clientY;
+    const down = minuteAt(downY);
+    // One without a time gets half an hour where it is dropped.
+    const length = moving?.startMin === undefined ? Math.min(30, hi - fromMin) : moving.endMin! - moving.startMin;
+    const grab = moving?.startMin === undefined ? 0 : down - moving.startMin;
+    let now: Sketch | null = null;
+
+    const move = (ev: PointerEvent) => {
+      if (!now && Math.abs(ev.clientY - downY) < 5) return;
+      const at = minuteAt(ev.clientY);
+      now = moving ? { id, title: moving.title, ...times.move(at - grab, length) } : { title: "", ...times.draw(down, at) };
+      setSketch(now);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key, true);
+    };
+    const cancel = () => {
+      stop();
+      setSketch(null);
+    };
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      ev.stopPropagation(); // it only ends the drag
+      cancel();
+    };
+    const up = () => {
+      stop();
+      if (!now) return onOpen(o);
+      if (!moving) return setSketch({ ...now, naming: true });
+      const { startMin, endMin } = now;
+      if (startMin === moving.startMin) return setSketch(null);
+      void commit(subtasks.map((s) => (s.id === id ? { ...s, startMin, endMin } : s)));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key, true);
+    window.getSelection()?.removeAllRanges();
+    return true;
+  };
+
+  const name = (title: string) => {
+    if (!sketch) return;
+    const { startMin, endMin } = sketch;
+    setSketch({ title, startMin, endMin });
+    void commit([...subtasks, { id: newSubtaskId(), title, startMin, endMin }]);
+  };
+
+  return { sketch, setSketch, begin, name };
+}
+
+function EventBlock({ p, day, onOpen, dragging, selected, dimmed }: { p: ReturnType<typeof layoutDay>[number]; day: Date; onOpen: (o: Occurrence) => void; dragging: boolean; selected: boolean; dimmed: boolean }) {
   const { arm, drag } = useDrag();
   const o = p.occ;
-  const peek = usePeek(o, p.behind && !drag);
+  const height = Math.max(minToPx(p.height) - 2, 16);
+  const subtasks = o.item.subtasks ?? [];
+  const { done: ticked, total } = progressOf(o);
+  // Hovered (or focused with the keyboard): the block goes hollow and shows its subtasks at their times.
+  const [over, setOver] = useState(false);
+  const fromMin = Math.max(0, clockMinutes(o.start, day));
+  // With Shift held it shows them on any event of mine, ready to draw one or to move one.
+  const canSketch = canTickSubtasks(o);
+  const shift = useShiftKey(over && canSketch);
+  const { sketch, setSketch, begin, name } = useSketch(o, day, fromMin, onOpen);
+  const inside = total || shift || sketch ? placeSubtasks(subtasks, fromMin, height, HOUR_PX / 60) : null;
+  const hollow = !drag && !!inside && (!!sketch || (over && (shift || inside.timed.length + inside.untimed.length > 0)));
+  // What can't be read in the block itself is in the card beside it.
+  const peek = usePeek(o, (p.behind || !!inside?.cramped) && !drag && !shift && !sketch);
   const short = p.height < 40;
   const friend = o.owner === "friend";
   // Overlapping events cascade: each later lane is indented a little and drawn on top. Hovering
@@ -554,30 +672,53 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
         if (e.key === "Enter") onOpen(o);
       }}
       onClick={() => o.readOnly && onOpen(o)}
-      onPointerEnter={peek.onPointerEnter}
-      onPointerLeave={peek.onPointerLeave}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setOver(true);
+        peek.onPointerEnter(e);
+      }}
+      onPointerLeave={() => {
+        setOver(false);
+        peek.onPointerLeave();
+      }}
+      onFocus={(e) => e.target.matches(":focus-visible") && setOver(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(false)}
+      data-hollow={hollow || undefined}
       onPointerDown={(e) => {
         e.stopPropagation();
         peek.hide();
         if (o.readOnly) return;
+        if (e.shiftKey && canSketch && begin(e)) return;
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
         const grabOffsetMin = ((e.clientY - rect.top) / HOUR_PX) * 60;
         arm({ type: "move", occ: o, grabOffsetMin: Math.max(0, grabOffsetMin) }, e, () => onOpen(o));
       }}
       aria-current={selected || undefined}
       className={`ss-event group absolute overflow-hidden rounded-tile text-left ${stacked ? "ss-event-stacked" : ""} ${selected ? "ss-event-selected" : ""} ${dimmed ? "ss-event-dim" : ""} ${
-        o.readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
+        o.readOnly ? "cursor-pointer" : shift || sketch ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"
       } ${dragging ? "opacity-30" : ""}`}
       style={{
         top: minToPx(p.top) + 1,
-        height: Math.max(minToPx(p.height) - 2, 16),
+        height,
         left: `calc(${p.col} * min(${step}%, 44px) + 2px)`,
         // Later starts above earlier ones; kept under the now line (z-20).
         ["--z" as string]: 10 + Math.min(p.layer, 9),
         ...tileStyle(o),
+        ...(hollow ? { background: "var(--bg)", color: "var(--text)", border: `1.5px solid ${o.color}` } : {}),
       }}
     >
-      <div className={`flex h-full ${short ? "items-center gap-1.5 px-2" : "flex-col px-2 py-1.5"}`}>
+      {hollow && <SubtaskLayer occ={o} placed={inside} grab={shift} movingId={sketch?.id} />}
+      {hollow && sketch && (
+        <SubtaskSketch
+          occ={o}
+          sketch={sketch}
+          top={minToPx(sketch.startMin - fromMin)}
+          height={minToPx(sketch.endMin - sketch.startMin)}
+          room={height}
+          onName={name}
+          onCancel={() => setSketch(null)}
+        />
+      )}
+      {!hollow && <div className={`@container flex h-full ${short ? "items-center gap-1.5 px-2" : "flex-col px-2 py-1.5"}`}>
         <div className="flex min-w-0 items-center gap-1.5">
           {canTick(o) && <TaskDot occ={o} />}
           {o.readOnly && !friend && <Icon name="lock" size={10} className="shrink-0 opacity-70" />}
@@ -585,6 +726,11 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
           <span className={`min-w-0 flex-1 truncate text-xs font-bold leading-tight ${o.item.completed ? "line-through" : ""}`}>{o.item.title}</span>
           {o.owner === "group" && <Icon name="groups" size={12} className="shrink-0 opacity-75" />}
           {o.owner === "agent" && <Icon name="bot" size={12} className="shrink-0 opacity-80" />}
+          {total > 0 && (
+            <span className={`shrink-0 text-2xs font-semibold tabular-nums opacity-80 ${short ? "hidden @min-[170px]:inline" : ""}`} title={`${ticked} of ${total} subtasks done`}>
+              {ticked}/{total}
+            </span>
+          )}
           <PriorityBadge priority={o.item.priority} size={10} />
           <OthersFaces occ={o} size={15} />
         </div>
@@ -594,11 +740,12 @@ function EventBlock({ p, onOpen, dragging, selected, dimmed }: { p: ReturnType<t
           </span>
         {/* The place gets its own line once there is room for one. */}
         {p.height >= 60 && o.item.location && <span className="truncate text-2xs opacity-80">{o.item.location}</span>}
-      </div>
+      </div>}
       {!o.readOnly && (
         <div
           className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100"
           onPointerDown={(e) => {
+            if (e.shiftKey && canSketch) return; // the tile draws a subtask here
             e.stopPropagation();
             arm({ type: "resize", occ: o }, e, () => onOpen(o));
           }}
@@ -653,15 +800,21 @@ export function TaskDot({ occ }: { occ: Occurrence }) {
 }
 
 function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence; day: Date; onOpen: (o: Occurrence) => void; dragging: boolean; selected?: boolean }) {
-  const { arm } = useDrag();
+  const { arm, drag } = useDrag();
   const continues = !sameDay(occ.start, day);
+  // No hours to place subtasks at here, so they are listed in the card beside it.
+  const { done: ticked, total } = progressOf(occ);
+  const peek = usePeek(occ, total > 0 && !drag);
   return (
     <div
       role="button"
       tabIndex={0}
       onKeyDown={(e) => e.key === "Enter" && onOpen(occ)}
+      onPointerEnter={peek.onPointerEnter}
+      onPointerLeave={peek.onPointerLeave}
       onPointerDown={(e) => {
         e.stopPropagation();
+        peek.hide();
         if (occ.readOnly) return;
         const grabDayOffset = Math.round((startOfDay(day).getTime() - startOfDay(occ.start).getTime()) / 86_400_000);
         arm({ type: "month-move", occ, grabDayOffset }, e, () => onOpen(occ));
@@ -674,8 +827,10 @@ function AllDayChip({ occ, day, onOpen, dragging, selected }: { occ: Occurrence;
       {continues && "← "}
       {occ.owner === "agent" && <Icon name="bot" size={11} className="shrink-0 opacity-80" />}
       <span className="truncate">{occ.item.title}</span>
+      {total > 0 && <span className="shrink-0 tabular-nums opacity-80">{ticked}/{total}</span>}
       <PriorityBadge priority={occ.item.priority} size={9} />
       <OthersFaces occ={occ} size={13} />
+      {peek.card}
     </div>
   );
 }

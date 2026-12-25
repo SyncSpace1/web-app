@@ -10,7 +10,9 @@ import { useOccurrences } from "@/components/calendar/useOccurrences";
 import { scheduleSharedRebuild, watchSharedForRebuild } from "@/lib/firestore/shared";
 import { syncAccess } from "@/lib/firestore/sharing";
 import { addMonths, fmtTime, monthKey } from "@/lib/dates";
+import type { Occurrence } from "@/lib/types";
 import { useOpenLink } from "./OpenLink";
+import { isTicked, subtaskTimes } from "@/lib/subtasks";
 import { onForegroundMessage, showLocalNotification, touchDevice } from "@/lib/notifications";
 
 const HORIZON_MS = 36 * 3600_000;
@@ -33,28 +35,35 @@ export function Background() {
   const fired = useRef(new Set<string>());
 
   useEffect(() => {
-    if (!profile.notificationPrefs.reminders) return;
+    const { reminders, subtasks } = profile.notificationPrefs;
+    if (!reminders && !subtasks) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const now = Date.now();
+    const remind = (id: string, at: number, title: string, body: string, o: Occurrence) => {
+      if (at < now - 60_000 || at > now + HORIZON_MS || fired.current.has(id)) return;
+      timers.push(
+        setTimeout(() => {
+          fired.current.add(id);
+          toast(title, { body, action: { label: "Open", run: () => setPanel({ mode: "details", occ: o }) }, ms: 12000 });
+          showLocalNotification(title, body);
+        }, Math.max(0, at - now)),
+      );
+    };
     for (const o of occurrences) {
-      if (o.owner === "friend" || o.item.allDay || o.item.completed) continue;
+      if (o.owner === "friend" || o.item.completed) continue;
+      for (const s of (subtasks && o.item.subtasks) || []) {
+        const at = subtaskTimes(o, s)?.start;
+        if (at && !isTicked(o, s.id)) remind(`${o.key}/${s.id}@${at.getTime()}`, at.getTime(), s.title, `Starting now · ${fmtTime(at)} · ${o.item.title}`, o);
+      }
+      if (!reminders || o.item.allDay) continue;
       const mins = o.item.reminders ?? [profile.defaultReminderMin];
       for (const m of mins) {
         const at = o.start.getTime() - m * 60_000;
-        const id = `${o.key}@${at}`;
-        if (at < now - 60_000 || at > now + HORIZON_MS || fired.current.has(id)) continue;
-        timers.push(
-          setTimeout(() => {
-            fired.current.add(id);
-            const body = m === 0 ? `Starting now · ${fmtTime(o.start)}` : `In ${m} min · ${fmtTime(o.start)}`;
-            toast(o.item.title, { body, action: { label: "Open", run: () => setPanel({ mode: "details", occ: o }) }, ms: 12000 });
-            showLocalNotification(o.item.title, body);
-          }, Math.max(0, at - now)),
-        );
+        remind(`${o.key}@${at}`, at, o.item.title, m === 0 ? `Starting now · ${fmtTime(o.start)}` : `In ${m} min · ${fmtTime(o.start)}`, o);
       }
     }
     return () => timers.forEach(clearTimeout);
-  }, [occurrences, profile.notificationPrefs.reminders, profile.defaultReminderMin, toast, setPanel]);
+  }, [occurrences, profile.notificationPrefs, profile.defaultReminderMin, toast, setPanel]);
 
   // New friend requests / group invites while the tab is open.
   const seenReq = useRef<Set<string> | null>(null);

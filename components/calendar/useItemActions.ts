@@ -6,8 +6,10 @@ import {
   deleteOccurrence,
   endSeriesBefore,
   splitSeries,
+  tickSubtask,
   updateItem,
   updateOccurrence,
+  updateSeries,
   type EditScope,
   type Scope,
   scopeKey,
@@ -16,10 +18,11 @@ import { createAgentItem, deleteAgentItem, setAgentDone, updateAgentItem } from 
 import { useMe } from "@/components/providers/AuthProvider";
 import { useDialog } from "@/components/providers/DialogProvider";
 import { errorMessage, useToast } from "@/components/providers/ToastProvider";
-import { addDays, fmtDate, startOfDay } from "@/lib/dates";
+import { addDays, fmtDate, minutesOfDay, startOfDay } from "@/lib/dates";
 import { autoCompletes, checkboxOf, isDone, lengthMin } from "@/lib/completion";
 import { sameRule } from "@/lib/recurrence";
-import type { Item, Occurrence } from "@/lib/types";
+import { cleanSubtasks, ONCE, rebaseSubtasks, sameSubtasks } from "@/lib/subtasks";
+import type { Item, Occurrence, Subtask } from "@/lib/types";
 
 export function scopeOf(occ: Pick<Occurrence, "owner" | "ownerId">, me: string): Scope {
   if (occ.owner === "shared") return { type: "shared", uid: me };
@@ -42,6 +45,8 @@ const current = (occ: Occurrence) => ({
   location: occ.item.location,
   completed: occ.item.completed || (occ.item.keptOpen ? false : undefined),
   priority: occ.item.priority,
+  // Only a day with a list of its own keeps one; the others follow the series.
+  subtasks: occ.item.ownSubtasks ? occ.item.subtasks : undefined,
 });
 
 export function useItemActions() {
@@ -83,9 +88,12 @@ export function useItemActions() {
       }
       const scope = scopeOf(occ, user.uid);
       const series = occ.series;
+      // Subtasks move along with the event, but dropping it on or off the all-day row keeps their time of day.
+      const list = occ.series.subtasks;
+      const kept: Partial<Item> = list?.length && allDay !== occ.item.allDay ? { subtasks: rebaseSubtasks(list, minutesOfDay(start) - minutesOfDay(occ.start)) } : {};
       if (!occ.occurrenceKey || !series.rrule) {
-        const prev = { start: series.start, end: series.end, allDay: series.allDay };
-        const ok = await guard(() => updateItem(scope, series, { start, end, allDay }));
+        const prev = { start: series.start, end: series.end, allDay: series.allDay, ...(kept.subtasks ? { subtasks: list } : {}) };
+        const ok = await guard(() => updateItem(scope, series, { start, end, allDay, ...kept }));
         if (ok)
           toast("Moved", {
             body: occ.item.title,
@@ -103,10 +111,10 @@ export function useItemActions() {
         const dur = end.getTime() - start.getTime();
         if (which === "following") {
           const ns = new Date(occ.originalStart!.getTime() + delta);
-          await guard(() => splitSeries(scope, series, occ.originalStart!, { start: ns, end: new Date(ns.getTime() + dur), allDay }));
+          await guard(() => splitSeries(scope, series, occ.originalStart!, { start: ns, end: new Date(ns.getTime() + dur), allDay, ...kept }));
         } else {
           const ns = new Date(series.start!.getTime() + delta);
-          await guard(() => updateItem(scope, series, { start: ns, end: new Date(ns.getTime() + dur), allDay }));
+          await guard(() => updateSeries(scope, series, { start: ns, end: new Date(ns.getTime() + dur), allDay, ...kept }));
         }
       }
     },
@@ -181,6 +189,32 @@ export function useItemActions() {
       return ok;
     },
     [guard, toast, user.uid],
+  );
+
+  /** Ticks one subtask of this event, on this day. */
+  const toggleSubtask = useCallback((occ: Occurrence, id: string, done: boolean) => guard(() => tickSubtask(scopeOf(occ, user.uid), occ, id, done)), [guard, user.uid]);
+
+  /**
+   * Saves a changed list of subtasks from the calendar. Asks which days it is for on a repeating event;
+   * `onChosen` runs once that is settled. Resolves to the scope it was saved for, or null.
+   */
+  const saveSubtasks = useCallback(
+    async (occ: Occurrence, list: Subtask[], onChosen: () => void): Promise<EditScope | null> => {
+      const scope = scopeOf(occ, user.uid);
+      const series = occ.series;
+      const subtasks = cleanSubtasks(list);
+      const which = occ.occurrenceKey && series.rrule ? await askScope("Edit") : "all";
+      onChosen();
+      if (!which) return null;
+      const ok = await guard(() => {
+        if (!series.rrule) return updateItem(scope, series, { subtasks });
+        if (which === "this") return updateOccurrence(scope, series, occ.occurrenceKey!, occ.originalStart!, { subtasks }, current(occ));
+        if (which === "following") return splitSeries(scope, series, occ.originalStart!, { subtasks });
+        return updateSeries(scope, series, { subtasks });
+      });
+      return ok ? which : null;
+    },
+    [askScope, guard, user.uid],
   );
 
   /** Moves an overdue item to a new time, or a new due day if it has no time. Keeps its length. */
@@ -261,7 +295,12 @@ export function useItemActions() {
           await deleteItem(scope, series);
         });
       }
-      if (!occ.occurrenceKey || !series.rrule) return guard(() => updateItem(scope, series, data));
+      if (!occ.occurrenceKey || !series.rrule) {
+        // It starts repeating: what is ticked belongs to its first day.
+        const ticked = data.rrule && data.start ? series.subtaskTicks?.[ONCE] : undefined;
+        return guard(() => updateItem(scope, series, ticked ? { ...data, subtaskTicks: { [data.start!.toISOString()]: ticked } } : data));
+      }
+      const newSubtasks = !sameSubtasks(data.subtasks, occ.item.subtasks);
       const rruleChanged = !sameRule(data.rrule, series.rrule);
       // The repeat and the checkbox belong to the series, so they can't change for one day only.
       const which = rruleChanged || (data.kind && checkboxOf({ kind: data.kind, noCheckbox: data.noCheckbox }) !== checkboxOf(series)) ? (await choose<EditScope>(rruleChanged ? "Change the repeat for…" : "Change the checkbox for…", [
@@ -278,19 +317,23 @@ export function useItemActions() {
             start: data.start ?? undefined,
             end: data.end ?? undefined,
             priority: data.priority,
+            subtasks: newSubtasks ? (data.subtasks ?? []) : undefined,
           }, current(occ)),
         );
       }
-      if (which === "following") return guard(() => splitSeries(scope, series, occ.originalStart!, data));
-      // All: apply the time-of-day change as a delta to the series start.
       const patch = { ...data };
+      // Unchanged subtasks are left alone, so days with a list of their own keep it. A split drops those
+      // days' own values, so there this day's list carries on.
+      if (!newSubtasks && !(which === "following" && occ.item.ownSubtasks)) delete patch.subtasks;
+      if (which === "following") return guard(() => splitSeries(scope, series, occ.originalStart!, patch));
+      // All: apply the time-of-day change as a delta to the series start.
       if (data.start && data.end) {
         const delta = data.start.getTime() - occ.start.getTime();
         const ns = new Date(series.start!.getTime() + delta);
         patch.start = ns;
         patch.end = new Date(ns.getTime() + (data.end.getTime() - data.start.getTime()));
       }
-      return guard(() => updateItem(scope, series, patch));
+      return guard(() => updateSeries(scope, series, patch));
     },
     [askScope, choose, guard, user.uid],
   );
@@ -307,7 +350,7 @@ export function useItemActions() {
       }
       const scope = scopeOf(occ, user.uid);
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { id, createdAt, updatedAt, exdates, overrides, completed, completedAt, keptOpen, source, sharedWith, participants, owner, ownerName, rrule, recurrenceEnd, ...copy } = occ.item as Item & Record<string, unknown>;
+      const { id, createdAt, updatedAt, exdates, overrides, completed, completedAt, keptOpen, subtaskTicks, source, sharedWith, participants, owner, ownerName, rrule, recurrenceEnd, ...copy } = occ.item as Item & Record<string, unknown>;
       const data: Partial<Item> = {
         ...(copy as Partial<Item>),
         start: occ.item.start ? occ.start : null,
@@ -323,7 +366,7 @@ export function useItemActions() {
     [guard, toast, user.uid],
   );
 
-  return { moveOccurrence, scheduleTask, unschedule, toggleComplete, reschedule, remove, removeTask, save, duplicate, guard };
+  return { moveOccurrence, scheduleTask, unschedule, toggleComplete, toggleSubtask, saveSubtasks, reschedule, remove, removeTask, save, duplicate, guard };
 }
 
 const scopeKeyOf = scopeKey;
