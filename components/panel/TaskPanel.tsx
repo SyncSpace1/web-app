@@ -10,9 +10,11 @@ import { bucketTasks, doneAt } from "@/lib/completion";
 import type { Instance } from "@/lib/expand";
 import { addDays, fmtDate, fmtDuration, fmtTime, localTimeZone, startOfDay } from "@/lib/dates";
 import { focusQuick } from "@/lib/quick";
+import { parseQuick } from "@/lib/typeTags";
 import { Button, Empty, PanelHeader, Segmented } from "@/components/ui/ui";
 import { Icon } from "@/components/ui/Icon";
 import { PriorityTag } from "@/components/ui/Priority";
+import { QuickTodoInput } from "./QuickTodoInput";
 import { textColorFor } from "@/components/calendar/TimeGrid";
 import { DEFAULT_EVENT_COLOR } from "@/components/calendar/useOccurrences";
 import type { Occurrence } from "@/lib/types";
@@ -45,18 +47,9 @@ function Fold({ title, count, open, onToggle, children }: { title: string; count
   );
 }
 
-/** Parses quick-add text like "Write essay 2h" or "Call mom 15m". */
-function parseQuick(text: string): { title: string; durationMin?: number } {
-  const m = text.match(/\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?)$/i);
-  if (!m) return { title: text.trim() };
-  const n = parseFloat(m[1]);
-  const min = /^h/i.test(m[2]) ? Math.round(n * 60) : Math.round(n);
-  return { title: text.slice(0, m.index).trim(), durationMin: Math.max(5, Math.min(min, 24 * 60)) };
-}
-
 export function TaskPanel() {
   const { user } = useMe();
-  const { tasks, taskExceptions, loaded, typeMap, agentDone } = useData();
+  const { tasks, taskExceptions, loaded, eventTypes, typeMap, agentDone } = useData();
   const { arm, drag } = useDrag();
   const { setPanel, closePanel } = useCalendar();
   const actions = useItemActions();
@@ -92,11 +85,11 @@ export function TaskPanel() {
   }, [done, range, doneQuery]);
 
   const add = async () => {
-    const q = parseQuick(text);
+    const q = parseQuick(text, eventTypes.map((t) => t.name));
     if (!q.title) return;
     setText("");
     await actions.guard(() =>
-      createItem({ type: "user", uid: user.uid }, { kind: "task", title: q.title, durationMin: q.durationMin ?? 30, start: null, end: null, allDay: false, timeZone: localTimeZone(), priority: 0, createdBy: user.uid }),
+      createItem({ type: "user", uid: user.uid }, { kind: "task", title: q.title, typeId: q.type ?? null, durationMin: q.durationMin ?? 30, start: null, end: null, allDay: false, timeZone: localTimeZone(), priority: 0, createdBy: user.uid }),
     );
   };
 
@@ -216,14 +209,7 @@ export function TaskPanel() {
           }}
           className="flex gap-2"
         >
-          <input
-            className="ss-input"
-            placeholder="Add a to-do… (try “Gym 1h”)"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            aria-label="New to-do"
-            data-quick="task"
-          />
+          <QuickTodoInput value={text} onChange={setText} types={eventTypes} />
           {/* Adds what's typed; with nothing typed it opens the full form. */}
           <button type="button" onClick={() => (text.trim() ? add() : openForm())} aria-label={text.trim() ? "Add to-do" : "New to-do"} title={text.trim() ? "Add to-do" : "New item with details"} className="shrink-0 rounded-sm bg-accent px-3 text-on-accent hover:brightness-110">
             <Icon name="plus" />
