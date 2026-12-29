@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { Calendar, nowContext, ToolError } from "./calendar";
 import { FirestoreError } from "./firestore";
+import { listHabits } from "./habits";
 import { AGENT_STATUS_ENUM, AgentCalendar } from "./agent";
 
 type Result = { content: { type: "text"; text: string }[]; isError?: boolean };
@@ -274,6 +275,21 @@ export function createServer(cal: Calendar, agent?: AgentCalendar): McpServer {
       },
     },
     ({ id, completed, occurrence }) => run(() => cal.setCompleted(id, completed ?? true, occurrence)),
+  );
+
+  server.registerTool(
+    "list_habits",
+    {
+      title: "List habits",
+      description: "The user's habits: how often each was done today, its daily target, the current streak, and a count for each of the last `days` days (oldest first, ending today).",
+      inputSchema: { days: z.number().int().min(1).max(365).optional().describe("Default 30") },
+      annotations: { readOnlyHint: true },
+    },
+    ({ days }) =>
+      run(async () => {
+        const list = await listHabits(cal, days ?? 30);
+        return list.habits.length ? { timeZone: cal.tz, ...list } : "No habits yet.";
+      }),
   );
 
   server.registerTool(
